@@ -13,7 +13,6 @@
   toml
   pure-html
   yuujinchou
-  nottui
   eio
   eio.core
   eio.unix
