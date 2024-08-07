@@ -15,7 +15,6 @@
   toml
   pure-html
   yuujinchou
-  nottui
   irmin
   irmin-fs.unix
   irmin-git.unix))
