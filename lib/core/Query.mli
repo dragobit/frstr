@@ -6,6 +6,7 @@ module Rel :
 sig
   type t = string
 
+  val t : t Repr.ty
   val links : t
   val transclusion : t
   val authors : t
@@ -34,7 +35,7 @@ type mode =
 
 (** De Bruijn indices for bound variables, counting outward from the innermost binder. *)
 type dbix = int
-[@@deriving show]
+[@@deriving show, repr]
 
 (** An address expression can be concrete, or it can be a variable. *)
 type 'var addr_expr =
@@ -54,6 +55,7 @@ type 'var expr =
   | Isect_fam of 'var expr * 'var expr binder
 [@@deriving show]
 
+val expr_t : 'a Repr.ty -> 'a expr Repr.ty
 
 val rel : mode -> polarity -> rel -> 'var addr_expr -> 'var expr
 val isect : 'var expr list -> 'var expr
