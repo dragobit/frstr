@@ -6,9 +6,19 @@
     opam-repository.flake = false;
     opam-nix.url = "github:tweag/opam-nix";
   };
-  outputs = { self, flake-utils, opam-nix, nixpkgs, opam-repository }@inputs:
-    let package = "forester";
-    in flake-utils.lib.eachDefaultSystem (system:
+  outputs =
+    {
+      self,
+      flake-utils,
+      opam-nix,
+      nixpkgs,
+      opam-repository,
+    }@inputs:
+    let
+      package = "forester";
+    in
+    flake-utils.lib.eachDefaultSystem (
+      system:
       let
         pkgs = nixpkgs.legacyPackages.${system};
         on = opam-nix.lib.${system};
@@ -17,22 +27,23 @@
           ocaml-lsp-server = "*";
         };
         query = devPackagesQuery // { };
-        scope =
-          on.buildOpamProject' { repos = [ "${opam-repository}" ]; } ./. query;
+        scope = on.buildOpamProject' { repos = [ "${opam-repository}" ]; } ./. query;
         overlay = final: prev: {
-          ${package} =
-            prev.${package}.overrideAttrs (_: { doNixSupport = false; });
+          ${package} = prev.${package}.overrideAttrs (_: {
+            doNixSupport = false;
+          });
         };
         scope' = scope.overrideScope' overlay;
         main = scope'.${package};
-        devPackages = builtins.attrValues
-          (pkgs.lib.getAttrs (builtins.attrNames devPackagesQuery) scope');
-      in {
+        devPackages = builtins.attrValues (pkgs.lib.getAttrs (builtins.attrNames devPackagesQuery) scope');
+      in
+      {
         legacyPackages = scope';
         packages.default = main;
         devShells.default = pkgs.mkShell {
           inputsFrom = [ main ];
           buildInputs = devPackages;
         };
-      });
+      }
+    );
 }
