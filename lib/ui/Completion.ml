@@ -79,12 +79,13 @@ let hints_callback tree line =
   else
     let words = String.split_on_char ' ' line in
     let last_word = words |> List.map String.trim |> last in
-    let hint trie =
+    let hint trie color =
       Trie.gen_completions trie last_word |> fun x ->
-      match x with [] -> None | x :: _ -> Some (x, LNoise.Green, true)
+      match x with [] -> None | x :: _ -> Some (x, color, true)
     in
-    if last_word <> "" && List.length words < 2 then hint !tree.commands
-    else hint !tree.addrs
+    if last_word <> "" && List.length words < 2 then
+      hint !tree.commands LNoise.Green
+    else hint !tree.addrs LNoise.Blue
 
 let completion_callback tree line_so_far ln_completions =
   if line_so_far <> "" then
