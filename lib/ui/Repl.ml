@@ -70,6 +70,7 @@ let handle ~input ~env ~renderer =
             |> Addr_map.to_list |> List.map snd
             |> Forest_reader.read_trees ~env
           in
+          let _ = Cache.update_inputs cache dirs in
           let _ = Cache.set_output_map reval cache in
 
           if Addr_map.cardinal reval = 0 then "all trees are up to date."
@@ -161,7 +162,7 @@ let run ~env ~config_file =
   let module F = Forest2.Make (G) in
   let module Client = Plain_text_client.Make (F) in
   LNoise.catch_break true;
-  let tree =
+  let completions =
     let commands =
       Completion.Trie.insert_many_strings (Completion.Trie.empty ()) cmds
     in
@@ -172,8 +173,8 @@ let run ~env ~config_file =
     ref @@ Completion.{ commands; addrs }
   in
   (* TODO: Context-sensitive completion. *)
-  LNoise.set_completion_callback (Completion.completion_callback tree);
-  LNoise.set_hints_callback (Completion.hints_callback tree);
+  LNoise.set_completion_callback (Completion.completion_callback completions);
+  LNoise.set_hints_callback (Completion.hints_callback completions);
   forester_logo |> List.iter print_endline;
   try
     (fun from_user ->
