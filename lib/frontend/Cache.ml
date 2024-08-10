@@ -220,6 +220,20 @@ let get_artifacts (cache : Irmin_defs.Store.t) :
   in
   match tree with Some tree -> fold tree | None -> Addr_map.empty
 
+let completions (cache : Irmin_defs.Store.t) =
+  let open Irmin_defs in
+  let path = [ "artifacts" ] in
+  let tree = Store.find_tree cache path in
+  let fold tree =
+    let contents path c acc =
+      match Store.Path.rdecons path with
+      | None -> acc
+      | Some (t, step) -> step :: acc
+    in
+    Store.Tree.fold ~order:`Sorted ~contents tree []
+  in
+  match tree with Some tree -> fold tree | None -> []
+
 let iter cache =
   let repo = Store.repo cache in
   let main = Store.main repo in
