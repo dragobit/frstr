@@ -55,6 +55,8 @@ val get_artifact : addr -> Store.t -> Xml_tree2.content Xml_tree2.article
 val get_artifacts :
   Irmin_defs.Store.t -> Xml_tree2.content Xml_tree2.article Addr_map.t
 
+val completions : Irmin_defs.Store.t -> string list
+
 val get_artifact_opt :
   addr -> Store.t -> Xml_tree2.content Xml_tree2.article option
 

@@ -146,6 +146,8 @@ let forester_logo =
   in
   List.map banner logo
 
+let cmds = [ "ls"; "view"; "edit"; "quit" ]
+
 let run ~env ~config_file =
   let config = Config.parse_forest_config_file config_file in
   let tree_dirs = make_dirs ~env Config.Forest_config.(config.trees) in
@@ -159,6 +161,19 @@ let run ~env ~config_file =
   let module F = Forest2.Make (G) in
   let module Client = Plain_text_client.Make (F) in
   LNoise.catch_break true;
+  let tree =
+    let commands =
+      Completion.Trie.insert_many_strings (Completion.Trie.empty ()) cmds
+    in
+    let addrs =
+      Completion.Trie.insert_many_strings (Completion.Trie.empty ())
+        (Cache.completions cache)
+    in
+    ref @@ Completion.{ commands; addrs }
+  in
+  (* TODO: Context-sensitive completion. *)
+  LNoise.set_completion_callback (Completion.completion_callback tree);
+  LNoise.set_hints_callback (Completion.hints_callback tree);
   forester_logo |> List.iter print_endline;
   try
     (fun from_user ->
