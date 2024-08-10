@@ -42,7 +42,7 @@ let handle ~input ~env ~renderer =
   | Ok cmd -> (
       match cmd with
       | Edit addr -> (
-          let tree = Cache.get_value_opt addr cache in
+          let tree = Cache.get_input_opt addr cache in
           match tree with
           | Some tree ->
               let o =
@@ -53,7 +53,7 @@ let handle ~input ~env ~renderer =
               let err = Command.Tree_not_found addr |> Command.show_error in
               Format.sprintf "%s" err)
       | View addr -> (
-          let tree = Cache.get_artifact_opt addr cache in
+          let tree = Cache.get_output_opt addr cache in
           match tree with
           | Some { frontmatter; mainmatter; backmatter } ->
               Format.sprintf "%s" (renderer mainmatter)
@@ -70,7 +70,7 @@ let handle ~input ~env ~renderer =
             |> Addr_map.to_list |> List.map snd
             |> Forest_reader.read_trees ~env
           in
-          let _ = Cache.set_artifact_map reval cache in
+          let _ = Cache.set_output_map reval cache in
 
           if Addr_map.cardinal reval = 0 then "all trees are up to date."
           else
@@ -79,7 +79,7 @@ let handle ~input ~env ~renderer =
               (reval |> Addr_map.to_list
               |> List.map (fun (addr, _) -> Format.asprintf "%a" pp_addr addr))
       | Ls ->
-          let map = Cache.get_artifacts cache in
+          let map = Cache.get_outputs cache in
 
           let trees =
             Addr_map.fold (fun addr content acc -> content :: acc) map []
@@ -154,9 +154,9 @@ let run ~env ~config_file =
   let cache = setup_cache ~env in
   Cache_handle.run ~env:cache @@ fun () ->
   Config_handle.run ~init:config @@ fun () ->
-  let _ = Cache.update_values cache tree_dirs in
+  let _ = Cache.update_inputs cache tree_dirs in
   let forest = Forest_reader.read_trees ~env @@ Cache.codes cache tree_dirs in
-  let _ = Cache.set_artifact_map forest cache in
+  let _ = Cache.set_output_map forest cache in
   let module G = Forester_graphs.Make () in
   let module F = Forest2.Make (G) in
   let module Client = Plain_text_client.Make (F) in
