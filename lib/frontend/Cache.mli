@@ -40,27 +40,27 @@ val compare_addr : 'a -> 'a -> int
 val partition_by_status : (status * 'a) list -> 'a list * 'a list
 val get_status : Fs.dir_ty Path.t -> Store.t -> status * Code.tree
 val has_file_changed : Fs.dir_ty Path.t -> Store.t -> status
-val set_value : Code.tree -> Store.t -> (unit, Store.write_error) result
-val get_value : addr -> Store.t -> Code.tree
-val get_value_opt : addr -> Store.t -> Code.tree option
+val set_input : Code.tree -> Store.t -> (unit, Store.write_error) result
+val get_input : addr -> Store.t -> Code.tree
+val get_input_opt : addr -> Store.t -> Code.tree option
 
-val update_value :
+val update_input :
   Fs.dir_ty Path.t -> Store.t -> (unit, Store.write_error) result
 
-val update_values :
+val update_inputs :
   Store.t -> Fs.dir_ty Path.t list -> (unit, Store.write_error list) result
 
-val get_artifact : addr -> Store.t -> Xml_tree2.content Xml_tree2.article
+val get_output : addr -> Store.t -> Xml_tree2.content Xml_tree2.article
 
-val get_artifacts :
+val get_outputs :
   Irmin_defs.Store.t -> Xml_tree2.content Xml_tree2.article Addr_map.t
 
 val completions : Irmin_defs.Store.t -> string list
 
-val get_artifact_opt :
+val get_output_opt :
   addr -> Store.t -> Xml_tree2.content Xml_tree2.article option
 
-val set_artifact :
+val set_output :
   Xml_tree2.content Xml_tree2.article ->
   Store.t ->
   (unit, Store.write_error) result
@@ -75,7 +75,7 @@ val trees_to_reevaluate :
 
 val trees_to_rerender : Fs.dir_ty Path.t list -> Addr_set.t
 
-val set_artifact_map :
+val set_output_map :
   Xml_tree2.content Xml_tree2.article Addr_map.t -> Irmin_defs.Store.t -> unit
 
 val codes : Irmin_defs.Store.t -> Fs.dir_ty Path.t list -> Code.tree list

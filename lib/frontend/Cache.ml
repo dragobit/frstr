@@ -74,17 +74,17 @@ let addr_of_fs_path : Eio.Fs.dir_ty Eio.Path.t -> addr =
   | Some (_, base) -> User_addr (Filename.chop_extension base)
 
 (* HACK: *)
-let store_path_of_addr addr = [ "values"; Format.asprintf "%a" pp_addr addr ]
+let store_path_of_addr addr = [ "inputs"; Format.asprintf "%a" pp_addr addr ]
 
 let store_path_of_content : forest_content -> Store.Path.t = function
-  | Value tree -> (
+  | Input tree -> (
       match tree.addr with
-      | Some addr -> [ "values"; addr ]
+      | Some addr -> [ "inputs"; addr ]
       | None -> Reporter.fatalf Internal_error "tree has no address")
-  | Artifact article -> (
+  | Output article -> (
       match article with
       | { frontmatter = { addr; _ }; _ } ->
-          [ "artifacts"; Format.asprintf "%a" pp_addr addr ])
+          [ "outputs"; Format.asprintf "%a" pp_addr addr ])
 
 let user_addr addr = User_addr addr
 
@@ -102,8 +102,8 @@ let has_tree_changed (tree : Code.tree) cache =
     | { source_path; addr = Some str; code } -> User_addr str
     | _ -> Reporter.fatalf Internal_error "tree has no addr"
   in
-  let fresh_hash = Store.Backend.Contents.Hash.hash @@ Value tree in
-  let store_path = store_path_of_content (Value tree) in
+  let fresh_hash = Store.Backend.Contents.Hash.hash @@ Input tree in
+  let store_path = store_path_of_content (Input tree) in
   match Store.hash cache store_path with
   | Some stored_hash -> if stored_hash = fresh_hash then Unchanged else Changed
   | None -> Changed
@@ -141,76 +141,76 @@ let get_status path cache =
 
 let has_file_changed path cache = get_status path cache |> fst
 
-let set_value tree cache =
-  let v = Value tree in
+let set_input tree cache =
+  let v = Input tree in
   let path = store_path_of_content v in
   Store.set ~info:(info "") cache path v
 
-let get_value (addr : addr) cache =
-  let path = [ "values"; Format.asprintf "%a" pp_addr addr ] in
+let get_input (addr : addr) cache =
+  let path = [ "inputs"; Format.asprintf "%a" pp_addr addr ] in
   Store.get cache path |> function
-  | Value v -> v
-  | Artifact _ ->
+  | Input v -> v
+  | Output _ ->
       Reporter.fatalf Internal_error
-        "got artifact when looking up store path %a. This should never happen! \
-         There is a bug in the code which stores artifacts!"
+        "got output when looking up store path %a. This should never happen! \
+         There is a bug in the code which stores outputs!"
         pp_store_path path
 
-let get_value_opt (addr : addr) cache =
-  let path = [ "values"; Format.asprintf "%a" pp_addr addr ] in
-  Store.find cache path |> function Some (Value v) -> Some v | _ -> None
+let get_input_opt (addr : addr) cache =
+  let path = [ "inputs"; Format.asprintf "%a" pp_addr addr ] in
+  Store.find cache path |> function Some (Input v) -> Some v | _ -> None
 
-let update_value path cache =
+let update_input path cache =
   match get_status path cache with
   | Unchanged, _ -> Ok ()
   | Changed, tree ->
       Reporter.tracef "when updating %a" pp_store_path
-        (store_path_of_content (Value tree))
-      @@ fun () -> set_value tree cache
+        (store_path_of_content (Input tree))
+      @@ fun () -> set_input tree cache
 
-let get_artifact (addr : addr) cache =
-  let path = [ "artifacts"; Format.asprintf "%a" pp_addr addr ] in
+let get_output (addr : addr) cache =
+  let path = [ "outputs"; Format.asprintf "%a" pp_addr addr ] in
   Store.get cache path |> function
-  | Artifact a -> a
-  | Value _ ->
+  | Output a -> a
+  | Input _ ->
       Reporter.fatalf Internal_error
-        "got value when looking up store path %a. This should never happen! \
-         There is a bug in the code which stores values!"
+        "got input when looking up store path %a. This should never happen! \
+         There is a bug in the code which stores inputs!"
         pp_store_path path
 
-let get_artifact_opt (addr : addr) cache =
-  let path = [ "artifacts"; Format.asprintf "%a" pp_addr addr ] in
-  Store.find cache path |> function Some (Artifact a) -> Some a | _ -> None
+let get_output_opt (addr : addr) cache =
+  let path = [ "outputs"; Format.asprintf "%a" pp_addr addr ] in
+  Store.find cache path |> function Some (Output a) -> Some a | _ -> None
 
-let set_artifact (tree : Xml_tree2.content Xml_tree2.article) cache =
+let set_output (tree : Xml_tree2.content Xml_tree2.article) cache =
   match tree with
   | { frontmatter = { addr; _ }; _ } ->
-      let path = [ "artifacts"; Format.asprintf "%a" pp_addr addr ] in
+      let path = [ "outputs"; Format.asprintf "%a" pp_addr addr ] in
       Store.set
         ~info:(Store_info.v "Todo: commit info for store access")
-        cache path (Artifact tree)
+        cache path (Output tree)
 
-let set_artifact_map map cache =
+let set_output_map map cache =
   Addr_map.iter
     (fun _ xml ->
-      let _ = set_artifact xml cache in
+      let _ = set_output xml cache in
       ())
     map
 
-let get_artifacts (cache : Irmin_defs.Store.t) :
+let get_outputs (cache : Irmin_defs.Store.t) :
     Xml_tree2.content Xml_tree2.article Addr_map.t =
   let open Irmin_defs in
-  let path = [ "artifacts" ] in
+  let path = [ "outputs" ] in
   let tree = Store.find_tree cache path in
   let fold tree =
     let contents path c acc =
       let addr = path |> addr_of_path_exn in
       let content =
         c |> function
-        | Artifact content -> Some content
-        | Value _ ->
+        | Output content -> Some content
+        | Input _ ->
             Reporter.emitf Internal_error
-              "got value when looking up path %a. This should never hhappen."
+              "got input when looking up path %a. This should never hhappen."
               pp_store_path path;
             None
       in
@@ -222,7 +222,7 @@ let get_artifacts (cache : Irmin_defs.Store.t) :
 
 let completions (cache : Irmin_defs.Store.t) =
   let open Irmin_defs in
-  let path = [ "artifacts" ] in
+  let path = [ "outputs" ] in
   let tree = Store.find_tree cache path in
   let fold tree =
     let contents path c acc =
@@ -247,13 +247,13 @@ let codes cache dirs =
   List.fold_right
     (fun addr (acc : Code.tree list) ->
       match Store.find cache (store_path_of_addr addr) with
-      | Some (Value content) -> content :: acc
+      | Some (Input content) -> content :: acc
       | None -> acc
       | _ -> acc)
     addrs []
 
 (* TODO: rename to update_inputs or something *)
-let update_values cache =
+let update_inputs cache =
   let to_either = function
     | Ok a -> Either.Right a
     | Error e -> Either.Left e
@@ -261,7 +261,7 @@ let update_values cache =
   fun dirs ->
     Reporter.tracef "when updating cache" @@ fun () ->
     scan_directories dirs |> List.of_seq
-    |> List.map (fun p -> update_value p cache)
+    |> List.map (fun p -> update_input p cache)
     |> List.partition_map to_either
     |> fun (errs, _) -> match errs with [] -> Ok () | _ :: _ -> Error errs
 
