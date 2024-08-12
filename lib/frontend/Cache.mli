@@ -1,3 +1,16 @@
+(* I would like to design the interface of this module so that it is harder to
+   create expensive operations.
+
+   The two major performance bottlenecks in forester are parsing and rendering.
+   As long as the filesystem remains the primary method of storing trees, the
+   caching done by this module won't really help with the first bottleneck. We
+   will still need to parse a tree to check if the content has changed.
+
+   Regarding the rendering bottleneck, the `trees_to_reevaluate` function
+   provides us with a way to reevaluate a minimal set of trees. Once the
+   hypermedia model is sufficiently developed, this module may provide the
+   storage backend for the hypermedia server.
+*)
 open Forester_core
 open Eio
 module Store = Irmin_defs
