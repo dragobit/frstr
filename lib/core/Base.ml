@@ -5,6 +5,9 @@ type addr =
   | Machine_addr of int
   (** The address of an tree with unstable address.*)
 
+  | Hash_addr of string
+  (** The address of a content-addressed tree. *)
+
   | Anon
 [@@deriving repr]
 
@@ -13,6 +16,7 @@ let pp_addr fmt =
   | User_addr str -> Format.pp_print_string fmt str
   | Machine_addr ix -> Format.fprintf fmt "#%i" ix
   | Anon -> Format.fprintf fmt "<anon>"
+  | Hash_addr hash -> Format.fprintf fmt "<hash:%s>" hash
 
 let is_user_addr =
   function
