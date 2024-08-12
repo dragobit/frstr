@@ -42,6 +42,7 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
     | User_addr _ -> "user"
     | Machine_addr _ -> "machine"
     | Anon -> "anon"
+    | Hash_addr _ -> "content"
 
   let route addr =
     if Some addr = (Option.map (fun x -> User_addr x) Params.root) then
@@ -50,7 +51,7 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
       match addr with
       | User_addr x -> Some (Format.sprintf "%s.xml" x)
       | Machine_addr i -> Some (Format.sprintf "unstable-%i.xml" i)
-      | Anon -> None
+      | _ -> None
 
   let render_xml_qname qname =
     let qname = Xmlns.normalise_qname qname in

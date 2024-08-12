@@ -11,11 +11,9 @@ type config =
    theme_dir : Eio.Fs.dir_ty Eio.Path.t;
    root : string option;
    stylesheet : string;
-   ignore_tex_cache : bool;
    no_assets: bool;
    no_theme: bool}
 
-module LaTeX_queue = LaTeX_queue.Make ()
 module T = Xml_tree
 module F = Forest.Make (Forester_graphs.Make ())
 module PT = Plain_text_client.Make (F)

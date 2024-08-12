@@ -19,7 +19,6 @@ let internal_config_from_config ~env (config : Forester_frontend.Config.Forest_c
      assets_dirs = make_dirs ~env config.assets;
      theme_dir = make_dir ~env config.theme;
      stylesheet = config.stylesheet;
-     ignore_tex_cache = false;
      no_assets = false;
      no_theme = false}
 
@@ -29,7 +28,7 @@ let version =
   | None -> "n/a"
   | Some v -> Build_info.V1.Version.to_string v
 
-let build ~env config_filename dev render_only ignore_tex_cache no_assets no_theme  =
+let build ~env config_filename dev render_only no_assets no_theme  =
   let config, internal_cfg =
     Reporter.profile "read configuration" @@ fun () ->
     let config = Forester_frontend.Config.parse_forest_config_file config_filename in
@@ -154,7 +153,7 @@ theme = "theme"                      # The directory in which your theme is stor
       Reporter.emitf Initialization_warning "`index.tree` already exists"
   end;
 
-  build ~env "forest.toml" true None false false false ;
+  build ~env "forest.toml" true None false false ;
   Format.printf "%s" "Initialized forest, try editing `trees/index.tree` and running `forester build`. Afterwards, you can open `output/index.xml` in your browser to view your forest.\n"
 
 let arg_config =
@@ -165,11 +164,6 @@ let build_cmd ~env =
   let arg_dev =
     let doc = "Run forester in development mode; this will attach source file locations to the generated json." in
     Arg.value @@ Arg.flag @@ Arg.info ["dev"] ~doc
-  in
-
-  let arg_ignore_tex_cache =
-    let doc = "Ignore the SVG cache when building LaTeX assets." in
-    Arg.value @@ Arg.flag @@ Arg.info ["ignore-tex-cache"] ~doc
   in
 
   let arg_no_assets =
@@ -200,7 +194,6 @@ let build_cmd ~env =
       $ arg_config
       $ arg_dev
       $ arg_render_only
-      $ arg_ignore_tex_cache
       $ arg_no_assets
       $ arg_no_theme)
 
