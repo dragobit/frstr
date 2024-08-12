@@ -141,7 +141,7 @@ let empty_frontmatter = {
   number = None;
   metas = [];
   tags = [];
-  title = [Text "Untitled"]
+  title = []
 }
 
 let default_backmatter ~addr : content =
