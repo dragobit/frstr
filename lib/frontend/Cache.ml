@@ -252,7 +252,6 @@ let codes cache dirs =
       | _ -> acc)
     addrs []
 
-(* TODO: rename to update_inputs or something *)
 let update_inputs cache =
   let to_either = function
     | Ok a -> Either.Right a
