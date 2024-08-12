@@ -130,7 +130,7 @@ let read_and_render_forest ~cfg tree_dirs : unit =
 
   let module Params = struct let root = cfg.root end in
   let module Util = Forester_render.Forest_util.Make (F) in
-  let module Client = Forester_render.Xml_client.Make (Params) (F) () in
+  let module Client = Forester_render.Legacy_xml_client.Make (Params) (F) () in
   let module R = Render_json.Make (Client) (F) in
 
   let all_articles = Util.get_all_articles () in

@@ -11,8 +11,8 @@ struct
   let render_tree ~trees ~dev (doc : T.content T.article) =
     let addr = doc.frontmatter.addr in
     Option.bind (R.route addr) @@ fun route ->
-    let title = `String (String_util.sentence_case @@ PT.string_of_content doc.frontmatter.title)
-    in
+    let title_string = String_util.sentence_case @@ PT.string_of_content @@ F.get_expanded_title doc.frontmatter in
+    let title = `String title_string in
     let taxon =
       match doc.frontmatter.taxon with
       | None -> `Null

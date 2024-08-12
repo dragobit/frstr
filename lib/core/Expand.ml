@@ -330,6 +330,8 @@ let expand_tree (units : exports UnitMap.t) (tree : Code.tree) =
     ["rel"; "contributors"], Syn.Text Query.Rel.authors;
     ["rel"; "transclusion"], Syn.Text Query.Rel.transclusion;
     ["rel"; "links"], Syn.Text Query.Rel.links;
+    ["true"], Syn.Bool true;
+    ["false"], Syn.Bool false
   ];
 
   Builtins.Transclude.alloc_title ();

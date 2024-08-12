@@ -8,7 +8,9 @@ module Q = Query
 module type S = sig
   val plant_article : T.content T.article -> unit
   val get_article : addr -> T.content T.article option
-  val get_content_of_transclusion : T.transclusion -> T.content
+
+  val get_expanded_title : ?scope:addr option -> T.content T.frontmatter -> T.content
+  val get_content_of_transclusion : T.content T.transclusion -> T.content
   val run_query : Query.dbix Query.expr -> Addr_set.t
 end
 
@@ -40,9 +42,9 @@ struct
   and analyse_resource scope resource =
     analyse_content scope resource.content
 
-  and analyse_transclusion (scope : addr) (transclusion : T.transclusion) : unit =
+  and analyse_transclusion (scope : addr) (transclusion : T.content T.transclusion) : unit =
     match transclusion.target with
-    | Full | Mainmatter ->
+    | Full _ | Mainmatter ->
       Graphs.add_edge Q.Rel.transclusion ~source:scope ~target:transclusion.addr
     | Title | Taxon | Number -> ()
 
@@ -77,6 +79,7 @@ struct
     analyse_tags fm.addr fm.tags
 
   and analyse_section (scope : addr) (section : T.content T.section) : unit =
+    Graphs.add_edge Q.Rel.transclusion ~source:scope ~target:section.frontmatter.addr;
     analyse_frontmatter section.frontmatter;
     analyse_content section.frontmatter.addr section.mainmatter
 
@@ -105,11 +108,28 @@ struct
 
   let section_symbol = "§"
 
-  let get_content_of_transclusion (transclusion : T.transclusion) =
+  let rec get_expanded_title ?(scope = None) (frontmatter : _ T.frontmatter) =
+    let short_title = frontmatter.title in
+    match frontmatter.designated_parent with
+    | Some (User_addr parent_addr) when not (scope = frontmatter.designated_parent) ->
+      begin
+        match get_article @@ User_addr parent_addr with
+        | None -> short_title
+        | Some parent ->
+          let parent_title = get_expanded_title parent.frontmatter in
+          let parent_link = T.Link {href = parent_addr; content = parent_title} in
+          let chevron = T.Text " › " in
+          parent_link :: chevron :: short_title
+      end
+
+    | _ -> short_title
+
+
+  let get_content_of_transclusion (transclusion : T.content T.transclusion) =
     match transclusion.target with
-    | Full ->
+    | Full (flags, overrides) ->
       let article = get_article_exn transclusion.addr in
-      [T.Section (T.article_to_section article)]
+      [T.Section (T.article_to_section article ~flags ~overrides)]
     | Mainmatter ->
       let article = get_article_exn transclusion.addr in
       article.mainmatter
@@ -117,7 +137,7 @@ struct
       begin
         match get_article transclusion.addr with
         | None -> [T.Text (Format.asprintf "%a" pp_addr transclusion.addr)]
-        | Some article -> article.frontmatter.title
+        | Some article -> get_expanded_title ~scope:None article.frontmatter
       end
     | Taxon ->
       let article = get_article_exn transclusion.addr in
