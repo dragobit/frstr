@@ -5,8 +5,6 @@ module T = Xml_tree
 module P = Pure_html
 module X = Xml_forester
 
-exception Todo
-
 module type S = sig
   val route : addr -> string option
   val render_article : T.content T.article -> P.node
@@ -177,7 +175,6 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
   and render_resource_source source =
     X.resource_source [X.type_ "%s" source.type_; X.resource_part "%s" source.part] "<![CDATA[%s]]>" source.source
 
-
   and render_transclusion (transclusion : T.transclusion) : P.node list =
     match Hashtbl.find_opt transclusion_cache transclusion with
     | Some nodes -> nodes
@@ -186,7 +183,6 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
       let nodes = render_content content in
       Hashtbl.add transclusion_cache transclusion nodes;
       nodes
-
 
   and render_link (link : T.content T.link) : P.node list =
     let article_opt = F.get_article @@ User_addr link.href in
