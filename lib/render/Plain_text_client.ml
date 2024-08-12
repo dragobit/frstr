@@ -11,6 +11,7 @@ end
 
 module Make (F : Forest.S) : S =
 struct
+
   let rec pp_content fmt =
     List.iter @@ pp_content_node fmt
 
@@ -26,7 +27,7 @@ struct
     | Link link -> pp_link fmt link
     | Results_of_query _ | Img _ | Resource _ -> ()
 
-  and pp_transclusion fmt (transclusion : T.transclusion) =
+  and pp_transclusion fmt (transclusion : T.content T.transclusion) =
     pp_content fmt @@ F.get_content_of_transclusion transclusion
 
   and pp_link fmt (link : T.content T.link) =

@@ -24,6 +24,7 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
   module Util = Forest_util.Make (F)
   module Xmlns = Xmlns_effect.Make ()
 
+  module Scope = Algaeff.Reader.Make (struct type t = addr end)
   module Modifiers = Algaeff.State.Make (struct type t = modifier end)
 
   let transclusion_cache = Hashtbl.create 1000
@@ -76,8 +77,19 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
   let render_xmlns_prefix Xmlns.{prefix; xmlns} =
     P.string_attr ("xmlns:" ^ prefix) "%s" xmlns
 
+  let render_section_flags (dict : T.section_flags) =
+    [
+      X.optional_ X.show_heading dict.header_shown;
+      X.optional_ X.show_metadata dict.metadata_shown;
+      X.optional_ X.hidden_when_empty dict.hidden_when_empty;
+      X.optional_ X.expanded dict.expanded;
+      X.optional_ X.toc dict.included_in_toc;
+      X.optional_ X.numbered dict.numbered
+    ]
+
   let rec render_article (article : T.content T.article) : P.node =
     let xmlns_prefix = Xmlns.{prefix = X.reserved_prefix; xmlns = X.forester_xmlns} in
+    Scope.run ~env:article.frontmatter.addr @@ fun () ->
     Xmlns.run ~reserved:[xmlns_prefix] @@ fun () ->
     Modifiers.run ~init:Identity @@ fun () ->
     X.tree [render_xmlns_prefix xmlns_prefix] [
@@ -87,8 +99,9 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
     ]
 
   and render_section (section : T.content T.section) : P.node =
-    X.tree [] [
+    X.tree (render_section_flags section.flags) [
       render_frontmatter section.frontmatter;
+      Scope.run ~env:section.frontmatter.addr @@ fun () ->
       X.mainmatter [] @@ render_content section.mainmatter
     ]
 
@@ -96,12 +109,13 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
     X.frontmatter [] [
       render_attributions frontmatter.addr frontmatter.attributions;
       render_dates frontmatter.dates;
+      X.optional (X.source_path [] "%s") frontmatter.source_path;
       X.anchor [] "%i" @@ Oo.id (object end);
       X.addr [X.type_ "%s" @@ addr_type frontmatter.addr] "%s" @@ addr_to_string frontmatter.addr;
       X.optional (X.route [] "%s") @@ route frontmatter.addr;
       X.title [] begin
         with_modifier Sentence_case @@ fun () ->
-        render_content frontmatter.title
+        render_content @@ F.get_expanded_title ~scope:(Some (Scope.read())) frontmatter
       end;
       X.optional (fun s -> X.taxon [] "%s" @@ String_util.sentence_case s) frontmatter.taxon;
       X.null (List.map render_meta frontmatter.metas)
@@ -145,9 +159,18 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
     | Link link ->
       render_link link
     | Results_of_query q ->
+      let article_to_section =
+        T.article_to_section ~flags:{
+          T.empty_section_flags with
+          expanded = Some false;
+          numbered = Some false;
+          included_in_toc = Some false;
+          metadata_shown = Some true
+        }
+      in
       F.run_query q
       |> Util.get_sorted_articles
-      |> List.map (Fun.compose render_section T.article_to_section)
+      |> List.map (Fun.compose render_section article_to_section)
     | Section section ->
       [render_section section]
     | KaTeX (mode, content) ->
@@ -178,14 +201,12 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
   and render_resource_source source =
     X.resource_source [X.type_ "%s" source.type_; X.resource_part "%s" source.part] "<![CDATA[%s]]>" source.source
 
-  and render_transclusion (transclusion : T.transclusion) : P.node list =
+  and render_transclusion (transclusion : T.content T.transclusion) : P.node list =
     match Hashtbl.find_opt transclusion_cache transclusion with
     | Some nodes -> nodes
     | None ->
       let content = F.get_content_of_transclusion transclusion in
-      let nodes =
-        render_content content
-      in
+      let nodes = render_content content in
       Hashtbl.add transclusion_cache transclusion nodes;
       nodes
 
@@ -206,9 +227,14 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
 
   and render_attributions scope attributions =
     let hered_contrs =
+      let attribution_name =
+        function
+        | T.Contributor name -> name
+        | T.Author name -> name
+      in
       let article_as_contributor (article : _ T.article) =
         match article.frontmatter.addr with
-        | User_addr addr -> Some (T.Contributor addr)
+        | User_addr addr when List.for_all (fun z -> not (addr = attribution_name z)) attributions -> Some (T.Contributor addr)
         | _ -> None
       in
       Query.hereditary_contributors (Addr scope)
@@ -216,9 +242,8 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
       |> F.run_query
       |> Util.get_sorted_articles
       |> List.filter_map article_as_contributor
-      |> List.filter (fun x -> not @@ List.mem x attributions)
     in
-    let all_attributions = attributions @ hered_contrs in
+    let all_attributions = List_util.nub (attributions @ hered_contrs) in
     X.authors [] @@ List.map render_attribution all_attributions
 
   and render_attribution =

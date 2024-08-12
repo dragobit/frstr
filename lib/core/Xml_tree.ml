@@ -1,6 +1,36 @@
 open Forester_prelude
 open Base
 
+type section_flags = {
+  hidden_when_empty : bool option;
+  included_in_toc : bool option;
+  header_shown : bool option;
+  metadata_shown : bool option;
+  numbered : bool option;
+  expanded : bool option
+}
+[@@deriving show]
+
+let empty_section_flags = {
+  hidden_when_empty = None;
+  included_in_toc = None;
+  header_shown = None;
+  metadata_shown = None;
+  numbered = None;
+  expanded = None
+}
+
+type 'content frontmatter_overrides = {
+  title : 'content option;
+  taxon : string option option
+}
+[@@deriving show]
+
+let empty_frontmatter_overrides = {
+  title = None;
+  taxon = None
+}
+
 type xml_attr = {key : xml_qname; value : string}
 [@@deriving show]
 
@@ -23,7 +53,6 @@ type 'content frontmatter = {
   attributions : attribution list;
   taxon : string option;
   number : string option;
-  physical_parent : addr option;
   designated_parent : addr option;
   source_path : string option;
   tags : string list;
@@ -33,7 +62,8 @@ type 'content frontmatter = {
 
 type 'content section = {
   frontmatter : 'content frontmatter;
-  mainmatter : 'content
+  mainmatter : 'content;
+  flags : section_flags
 }
 [@@deriving show]
 
@@ -44,8 +74,8 @@ type 'content article = {
 }
 [@@deriving show]
 
-type content_target =
-  | Full
+type 'content content_target =
+  | Full of section_flags * 'content frontmatter_overrides
   | Mainmatter
   | Title
   | Taxon
@@ -53,9 +83,9 @@ type content_target =
   (** TODO: when we support automatic subtree numbering *)
 [@@deriving show]
 
-type transclusion = {
+type 'content transclusion = {
   addr : addr;
-  target : content_target
+  target : 'content content_target
 }
 [@@deriving show]
 
@@ -76,7 +106,6 @@ type img =
   | Remote of string
 [@@deriving show]
 
-
 type resource_source = {
   type_ : string;
   part : string;
@@ -88,7 +117,7 @@ type content_node =
   | Text of string
   | CDATA of string
   | Xml_elt of content xml_elt
-  | Transclude of transclusion
+  | Transclude of content transclusion
   | Results_of_query of Query.dbix Query.expr
   | Section of content section
   | Prim of Prim.t * content
@@ -133,7 +162,6 @@ let trim_whitespace xs =
 let empty_frontmatter = {
   addr = Anon;
   source_path = None;
-  physical_parent = None;
   designated_parent = None;
   dates = [];
   attributions = [];
@@ -154,7 +182,8 @@ let default_backmatter ~addr : content =
          title = [Text title]}
       in
       let mainmatter = [Results_of_query query] in
-      {frontmatter; mainmatter}
+      let flags = {empty_section_flags with hidden_when_empty = Some true} in
+      {frontmatter; mainmatter; flags}
     in
     Section section
   in
@@ -165,14 +194,27 @@ let default_backmatter ~addr : content =
    make_section "contributions" @@ Query.contributions a]
 
 
-let article_to_section : 'a article -> 'a section =
+let apply_overrides (overrides : _ frontmatter_overrides) frontmatter =
+  {frontmatter with
+   title = Option.value ~default:frontmatter.title overrides.title;
+   taxon = Option.value ~default:frontmatter.taxon overrides.taxon}
+
+let article_to_section ?(flags = empty_section_flags) ?(overrides = empty_frontmatter_overrides) : 'a article -> 'a section =
   fun {frontmatter; mainmatter; _} ->
-  {frontmatter; mainmatter}
+  {frontmatter = apply_overrides overrides frontmatter;
+   mainmatter;
+   flags}
 
 module Comparators (I : sig val string_of_content : content -> string end) =
 struct
   let compare_content =
     Compare.under I.string_of_content String.compare
+
+  let compare_designated_parent opt0 opt1 =
+    match opt0, opt1 with
+    | Some _, None -> 1
+    | None, Some _ -> -1
+    | _ -> 0
 
   let compare_frontmatter =
     let latest_date (fm : content frontmatter) =
@@ -188,7 +230,11 @@ struct
       compare_content |> Compare.under @@ fun fm ->
       fm.title
     in
-    Compare.cascade by_date by_title
+    let by_designated_parent =
+      compare_designated_parent |> Compare.under @@ fun fm ->
+      fm.designated_parent
+    in
+    Compare.cascade by_designated_parent @@ Compare.cascade by_date by_title
 
   let compare_article =
     compare_frontmatter |> Compare.under @@ fun x ->

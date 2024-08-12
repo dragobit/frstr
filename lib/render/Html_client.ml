@@ -140,7 +140,7 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
     render_content resource.content
 
 
-  and render_transclusion (transclusion : T.transclusion) : P.node list =
+  and render_transclusion (transclusion : T.content T.transclusion) : P.node list =
     render_content @@ F.get_content_of_transclusion transclusion
 
   (* TODO: links need to be flattened in order to produce valid HTML. *)

@@ -15,6 +15,7 @@ struct
     | Query_expr of Query.lnvar Query.expr
     | Sym of Symbol.t
     | Obj of Symbol.t
+    | Bool of bool
   [@@deriving show]
 
   type obj_method =
@@ -83,6 +84,13 @@ struct
     | Sym sym -> sym
     | _ -> Reporter.fatalf ?loc:x.loc Type_error "Expected symbol"
 
+  let extract_bool (x : located) =
+    match x.value with
+    | Bool bool -> bool
+    (* TODO: deprecate the following two cases *)
+    | Content [Text "true"] -> true
+    | Content [Text "false"] -> true
+    | _ -> Reporter.fatalf ?loc:x.loc Type_error "Expected boolean"
 end
 
 
@@ -96,7 +104,36 @@ module Heap = Algaeff.State.Make (struct type t = V.obj Env.t end)
 module Emitted_trees = Algaeff.State.Make (struct type t = T.content T.article list end)
 module Jobs = Algaeff.State.Make (struct type t = job list end)
 module Frontmatter = Algaeff.State.Make (struct type t = T.content T.frontmatter end)
-module Scope = Algaeff.State.Make (Addr)
+
+let get_frontmatter_overrides ~loc =
+  let dynenv = Dyn_env.read () in
+  let title =
+    Env.find_opt Expand.Builtins.Transclude.title_sym dynenv |> Option.map @@ fun value ->
+    V.extract_content @@ Range.locate_opt loc value
+  in
+  let taxon =
+    Env.find_opt Expand.Builtins.Transclude.taxon_sym dynenv |> Option.map @@ fun value ->
+    match V.extract_text @@ Range.locate_opt loc value with
+    | "" -> None
+    | txt -> Some txt
+  in
+  T.{title; taxon}
+
+let get_transclusion_flags ~loc =
+  let dynenv = Dyn_env.read () in
+  let get_bool key =
+    Env.find_opt key dynenv |> Option.map @@ fun value ->
+    V.extract_bool @@ Range.locate_opt loc value
+  in
+  let module S = Expand.Builtins.Transclude in
+  {
+    T.empty_section_flags with
+    expanded = get_bool S.expanded_sym;
+    header_shown = get_bool S.show_heading_sym;
+    included_in_toc = get_bool S.toc_sym;
+    numbered = get_bool S.numbered_sym;
+    metadata_shown = get_bool S.show_metadata_sym;
+  }
 
 let rec process_tape () =
   match Tape.pop_node_opt () with
@@ -123,6 +160,9 @@ and eval_node node : V.t =
   match node.value with
   | Var x ->
     eval_var ~loc x
+
+  | Bool bool ->
+    focus ?loc @@ V.Bool bool
 
   | Text str ->
     emit_content_node ~loc @@ T.Text str
@@ -251,22 +291,26 @@ and eval_node node : V.t =
     emit_content_node ~loc @@ TeX_cs cs
 
   | Transclude ->
+    let flags = get_transclusion_flags ~loc in
+    let overrides = get_frontmatter_overrides ~loc in
     let addr = User_addr (pop_text_arg ~loc) in
     let mainmatter = [T.Transclude {addr; target = Mainmatter}] in
-    (* TODO: need to figure out how to apply transclusion options to unknown frontmatter *)
-    emit_content_node ~loc @@ T.Transclude {addr; target = Full}
+    emit_content_node ~loc @@ T.Transclude {addr; target = Full (flags, overrides)}
 
   | Subtree (addr_opt, nodes) ->
+    let flags = get_transclusion_flags ~loc in
+    let overrides = get_frontmatter_overrides ~loc in
     let addr =
       match addr_opt with
       | Some addr -> User_addr addr
       | None -> Machine_addr (Oo.id (object end))
     in
-    let subtree = eval_tree_inner ~addr:Anon nodes in
+    let subtree = eval_tree_inner ~addr nodes in
     let frontmatter = Frontmatter.get () in
-    let subtree = {subtree with frontmatter = {subtree.frontmatter with addr = addr; physical_parent = Some frontmatter.addr; designated_parent = Some frontmatter.addr}} in
+    let subtree = {subtree with frontmatter = {subtree.frontmatter with addr; designated_parent = Some frontmatter.addr}} in
     Emitted_trees.modify @@ List.cons subtree;
-    emit_content_node ~loc @@ Transclude {addr; target = Full}
+    let transclusion = T.{addr; target = Full (flags, overrides)} in
+    emit_content_node ~loc @@ Transclude transclusion
 
   | Results_of_query ->
     let query =
@@ -427,7 +471,6 @@ and eval_node node : V.t =
 
   | Tag ->
     let tag = pop_text_arg ~loc in
-    let scope = Scope.get () in
     Frontmatter.modify (fun fm -> {fm with tags = fm.tags @ [tag]});
     process_tape ()
 
@@ -449,7 +492,6 @@ and eval_node node : V.t =
 
   | Taxon ->
     let taxon = pop_text_arg ~loc in
-    let scope = Scope.get () in
     Frontmatter.modify (fun fm -> {fm with taxon = Some taxon});
     process_tape ()
 
@@ -476,7 +518,7 @@ and focus ?loc =
       | value -> value
     end
 
-  | V.Query_expr _ | V.Query_mode _ | V.Query_polarity _ | V.Sym _ | V.Obj _ as v ->
+  | V.Query_expr _ | V.Query_mode _ | V.Query_polarity _ | V.Sym _ | V.Obj _ | V.Bool _ as v ->
     begin
       match process_tape () with
       | V.Content content when T.strip_whitespace content = [] -> v
@@ -512,18 +554,17 @@ and emit_content_node ~loc content =
   focus ?loc @@ Content [content]
 
 and eval_tree_inner ~addr (tree : Syn.tree) : T.content T.article =
-  let scope =
-    match addr with
-    | User_addr _ -> addr
-    | _ -> Scope.get ()
+  let attribution_is_author =
+    function
+    | T.Author _ -> true
+    | _ -> false
   in
-  Scope.run ~init:scope @@ fun () ->
   let outer_frontmatter = Frontmatter.get () in
   let frontmatter =
     {T.empty_frontmatter with
      addr;
      source_path = outer_frontmatter.source_path;
-     attributions = outer_frontmatter.attributions;
+     attributions = List.filter attribution_is_author outer_frontmatter.attributions;
      dates = outer_frontmatter.dates}
   in
   Frontmatter.run ~init:frontmatter @@ fun () ->
@@ -535,7 +576,6 @@ and eval_tree_inner ~addr (tree : Syn.tree) : T.content T.article =
 let eval_tree ~addr ~source_path (tree : Syn.tree) : result =
   let fm = {T.empty_frontmatter with addr; source_path} in
   Frontmatter.run ~init:fm @@ fun () ->
-  Scope.run ~init:addr @@ fun () ->
   Emitted_trees.run ~init:[] @@ fun () ->
   Jobs.run ~init:[] @@ fun () ->
   Heap.run ~init:Env.empty @@ fun () ->
