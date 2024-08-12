@@ -5,8 +5,6 @@ module T = Xml_tree
 module P = Pure_html
 module H = P.HTML
 
-exception Todo
-
 module type S = sig
   val route : addr -> string
   val render_article : T.content T.article -> P.node
@@ -16,10 +14,11 @@ module type Params = sig
   val root : string option
 end
 
-module Make (Params : Params) (F : Forest.S) : S = struct
+module Make (Params : Params) (F : Forest.S) () : S = struct
 
   module Util = Forest_util.Make (F)
   module PT = Plain_text_client.Make (F)
+  module Xmlns = Xmlns_effect.Make ()
 
   let route addr =
     if Some addr = (Option.map (fun x -> User_addr x) Params.root) then
@@ -59,6 +58,9 @@ module Make (Params : Params) (F : Forest.S) : S = struct
     | T.Remote url ->
       H.img [H.src "%s" url]
 
+  let render_xmlns_prefix Xmlns.{prefix; xmlns} =
+    P.string_attr ("xmlns:" ^ prefix) "%s" xmlns
+
   let rec render_article (article : T.content T.article) : P.node =
     H.html [] [
       H.head [] [
@@ -95,10 +97,18 @@ module Make (Params : Params) (F : Forest.S) : S = struct
     | CDATA str ->
       [P.txt ~raw:true "<![CDATA[%s]]>" str]
     | Xml_elt elt ->
-      [P.std_tag
-         (render_xml_qname elt.name)
-         (List.map render_xml_attr elt.attrs)
-         (render_content elt.content)]
+      let prefixes_to_add, (name, attrs, content) =
+        Xmlns.within_scope @@ fun () ->
+        render_xml_qname elt.name,
+        List.map render_xml_attr elt.attrs,
+        render_content elt.content
+      in
+      let attrs =
+        let xmlns_attrs = List.map render_xmlns_prefix prefixes_to_add in
+        attrs @ xmlns_attrs
+      in
+      [P.std_tag name attrs content]
+
     | Prim (p, content) ->
       [render_prim_node p @@ render_content content]
     | Transclude transclusion ->
