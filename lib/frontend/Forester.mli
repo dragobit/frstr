@@ -10,17 +10,7 @@ type config =
    no_assets: bool;
    no_theme: bool}
 
-type raw_forest = Code.tree list
-
-type forest =
-  {trees : Sem.tree Addr_map.t;
-   run_query : Query.dbix Query.expr -> Addr_set.t}
-
-val plant_forest : raw_forest -> forest
-val render_trees : cfg:config -> forest:forest -> render_only:addr list option -> unit
+val read_and_render_forest : cfg:config -> Eio.Fs.dir_ty Eio.Path.t list -> unit
 val create_tree : cfg:config -> addrs:string Seq.t -> dest:Eio.Fs.dir_ty Eio.Path.t -> prefix:string -> template:string option -> mode:[`Sequential | `Random] -> string
 
-val complete : forest:forest -> string -> (string * string) Seq.t
-
-val taxa : forest:forest-> (string * string) Seq.t
-val tags : forest:forest -> (string * string list) Seq.t
+(* val complete : forest:forest -> string -> (string * string) Seq.t *)

@@ -3,13 +3,21 @@ type addr =
   (** The address of a tree that can be referenced from user text. *)
 
   | Machine_addr of int
-  (** The address of an anonymous tree.*)
+  (** The address of an tree with unstable address.*)
+
+  | Anon
 [@@deriving repr]
 
 let pp_addr fmt =
   function
   | User_addr str -> Format.pp_print_string fmt str
   | Machine_addr ix -> Format.fprintf fmt "#%i" ix
+  | Anon -> Format.fprintf fmt "<anon>"
+
+let is_user_addr =
+  function
+  | User_addr _ -> true
+  | _ -> false
 
 module Addr =
 struct
