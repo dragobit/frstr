@@ -268,7 +268,7 @@ and eval_node node : V.t =
     Emitted_trees.modify @@ List.cons subtree;
     emit_content_node ~loc @@ Transclude {addr; target = Full}
 
-  | Query_tree ->
+  | Results_of_query ->
     let query =
       eval_pop_arg ~loc
       |> V.extract_query_expr

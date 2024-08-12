@@ -44,8 +44,6 @@ let frontmatter = f_std_tag "frontmatter"
 let mainmatter = f_std_tag "mainmatter"
 let backmatter = f_std_tag "backmatter"
 
-let query_tree = f_std_tag "query-tree"
-
 let anchor attrs = f_text_tag "anchor" attrs
 let taxon attrs = f_text_tag "taxon" attrs
 let addr attrs = f_text_tag "addr" attrs
