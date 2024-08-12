@@ -88,29 +88,11 @@ let handle ~input ~env ~renderer =
           let o =
             trees
             |> List.map
-                 (fun
-                   Xml_tree2.
-                     {
-                       frontmatter =
-                         {
-                           addr;
-                           title;
-                           dates;
-                           attributions;
-                           taxon;
-                           number;
-                           physical_parent;
-                           designated_parent;
-                           source_path;
-                           tags;
-                           metas;
-                         };
-                       mainmatter;
-                       backmatter;
-                     }
-                 -> Format.asprintf "[%a] %s" pp_addr addr (renderer title))
+                 (fun Xml_tree2.{ frontmatter = { addr; title; _ }; _ } ->
+                   Format.asprintf "[%a] %s" pp_addr addr (renderer title))
           in
           Format.asprintf "%a" (Format.pp_print_list Format.pp_print_string) o
+      | New prefix -> "TODO"
       | Nop -> ""
       | Quit -> exit 0)
   | Error err -> Format.sprintf "%s" (Command.show_error err)
