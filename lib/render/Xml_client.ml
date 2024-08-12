@@ -27,6 +27,8 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
   type modifier = [`Sentence_case | `Identity]
   module Modifiers = Algaeff.State.Make (struct type t = modifier end)
 
+  let transclusion_cache = Hashtbl.create 1000
+
   let with_modifier modifier kont =
     let old = Modifiers.get () in
     Modifiers.set modifier;
@@ -177,7 +179,14 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
 
 
   and render_transclusion (transclusion : T.transclusion) : P.node list =
-    render_content @@ F.get_content_of_transclusion transclusion
+    match Hashtbl.find_opt transclusion_cache transclusion with
+    | Some nodes -> nodes
+    | None ->
+      let content = F.get_content_of_transclusion transclusion in
+      let nodes = render_content content in
+      Hashtbl.add transclusion_cache transclusion nodes;
+      nodes
+
 
   and render_link (link : T.content T.link) : P.node list =
     let article_opt = F.get_article @@ User_addr link.href in
