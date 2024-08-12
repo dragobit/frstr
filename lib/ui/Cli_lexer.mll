@@ -16,13 +16,14 @@ rule skip_whitespace kont =
 
 and token =
   parse
-  | "edit" { Parser.EDIT  }
-  | "view" { Parser.VIEW  }
-  | "help" { Parser.HELP  }
-  | "quit" { Parser.QUIT  }
-  | "ls"   { Parser.LS    }
-  | "update" {Parser.UPDATE}
-  | wschar { token lexbuf }
-  | text   { Parser.TEXT (lexeme lexbuf)}
-  | eof    { EOF }
+  | "edit"   { Parser.EDIT   }
+  | "view"   { Parser.VIEW   }
+  | "help"   { Parser.HELP   }
+  | "quit"   { Parser.QUIT   }
+  | "ls"     { Parser.LS     }
+  | "update" { Parser.UPDATE }
+  | "new"    { Parser.NEW    }
+  | wschar   { token lexbuf  }
+  | text     { Parser.TEXT (lexeme lexbuf)}
+  | eof      { EOF }
   | _ { raise @@ Syntax_error (lexeme lexbuf)}
