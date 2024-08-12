@@ -94,6 +94,8 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
 
   and render_frontmatter (frontmatter : T.content T.frontmatter) : P.node =
     X.frontmatter [] [
+      render_attributions frontmatter.addr frontmatter.attributions;
+      render_dates frontmatter.dates;
       X.anchor [] "%i" @@ Oo.id (object end);
       X.addr [X.type_ "%s" @@ addr_type frontmatter.addr] "%s" @@ addr_to_string frontmatter.addr;
       X.optional (X.route [] "%s") @@ route frontmatter.addr;
@@ -201,6 +203,56 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
          X.type_ "local"]
     in
     [X.link attrs @@ render_content link.content]
+
+  and render_attributions scope attributions =
+    let hered_contrs =
+      let article_as_contributor (article : _ T.article) =
+        match article.frontmatter.addr with
+        | User_addr addr -> Some (T.Contributor addr)
+        | _ -> None
+      in
+      Query.hereditary_contributors (Addr scope)
+      |> Query.distill_expr
+      |> F.run_query
+      |> Util.get_sorted_articles
+      |> List.filter_map article_as_contributor
+      |> List.filter (fun x -> not @@ List.mem x attributions)
+    in
+    let all_attributions = attributions @ hered_contrs in
+    X.authors [] @@ List.map render_attribution all_attributions
+
+  and render_attribution =
+    function
+    | T.Author x ->
+      X.author [] @@ render_bio_link x
+    | T.Contributor x ->
+      X.contributor [] @@ render_bio_link x
+
+  and render_bio_link ident =
+    match F.get_article (User_addr ident) with
+    | Some article ->
+      render_link {href = ident; content = article.frontmatter.title}
+    | None -> [P.txt "%s" ident]
+
+
+  and render_dates dates =
+    X.null @@ List.map render_date dates
+
+  and render_date (date : Date.t) =
+    let href_attr =
+      let str = Format.asprintf "%a" Date.pp date in
+      match F.get_article (User_addr str) with
+      | None -> X.null_
+      | Some _ -> X.href "%s" str
+    in
+    X.date [
+      href_attr
+    ] [
+      X.year [] "%i" date.yyyy;
+      date.mm |> X.optional @@ X.month [] "%i";
+      date.dd |> X.optional @@ X.day [] "%i"
+    ]
+
 
   let pp_xml ?stylesheet fmt article =
     Format.fprintf fmt {|<?xml version="1.0" encoding="UTF-8"?>|};
