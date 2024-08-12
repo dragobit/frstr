@@ -18,11 +18,12 @@ end
 
 module Make (Params : Params) (F : Forest.S) () : S = struct
 
+  type modifier = Sentence_case | Identity
+
   module PT = Plain_text_client.Make (F)
   module Util = Forest_util.Make (F)
   module Xmlns = Xmlns_effect.Make ()
 
-  type modifier = [`Sentence_case | `Identity]
   module Modifiers = Algaeff.State.Make (struct type t = modifier end)
 
   let transclusion_cache = Hashtbl.create 1000
@@ -78,7 +79,7 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
   let rec render_article (article : T.content T.article) : P.node =
     let xmlns_prefix = Xmlns.{prefix = X.reserved_prefix; xmlns = X.forester_xmlns} in
     Xmlns.run ~reserved:[xmlns_prefix] @@ fun () ->
-    Modifiers.run ~init:`Identity @@ fun () ->
+    Modifiers.run ~init:Identity @@ fun () ->
     X.tree [render_xmlns_prefix xmlns_prefix] [
       render_frontmatter article.frontmatter;
       X.mainmatter [] @@ render_content article.mainmatter;
@@ -97,7 +98,7 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
       X.addr [X.type_ "%s" @@ addr_type frontmatter.addr] "%s" @@ addr_to_string frontmatter.addr;
       X.optional (X.route [] "%s") @@ route frontmatter.addr;
       X.title [] begin
-        with_modifier `Sentence_case @@ fun () ->
+        with_modifier Sentence_case @@ fun () ->
         render_content frontmatter.title
       end;
       X.optional (fun s -> X.taxon [] "%s" @@ String_util.sentence_case s) frontmatter.taxon;
@@ -116,10 +117,10 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
     | Text str ->
       let str =
         match Modifiers.get () with
-        | `Identity -> str
-        | `Sentence_case -> String_util.sentence_case str
+        | Identity -> str
+        | Sentence_case -> String_util.sentence_case str
       in
-      Modifiers.set `Identity;
+      Modifiers.set Identity;
       [P.txt "%s" str]
     | CDATA str ->
       [P.txt ~raw:true "<![CDATA[%s]]>" str]
@@ -180,7 +181,9 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
     | Some nodes -> nodes
     | None ->
       let content = F.get_content_of_transclusion transclusion in
-      let nodes = render_content content in
+      let nodes =
+        render_content content
+      in
       Hashtbl.add transclusion_cache transclusion nodes;
       nodes
 

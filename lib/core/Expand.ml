@@ -308,7 +308,7 @@ let expand_tree (units : exports UnitMap.t) (tree : Code.tree) =
     ["parent"], Syn.Parent;
     ["number"], Syn.Number;
     ["tag"], Syn.Tag;
-    ["query"], Syn.Query_tree;
+    ["query"], Syn.Results_of_query;
     ["query"; "rel"], Syn.Query_rel;
     ["query"; "union"], Syn.Query_union;
     ["query"; "isect"], Syn.Query_isect;
