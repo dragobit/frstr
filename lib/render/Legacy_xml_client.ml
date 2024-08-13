@@ -161,7 +161,7 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
     | Results_of_query q ->
       let article_to_section =
         T.article_to_section ~flags:{
-          T.empty_section_flags with
+          T.default_section_flags with
           expanded = Some false;
           numbered = Some false;
           included_in_toc = Some false;
