@@ -11,11 +11,11 @@ type section_flags = {
 }
 [@@deriving show]
 
-let empty_section_flags = {
+let default_section_flags = {
   hidden_when_empty = None;
   included_in_toc = None;
   header_shown = None;
-  metadata_shown = None;
+  metadata_shown = Some false;
   numbered = None;
   expanded = None
 }
@@ -182,7 +182,7 @@ let default_backmatter ~addr : content =
          title = [Text title]}
       in
       let mainmatter = [Results_of_query query] in
-      let flags = {empty_section_flags with hidden_when_empty = Some true} in
+      let flags = {default_section_flags with hidden_when_empty = Some true} in
       {frontmatter; mainmatter; flags}
     in
     Section section
@@ -199,7 +199,7 @@ let apply_overrides (overrides : _ frontmatter_overrides) frontmatter =
    title = Option.value ~default:frontmatter.title overrides.title;
    taxon = Option.value ~default:frontmatter.taxon overrides.taxon}
 
-let article_to_section ?(flags = empty_section_flags) ?(overrides = empty_frontmatter_overrides) : 'a article -> 'a section =
+let article_to_section ?(flags = default_section_flags) ?(overrides = empty_frontmatter_overrides) : 'a article -> 'a section =
   fun {frontmatter; mainmatter; _} ->
   {frontmatter = apply_overrides overrides frontmatter;
    mainmatter;

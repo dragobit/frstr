@@ -89,7 +89,7 @@ struct
     | Bool bool -> bool
     (* TODO: deprecate the following two cases *)
     | Content [Text "true"] -> true
-    | Content [Text "false"] -> true
+    | Content [Text "false"] -> false
     | _ -> Reporter.fatalf ?loc:x.loc Type_error "Expected boolean"
 end
 
@@ -126,13 +126,14 @@ let get_transclusion_flags ~loc =
     V.extract_bool @@ Range.locate_opt loc value
   in
   let module S = Expand.Builtins.Transclude in
-  {
-    T.empty_section_flags with
-    expanded = get_bool S.expanded_sym;
-    header_shown = get_bool S.show_heading_sym;
-    included_in_toc = get_bool S.toc_sym;
-    numbered = get_bool S.numbered_sym;
-    metadata_shown = get_bool S.show_metadata_sym;
+  let open Option_util in
+  let flags = T.default_section_flags in
+  { flags with
+    expanded = override flags.expanded @@ get_bool S.expanded_sym;
+    header_shown = override flags.header_shown @@ get_bool S.show_heading_sym;
+    included_in_toc = override flags.included_in_toc @@ get_bool S.toc_sym;
+    numbered = override flags.numbered @@ get_bool S.numbered_sym;
+    metadata_shown = override flags.metadata_shown @@ get_bool S.show_metadata_sym;
   }
 
 let rec process_tape () =
