@@ -60,5 +60,5 @@ let read_trees ~(env : _ env) (trees : Code.tree list) : T.content T.article Add
       T.{frontmatter; mainmatter; backmatter}
   in
 
-  let job_results = Eio.Fiber.List.map ~max_fibers:40 (run_job ~env) jobs in
+  let job_results = Eio.Fiber.List.map ~max_fibers:20 (run_job ~env) jobs in
   List.fold_right add_tree job_results trees
