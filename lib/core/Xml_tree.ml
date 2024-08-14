@@ -210,12 +210,6 @@ struct
   let compare_content =
     Compare.under I.string_of_content String.compare
 
-  let compare_designated_parent opt0 opt1 =
-    match opt0, opt1 with
-    | Some _, None -> 1
-    | None, Some _ -> -1
-    | _ -> 0
-
   let compare_frontmatter =
     let latest_date (fm : content frontmatter) =
       let sorted_dates = fm.dates |> List.sort @@ Compare.invert Date.compare in
@@ -230,11 +224,7 @@ struct
       compare_content |> Compare.under @@ fun fm ->
       fm.title
     in
-    let by_designated_parent =
-      compare_designated_parent |> Compare.under @@ fun fm ->
-      fm.designated_parent
-    in
-    Compare.cascade by_designated_parent @@ Compare.cascade by_date by_title
+    Compare.cascade by_date by_title
 
   let compare_article =
     compare_frontmatter |> Compare.under @@ fun x ->
