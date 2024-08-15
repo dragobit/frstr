@@ -182,7 +182,7 @@ let get_output_opt (addr : addr) cache =
   let path = [ "outputs"; Format.asprintf "%a" pp_addr addr ] in
   Store.find cache path |> function Some (Output a) -> Some a | _ -> None
 
-let set_output (tree : Xml_tree2.content Xml_tree2.article) cache =
+let set_output (tree : Xml_tree.content Xml_tree.article) cache =
   match tree with
   | { frontmatter = { addr; _ }; _ } ->
       let path = [ "outputs"; Format.asprintf "%a" pp_addr addr ] in
@@ -198,7 +198,7 @@ let set_output_map map cache =
     map
 
 let get_outputs (cache : Irmin_defs.Store.t) :
-    Xml_tree2.content Xml_tree2.article Addr_map.t =
+    Xml_tree.content Xml_tree.article Addr_map.t =
   let open Irmin_defs in
   let path = [ "outputs" ] in
   let tree = Store.find_tree cache path in

@@ -63,18 +63,18 @@ val update_input :
 val update_inputs :
   Store.t -> Fs.dir_ty Path.t list -> (unit, Store.write_error list) result
 
-val get_output : addr -> Store.t -> Xml_tree2.content Xml_tree2.article
+val get_output : addr -> Store.t -> Xml_tree.content Xml_tree.article
 
 val get_outputs :
-  Irmin_defs.Store.t -> Xml_tree2.content Xml_tree2.article Addr_map.t
+  Irmin_defs.Store.t -> Xml_tree.content Xml_tree.article Addr_map.t
 
 val completions : Irmin_defs.Store.t -> string list
 
 val get_output_opt :
-  addr -> Store.t -> Xml_tree2.content Xml_tree2.article option
+  addr -> Store.t -> Xml_tree.content Xml_tree.article option
 
 val set_output :
-  Xml_tree2.content Xml_tree2.article ->
+  Xml_tree.content Xml_tree.article ->
   Store.t ->
   (unit, Store.write_error) result
 
@@ -89,6 +89,6 @@ val trees_to_reevaluate :
 val trees_to_rerender : Fs.dir_ty Path.t list -> Addr_set.t
 
 val set_output_map :
-  Xml_tree2.content Xml_tree2.article Addr_map.t -> Irmin_defs.Store.t -> unit
+  Xml_tree.content Xml_tree.article Addr_map.t -> Irmin_defs.Store.t -> unit
 
 val codes : Irmin_defs.Store.t -> Fs.dir_ty Path.t list -> Code.tree list
