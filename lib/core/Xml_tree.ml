@@ -144,6 +144,70 @@ type content_node =
 and content = content_node list
 [@@deriving show, repr]
 
+
+(* https://github.com/mirage/repr/issues/46,
+ *)
+let content_node_t resource_t : content_node Repr.ty =
+  let open Repr in
+  mu (fun content_node_t ->
+    variant "content_node"
+    (fun
+      text
+      cdata
+      xml_elt
+      transclude
+      results_of_query
+      section
+      prim
+      katex
+      tex_cs
+      link
+      img
+      resource -> 
+        function
+          | Text x -> text x
+          | CDATA x -> cdata x
+          | Xml_elt x -> xml_elt x
+          | Transclude x -> transclude x
+          | Results_of_query x -> results_of_query x
+          | Section x -> section x
+          | Prim (x, y) -> prim (x,y)
+          | KaTeX (x, y) -> katex (x,y)
+          | TeX_cs x -> tex_cs x
+          | Link x -> link x
+          | Img x -> img x
+          | Resource x -> resource x
+    )
+    |~ case1 "Text" string (fun x -> Text x)
+    |~ case1 "CDATA" string (fun x -> CDATA x)
+    |~ case1 "Xml_elt" (xml_elt_t (list content_node_t)) (fun x -> Xml_elt x)
+    |~ case1 "Transclude" (transclusion_t (list content_node_t)) (fun x -> Transclude x)
+    |~ case1 "Results_of_query" (Query.expr_t Query.dbix_t)  (fun x -> Results_of_query x)
+    |~ case1 "Section" (section_t (list content_node_t)) (fun x -> Section x)
+    |~ case1 "Prim" (pair Prim.t (list content_node_t)) (fun (x,y) -> Prim (x,y))
+    |~ case1 "KaTeX" (pair math_mode_t (list content_node_t)) (fun (x,y) -> KaTeX (x,y))
+    |~ case1 "TeX_cs" TeX_cs.t (fun x -> TeX_cs x)
+    |~ case1 "Link" (link_t (list content_node_t)) (fun x -> Link x)
+    |~ case1 "Img" img_t (fun x -> Img x)
+    |~ case1 "Resource" resource_t (fun x -> Resource x)
+    |> sealv
+  )
+
+let resource_t content_node_t : resource Repr.ty =
+  let open Repr in
+  record "resource"
+    (fun hash content sources -> {hash; content; sources})
+    |+ field "hash" string (fun x -> x.hash)
+    |+ field "content" (list content_node_t) (fun x -> x.content)
+    |+ field "sources" (list resource_source_t) (fun x -> x.sources)
+    |> sealr
+
+let resource, content_node = Repr.mu2 (fun r z -> resource_t z, content_node_t r)
+
+let content_t =
+  let open Repr in
+  list content_node
+
 let is_whitespace node =
   match node with
   | Text txt -> String.trim txt = ""

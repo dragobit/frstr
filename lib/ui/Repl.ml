@@ -88,7 +88,7 @@ let handle ~input ~env ~renderer =
           let o =
             trees
             |> List.map
-                 (fun Xml_tree2.{ frontmatter = { addr; title; _ }; _ } ->
+                 (fun Xml_tree.{ frontmatter = { addr; title; _ }; _ } ->
                    Format.asprintf "[%a] %s" pp_addr addr (renderer title))
           in
           Format.asprintf "%a" (Format.pp_print_list Format.pp_print_string) o
@@ -141,7 +141,7 @@ let run ~env ~config_file =
   let forest = Forest_reader.read_trees ~env @@ Cache.codes cache tree_dirs in
   let _ = Cache.set_output_map forest cache in
   let module G = Forester_graphs.Make () in
-  let module F = Forest2.Make (G) in
+  let module F = Forest.Make (G) in
   let module Client = Plain_text_client.Make (F) in
   LNoise.catch_break true;
   let completions =
