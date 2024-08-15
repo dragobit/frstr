@@ -29,13 +29,6 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
 
   let transclusion_cache = Hashtbl.create 1000
 
-  let with_modifier modifier kont =
-    let old = Modifiers.get () in
-    Modifiers.set modifier;
-    let x = kont () in
-    Modifiers.set old;
-    x
-
   let addr_to_string addr =
     Format.asprintf "%a" pp_addr addr
 
@@ -90,8 +83,8 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
   let rec render_article (article : T.content T.article) : P.node =
     let xmlns_prefix = Xmlns.{prefix = X.reserved_prefix; xmlns = X.forester_xmlns} in
     Scope.run ~env:article.frontmatter.addr @@ fun () ->
-    Xmlns.run ~reserved:[xmlns_prefix] @@ fun () ->
     Modifiers.run ~init:Identity @@ fun () ->
+    Xmlns.run ~reserved:[xmlns_prefix] @@ fun () ->
     X.tree [render_xmlns_prefix xmlns_prefix] [
       render_frontmatter article.frontmatter;
       X.mainmatter [] @@ render_content article.mainmatter;
@@ -114,8 +107,10 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
       X.addr [X.type_ "%s" @@ addr_type frontmatter.addr] "%s" @@ addr_to_string frontmatter.addr;
       X.optional (X.route [] "%s") @@ route frontmatter.addr;
       X.title [] begin
-        with_modifier Sentence_case @@ fun () ->
-        render_content @@ F.get_expanded_title ~scope:(Some (Scope.read())) frontmatter
+        let scope = Scope.read () in
+        let title = F.get_expanded_title ~scope:(Some scope) frontmatter in
+        Modifiers.set Sentence_case;
+        render_content title
       end;
       X.optional (fun s -> X.taxon [] "%s" @@ String_util.sentence_case s) frontmatter.taxon;
       X.null (List.map render_meta frontmatter.metas)
@@ -127,16 +122,22 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
 
   and render_content (content : T.content) : P.node list =
     List.concat_map render_content_node content
+  (* TODO: why does this behave differnetly wrt. effects than the following (might have something to do with OCaml's RTL evaluation order): *)
+  (* match content with
+     | node :: content ->
+     render_content_node node @ render_content content
+     | [] -> [] *)
 
   and render_content_node : T.content_node -> P.node list =
     function
     | Text str ->
       let str =
         match Modifiers.get () with
+        | Sentence_case ->
+          Modifiers.set Identity;
+          String_util.sentence_case str
         | Identity -> str
-        | Sentence_case -> String_util.sentence_case str
       in
-      Modifiers.set Identity;
       [P.txt "%s" str]
     | CDATA str ->
       [P.txt ~raw:true "<![CDATA[%s]]>" str]
@@ -202,12 +203,13 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
     X.resource_source [X.type_ "%s" source.type_; X.resource_part "%s" source.part] "<![CDATA[%s]]>" source.source
 
   and render_transclusion (transclusion : T.content T.transclusion) : P.node list =
-    match Hashtbl.find_opt transclusion_cache transclusion with
+    let modifier = Modifiers.get () in
+    match Hashtbl.find_opt transclusion_cache (modifier, transclusion) with
     | Some nodes -> nodes
     | None ->
       let content = F.get_content_of_transclusion transclusion in
       let nodes = render_content content in
-      Hashtbl.add transclusion_cache transclusion nodes;
+      Hashtbl.add transclusion_cache (modifier, transclusion) nodes;
       nodes
 
   and render_link (link : T.content T.link) : P.node list =
