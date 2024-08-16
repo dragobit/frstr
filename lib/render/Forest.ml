@@ -126,30 +126,33 @@ struct
 
 
   let get_content_of_transclusion (transclusion : T.content T.transclusion) =
-    match transclusion.target with
-    | Full (flags, overrides) ->
-      let article = get_article_exn transclusion.addr in
-      [T.Section (T.article_to_section article ~flags ~overrides)]
-    | Mainmatter ->
-      let article = get_article_exn transclusion.addr in
-      article.mainmatter
-    | Title ->
-      begin
-        match get_article transclusion.addr with
-        | None -> [T.Text (Format.asprintf "%a" pp_addr transclusion.addr)]
-        | Some article -> get_expanded_title ~scope:None article.frontmatter
-      end
-    | Taxon ->
-      let article = get_article_exn transclusion.addr in
-      let taxon = Option.value ~default:section_symbol article.frontmatter.taxon in
-      [T.Text taxon]
-    | Number ->
-      let article = get_article_exn transclusion.addr in
-      let number =
-        match article.frontmatter.number with
-        | Some number -> number
-        | None -> Format.asprintf "[%a]" pp_addr article.frontmatter.addr
-      in
-      [T.Text number]
+    let content =
+      match transclusion.target with
+      | Full (flags, overrides) ->
+        let article = get_article_exn transclusion.addr in
+        [T.Section (T.article_to_section article ~flags ~overrides)]
+      | Mainmatter ->
+        let article = get_article_exn transclusion.addr in
+        article.mainmatter
+      | Title ->
+        begin
+          match get_article transclusion.addr with
+          | None -> [T.Text (Format.asprintf "%a" pp_addr transclusion.addr)]
+          | Some article -> get_expanded_title ~scope:None article.frontmatter
+        end
+      | Taxon ->
+        let article = get_article_exn transclusion.addr in
+        let taxon = Option.value ~default:section_symbol article.frontmatter.taxon in
+        [T.Text taxon]
+      | Number ->
+        let article = get_article_exn transclusion.addr in
+        let number =
+          match article.frontmatter.number with
+          | Some number -> number
+          | None -> Format.asprintf "[%a]" pp_addr article.frontmatter.addr
+        in
+        [T.Text number]
+    in
+    T.apply_modifier_to_content transclusion.modifier content
 end
 

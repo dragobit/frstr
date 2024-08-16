@@ -83,9 +83,13 @@ type 'content content_target =
   (** TODO: when we support automatic subtree numbering *)
 [@@deriving show]
 
+type modifier = Sentence_case | Identity
+[@@deriving show]
+
 type 'content transclusion = {
   addr : addr;
-  target : 'content content_target
+  target : 'content content_target;
+  modifier : modifier
 }
 [@@deriving show]
 
@@ -231,6 +235,33 @@ struct
     x.frontmatter
 end
 
+let compose_modifier mod0 mod1 =
+  match mod0, mod1 with
+  | Identity, mod1 -> mod1
+  | mod0, Identity -> mod0
+  | Sentence_case, Sentence_case -> Sentence_case
+
+let apply_modifier_to_string =
+  function
+  | Sentence_case -> String_util.sentence_case
+  | Identity -> Fun.id
+
+let rec apply_modifier_to_content modifier  =
+  function
+  | [] -> []
+  | Text txt1 :: Text txt2 :: content ->
+    apply_modifier_to_content modifier @@ Text (txt1 ^ txt2) :: content
+  | node :: content ->
+    apply_modifier_to_content_node modifier node :: content
+
+and apply_modifier_to_content_node modifier =
+  function
+  | Text str -> Text (apply_modifier_to_string modifier str)
+  | Transclude transclusion ->
+    Transclude {transclusion with modifier = compose_modifier modifier transclusion.modifier}
+  | Link link -> Link {link with content = apply_modifier_to_content modifier link.content}
+  | Prim (p, content) -> Prim (p, apply_modifier_to_content modifier content)
+  | node -> node
 
 module TeX_like : sig
   val pp_content : Format.formatter -> content -> unit
@@ -258,3 +289,4 @@ struct
     Format.asprintf "%a" pp_content
 
 end
+

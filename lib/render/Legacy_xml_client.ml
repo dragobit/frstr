@@ -18,14 +18,11 @@ end
 
 module Make (Params : Params) (F : Forest.S) () : S = struct
 
-  type modifier = Sentence_case | Identity
-
   module PT = Plain_text_client.Make (F)
   module Util = Forest_util.Make (F)
   module Xmlns = Xmlns_effect.Make ()
 
   module Scope = Algaeff.Reader.Make (struct type t = addr end)
-  module Modifiers = Algaeff.State.Make (struct type t = modifier end)
 
   let transclusion_cache = Hashtbl.create 1000
 
@@ -98,8 +95,8 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
       X.title [] begin
         let scope = Scope.read () in
         let title = F.get_expanded_title ~scope:(Some scope) frontmatter in
-        Modifiers.set Sentence_case;
-        render_content title
+        let cased = T.apply_modifier_to_content Sentence_case title in
+        render_content cased
       end;
       X.optional (fun s -> X.taxon [] "%s" @@ String_util.sentence_case s) frontmatter.taxon;
       X.null (List.map render_meta frontmatter.metas)
@@ -122,13 +119,6 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
   and render_content_node : T.content_node -> P.node list =
     function
     | Text str ->
-      let str =
-        match Modifiers.get () with
-        | Sentence_case ->
-          Modifiers.set Identity;
-          String_util.sentence_case str
-        | Identity -> str
-      in
       [P.txt "%s" str]
     | CDATA str ->
       [P.txt ~raw:true "<![CDATA[%s]]>" str]
@@ -194,13 +184,12 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
     X.resource_source [X.type_ "%s" source.type_; X.resource_part "%s" source.part] "<![CDATA[%s]]>" source.source
 
   and render_transclusion (transclusion : T.content T.transclusion) : P.node list =
-    let modifier = Modifiers.get () in
-    match Hashtbl.find_opt transclusion_cache (modifier, transclusion) with
+    match Hashtbl.find_opt transclusion_cache transclusion with
     | Some nodes -> nodes
     | None ->
       let content = F.get_content_of_transclusion transclusion in
       let nodes = render_content content in
-      Hashtbl.add transclusion_cache (modifier, transclusion) nodes;
+      Hashtbl.add transclusion_cache transclusion nodes;
       nodes
 
   and render_link (link : T.content T.link) : P.node list =
@@ -274,7 +263,6 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
   let render_article (article : T.content T.article) : P.node =
     let xmlns_prefix = Xmlns.{prefix = X.reserved_prefix; xmlns = X.forester_xmlns} in
     Scope.run ~env:article.frontmatter.addr @@ fun () ->
-    Modifiers.run ~init:Identity @@ fun () ->
     Xmlns.run ~reserved:[xmlns_prefix] @@ fun () ->
     X.tree [render_xmlns_prefix xmlns_prefix] [
       render_frontmatter article.frontmatter;

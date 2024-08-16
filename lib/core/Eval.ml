@@ -180,9 +180,9 @@ and eval_node node : V.t =
     let href = pop_text_arg ~loc in
     let addr = User_addr href in
     let content = [
-      T.Transclude {addr; target = T.Taxon};
+      T.Transclude {addr; target = T.Taxon; modifier = Sentence_case};
       T.Text " ";
-      T.Transclude {addr; target = T.Number}
+      T.Transclude {addr; target = T.Number; modifier = Identity}
     ] in
     emit_content_node ~loc @@ Link {href; content}
 
@@ -190,7 +190,7 @@ and eval_node node : V.t =
     let href = {node with value = dest} |> Range.map eval_tape |> V.extract_text in
     let content =
       match title with
-      | None -> [T.Transclude {addr = User_addr href; target = T.Title}]
+      | None -> [T.Transclude {addr = User_addr href; target = T.Title; modifier = Identity}]
       | Some title -> {node with value = eval_tape title} |> V.extract_content
     in
     emit_content_node ~loc @@ Link {href; content}
@@ -295,8 +295,7 @@ and eval_node node : V.t =
     let flags = get_transclusion_flags ~loc in
     let overrides = get_frontmatter_overrides ~loc in
     let addr = User_addr (pop_text_arg ~loc) in
-    let mainmatter = [T.Transclude {addr; target = Mainmatter}] in
-    emit_content_node ~loc @@ T.Transclude {addr; target = Full (flags, overrides)}
+    emit_content_node ~loc @@ T.Transclude {addr; target = Full (flags, overrides); modifier = Identity}
 
   | Subtree (addr_opt, nodes) ->
     let flags = get_transclusion_flags ~loc in
@@ -310,7 +309,7 @@ and eval_node node : V.t =
     let frontmatter = Frontmatter.get () in
     let subtree = {subtree with frontmatter = {subtree.frontmatter with addr; designated_parent = Some frontmatter.addr}} in
     Emitted_trees.modify @@ List.cons subtree;
-    let transclusion = T.{addr; target = Full (flags, overrides)} in
+    let transclusion = T.{addr; target = Full (flags, overrides); modifier = Identity} in
     emit_content_node ~loc @@ Transclude transclusion
 
   | Results_of_query ->
@@ -342,7 +341,7 @@ and eval_node node : V.t =
     let transclusion =
       let addr = Hash_addr hash in
       let target = T.Mainmatter in
-      T.{addr; target}
+      T.{addr; target; modifier = Identity}
     in
     emit_content_node ~loc @@ T.Transclude transclusion
 
