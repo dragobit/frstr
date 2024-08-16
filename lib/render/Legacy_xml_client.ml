@@ -80,18 +80,7 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
       X.optional_ X.numbered dict.numbered
     ]
 
-  let rec render_article (article : T.content T.article) : P.node =
-    let xmlns_prefix = Xmlns.{prefix = X.reserved_prefix; xmlns = X.forester_xmlns} in
-    Scope.run ~env:article.frontmatter.addr @@ fun () ->
-    Modifiers.run ~init:Identity @@ fun () ->
-    Xmlns.run ~reserved:[xmlns_prefix] @@ fun () ->
-    X.tree [render_xmlns_prefix xmlns_prefix] [
-      render_frontmatter article.frontmatter;
-      X.mainmatter [] @@ render_content article.mainmatter;
-      X.backmatter [] @@ render_content article.backmatter
-    ]
-
-  and render_section (section : T.content T.section) : P.node =
+  let rec render_section (section : T.content T.section) : P.node =
     X.tree (render_section_flags section.flags) [
       render_frontmatter section.frontmatter;
       Scope.run ~env:section.frontmatter.addr @@ fun () ->
@@ -280,6 +269,16 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
       date.dd |> X.optional @@ X.day [] "%i"
     ]
 
+  let render_article (article : T.content T.article) : P.node =
+    let xmlns_prefix = Xmlns.{prefix = X.reserved_prefix; xmlns = X.forester_xmlns} in
+    Scope.run ~env:article.frontmatter.addr @@ fun () ->
+    Modifiers.run ~init:Identity @@ fun () ->
+    Xmlns.run ~reserved:[xmlns_prefix] @@ fun () ->
+    X.tree [render_xmlns_prefix xmlns_prefix] [
+      render_frontmatter article.frontmatter;
+      X.mainmatter [] @@ render_content article.mainmatter;
+      X.backmatter [] @@ render_content article.backmatter
+    ]
 
   let pp_xml ?stylesheet fmt article =
     Format.fprintf fmt {|<?xml version="1.0" encoding="UTF-8"?>|};
