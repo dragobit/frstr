@@ -110,12 +110,14 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
     render_content body
 
   and render_content (content : T.content) : P.node list =
-    List.concat_map render_content_node content
-  (* TODO: why does this behave differnetly wrt. effects than the following (might have something to do with OCaml's RTL evaluation order): *)
-  (* match content with
-     | node :: content ->
-     render_content_node node @ render_content content
-     | [] -> [] *)
+    match content with
+    | T.Text txt0 :: T.Text txt1 :: content ->
+      render_content @@ T.Text (txt0 ^ txt1) :: content
+    | node :: content ->
+      let xs = render_content_node node in
+      let ys = render_content content in
+      xs @ ys
+    | [] -> []
 
   and render_content_node : T.content_node -> P.node list =
     function
