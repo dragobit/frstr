@@ -23,6 +23,7 @@ and token =
   | "ls"     { Parser.LS     }
   | "update" { Parser.UPDATE }
   | "new"    { Parser.NEW    }
+  | "json"   { Parser.JSON    }
   | wschar   { token lexbuf  }
   | text     { Parser.TEXT (lexeme lexbuf)}
   | eof      { EOF }
