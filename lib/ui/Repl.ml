@@ -1,5 +1,7 @@
 open Forester_core
-open Forester_render
+open Forester_compiler
+open Forester_forest
+(* open Forester_render *)
 open Forester_frontend
 
 module Cache_handle = Algaeff.Reader.Make (struct
@@ -150,7 +152,7 @@ let run ~env ~config_file =
   let _ = Cache.update_inputs cache tree_dirs in
   let forest = Forest_reader.read_trees ~env @@ Cache.codes cache tree_dirs in
   let _ = Cache.set_output_map forest cache in
-  let module G = Forester_graphs.Make () in
+  let module G = Forest_graphs.Make () in
   let module F = Forest.Make (G) in
   let module Client = Plain_text_client.Make (F) in
   LNoise.catch_break true;
