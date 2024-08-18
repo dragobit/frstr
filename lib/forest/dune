@@ -7,7 +7,6 @@
   bwd
   forester.prelude
   forester.core
-  forester.compiler
   ocamlgraph
   str
   toml
