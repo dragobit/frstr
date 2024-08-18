@@ -140,8 +140,7 @@ let parse_channel filename ch =
   lexbuf.lex_curr_p <- { lexbuf.lex_curr_p with pos_fname = filename };
   maybe_with_errors (fun () -> try_parse lexbuf)
 
-let parse_file fp =
-  let filename = Eio.Path.native_exn fp in
+let parse_file filename =
   let ch = open_in filename in
   Fun.protect ~finally:(fun _ -> close_in ch) @@ fun _ ->
   parse_channel filename ch

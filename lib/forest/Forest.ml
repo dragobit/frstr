@@ -14,7 +14,7 @@ module type S = sig
   val run_query : Query.dbix Query.expr -> Addr_set.t
 end
 
-module Make (Graphs : Forester_graphs.S) : S =
+module Make (Graphs : Forest_graphs.S) : S =
 struct
   type article = T.content T.article
   let articles : (addr, article) Hashtbl.t =

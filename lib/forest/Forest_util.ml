@@ -14,7 +14,6 @@ struct
 
   let get_all_articles () =
     Query.isect []
-    |> Query.distill_expr
     |> F.run_query
     |> get_sorted_articles
 end

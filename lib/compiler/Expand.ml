@@ -1,19 +1,22 @@
 open Forester_prelude
-open Resolver
-open Bwd
-open Base
+open Forester_core
 
-module UnitMap = Map.Make (String)
+module Unit_map = Map.Make (String)
 
-type exports = P.data Trie.Untagged.t
+type exports = Resolver.P.data Trie.Untagged.t
 
-module U = Algaeff.State.Make (struct type t = exports UnitMap.t end)
+module Env = struct
+  type t = exports Unit_map.t
+  let empty = Unit_map.empty
+end
+
+module U = Algaeff.State.Make (struct type t = Env.t end)
 
 module Builtins =
 struct
 
   let create_sym path =
-    let sym = Symbol.fresh path in
+    let sym = Symbol.named path in
     sym, fun () ->
       Resolver.Scope.include_singleton path @@
       Term [Range.locate_opt None (Syn.Sym sym)]
@@ -24,14 +27,14 @@ struct
 
   let register_builtins builtins =
     let make (path, node) =
-      path, (P.Term [Range.locate_opt None node], ())
+      path, (Resolver.P.Term [Range.locate_opt None node], ())
     in
     Resolver.Scope.include_subtree [] @@ Yuujinchou.Trie.of_seq @@
     Seq.map make @@ List.to_seq builtins
 
   let register_symbols builtins =
     let make (path, sym) =
-      path, (P.Term [Range.locate_opt None (Syn.Sym sym)], ())
+      path, (Resolver.P.Term [Range.locate_opt None (Syn.Sym sym)], ())
     in
     Resolver.Scope.include_subtree [] @@ Yuujinchou.Trie.of_seq @@
     Seq.map make @@ List.to_seq builtins
@@ -59,15 +62,15 @@ let rec expand : Code.t -> Syn.t =
 
   | {value = Namespace (path, body); loc} :: rest ->
     let result =
-      Scope.section path @@ fun () ->
+      Resolver.Scope.section path @@ fun () ->
       expand body
     in
     result @ expand rest
 
   | {value = Open path; loc} :: rest ->
-    Scope.section [] @@ fun () ->
+    Resolver.Scope.section [] @@ fun () ->
     begin
-      Scope.modify_visible @@
+      Resolver.Scope.modify_visible @@
       Resolver.Lang.union [
         Resolver.Lang.all;
         Resolver.Lang.renaming path []
@@ -106,7 +109,7 @@ let rec expand : Code.t -> Syn.t =
 
   | {value = Scope body; _} :: rest ->
     let body =
-      Scope.section [] @@ fun () ->
+      Resolver.Scope.section [] @@ fun () ->
       expand body
     in
     body @ expand rest
@@ -130,12 +133,12 @@ let rec expand : Code.t -> Syn.t =
 
   | {value = Object {self; methods}; loc} :: rest ->
     let self, methods =
-      Scope.section [] @@ fun () ->
-      let sym = Symbol.fresh [] in
+      Resolver.Scope.section [] @@ fun () ->
+      let sym = Symbol.fresh () in
       let var = Range.{value = Syn.Var sym; loc} in
       begin
         self |> Option.iter @@ fun self ->
-        Scope.import_singleton self @@ Resolver.P.Term [var]
+        Resolver.Scope.import_singleton self @@ Resolver.P.Term [var]
       end;
       sym, List.map expand_method methods
     in
@@ -143,15 +146,15 @@ let rec expand : Code.t -> Syn.t =
 
   | {value = Patch {obj; self; methods}; loc} :: rest ->
     let self, super, methods =
-      Scope.section [] @@ fun () ->
-      let self_sym = Symbol.fresh [] in
-      let super_sym = Symbol.fresh [] in
+      Resolver.Scope.section [] @@ fun () ->
+      let self_sym = Symbol.fresh () in
+      let super_sym = Symbol.fresh () in
       let self_var = Range.locate_opt None @@ Syn.Var self_sym in
       let super_var = Range.locate_opt None @@ Syn.Var super_sym in
       begin
         self |> Option.iter @@ fun self ->
-        Scope.import_singleton self @@ Term [self_var];
-        Scope.import_singleton (self @ ["super"]) @@ Term [super_var]
+        Resolver.Scope.import_singleton self @@ Term [self_var];
+        Resolver.Scope.import_singleton (self @ ["super"]) @@ Term [super_var]
       end;
       self_sym, super_sym, List.map expand_method methods
     in
@@ -171,7 +174,7 @@ let rec expand : Code.t -> Syn.t =
     {value = Syn.Xml_tag (title, attrs, body); loc} :: expand rest
 
   | {value = Import (vis, dep); loc} :: rest ->
-    let import = UnitMap.find_opt dep @@ U.get () in
+    let import = Unit_map.find_opt dep @@ U.get () in
     begin
       match import with
       | None ->
@@ -201,7 +204,7 @@ let rec expand : Code.t -> Syn.t =
     expand rest
 
   | {value = Alloc path; loc} :: rest ->
-    let symbol = Symbol.fresh path in
+    let symbol = Symbol.named path in
     Resolver.Scope.include_singleton path @@ Term [Range.locate_opt loc (Syn.Sym symbol)];
     expand rest
 
@@ -210,18 +213,18 @@ and expand_method (key, body) =
 
 and expand_lambda loc : Trie.path binding list * Code.t -> Syn.node Range.located =
   fun (xs, body) ->
-  Scope.section [] @@ fun () ->
+  Resolver.Scope.section [] @@ fun () ->
   let syms =
     xs |> List.map @@ fun (strategy, x) ->
-    let sym = Symbol.fresh x in
+    let sym = Symbol.named x in
     let var = Range.locate_opt None @@ Syn.Var sym in
-    Scope.import_singleton x @@ Term [var];
+    Resolver.Scope.import_singleton x @@ Term [var];
     strategy, sym
   in
   Range.{value = Syn.Fun (syms, expand body); loc}
 
 and expand_ident loc path =
-  match Scope.resolve path, path with
+  match Resolver.Scope.resolve path, path with
   | None, [name] ->
     begin
       match TeX_cs.parse name with
@@ -251,7 +254,7 @@ and expand_xml_ident loc (prefix, uname) =
   match prefix with
   | None -> {xmlns = None; prefix = ""; uname}
   | Some prefix ->
-    match Scope.resolve ["xmlns"; prefix] with
+    match Resolver.Scope.resolve ["xmlns"; prefix] with
     | Some (Xmlns {xmlns; prefix}, ()) ->
       {xmlns = Some xmlns; prefix = prefix; uname}
     | _ ->
@@ -267,20 +270,20 @@ and expand_tree_inner (tree : Code.tree) : Syn.tree =
   in
 
   trace @@ fun () ->
-  Scope.section [] @@ fun () ->
+  Resolver.Scope.section [] @@ fun () ->
   let units = U.get () in
   let syn = expand tree.code in
   let exports = Resolver.Scope.get_export () in
   let units =
     match tree.addr with
     | None -> units
-    | Some addr -> UnitMap.add addr exports units
+    | Some addr -> Unit_map.add addr exports units
   in
   U.set units;
   syn
 
 
-let expand_tree (units : exports UnitMap.t) (tree : Code.tree) =
+let expand_tree (units : exports Unit_map.t) (tree : Code.tree) =
   U.run ~init:units @@ fun () ->
   Resolver.Scope.run @@ fun () ->
 

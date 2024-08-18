@@ -1,19 +1,12 @@
 open Forester_core
+open Forester_compiler
 
-module Gph =
-struct
-  module G = Graph.Imperative.Digraph.Concrete (Addr)
-  include G
-  include Graph.Oper.I (G)
+module Gph = Graph.Imperative.Digraph.Concrete (Addr)
 
-  let safe_succ g x =
-    if mem_vertex g x then succ g x else []
-
-  let safe_pred g x =
-    if mem_vertex g x then pred g x else []
-end
+type t = Gph.t
 
 module Topo = Graph.Topological.Make (Gph)
+let topo_fold = Topo.fold
 
 let build_import_graph (trees : Code.tree list) =
   let import_graph = Gph.create () in

@@ -1,4 +1,4 @@
-open Base
+open Forester_core
 
 module G = Graph.Imperative.Digraph.ConcreteBidirectional (Addr)
 include G

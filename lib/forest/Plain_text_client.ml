@@ -3,14 +3,12 @@ open Forester_core
 
 module T = Xml_tree
 
-module type S =
-sig
+module type S = sig
   val string_of_content : Xml_tree.content -> string
   val pp_content : Format.formatter -> Xml_tree.content -> unit
 end
 
-module Make (F : Forest.S) : S =
-struct
+module Make (F : Forest.S) : S = struct
 
   let rec pp_content fmt =
     List.iter @@ pp_content_node fmt

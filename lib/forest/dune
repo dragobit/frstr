@@ -1,0 +1,21 @@
+(library
+ (name Forester_forest)
+ (public_name forester.forest)
+ (preprocess
+  (pps ppx_deriving.show))
+ (libraries
+  bwd
+  forester.prelude
+  forester.core
+  forester.compiler
+  ocamlgraph
+  str
+  toml
+  yojson
+  pure-html
+  yuujinchou))
+
+(env
+ (dev
+  (flags
+   (:standard -w -66-32-33-27-26))))

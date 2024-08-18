@@ -1,4 +1,4 @@
-open Base
+open Forester_core
 
 module type S = sig
   val register_addr : addr -> unit

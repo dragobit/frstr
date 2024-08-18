@@ -1,5 +1,5 @@
 open Forester_prelude
-open Base
+open Forester_core
 
 type node =
   | Text of string

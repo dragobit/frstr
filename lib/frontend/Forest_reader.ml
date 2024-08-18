@@ -1,4 +1,5 @@
 open Forester_core
+open Forester_compiler
 
 module T = Xml_tree
 
@@ -8,8 +9,6 @@ type 'a env = 'a constraint 'a = <
     stdout : _ Eio.Flow.sink;
     ..
   > as 'a
-
-exception Todo
 
 let read_trees ~(env : _ env) (trees : Code.tree list) : T.content T.article Addr_map.t =
   let unexpanded_trees =
@@ -46,14 +45,15 @@ let read_trees ~(env : _ env) (trees : Code.tree list) : T.content T.article Add
         in
         units, List.fold_right add_tree (result.main :: result.side) trees,   result.jobs @ jobs
     in
-    Import_graph.Topo.fold task import_graph (Expand.UnitMap.empty, Addr_map.empty, [])
+    Import_graph.topo_fold task import_graph
+      (Expand.Env.empty, Addr_map.empty, [])
   in
 
   let run_job ~env job : _ T.article =
     Reporter.easy_run @@ fun () ->
     match job with
     | Eval.LaTeX_to_svg {hash; source; content} ->
-      let svg = Forester_render.Build_latex.latex_to_svg ~env source in
+      let svg = Build_latex.latex_to_svg ~env source in
       let frontmatter = {T.empty_frontmatter with addr = Addr.hash_addr hash} in
       let mainmatter = content ~svg in
       let backmatter = [] in

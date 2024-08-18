@@ -1,6 +1,6 @@
 (library
  (name Forester_prelude)
- (libraries unix str ptime eio uucp bwd)
+ (libraries unix str ptime uucp bwd)
  (public_name forester.prelude))
 
 (env
