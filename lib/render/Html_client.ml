@@ -21,10 +21,10 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
   module Xmlns = Xmlns_effect.Make ()
 
   let route addr =
-    if Some addr = (Option.map (fun x -> User_addr x) Params.root) then
+    if Some addr = (Option.map Addr.user_addr Params.root) then
       "index.html"
     else
-      Format.asprintf "%a.html" pp_addr addr
+      Format.asprintf "%a.html" Addr.pp addr
 
   let render_xml_qname =
     function
@@ -145,7 +145,7 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
 
   (* TODO: links need to be flattened in order to produce valid HTML. *)
   and render_link (link : T.content T.link) : P.node list =
-    let article_opt = F.get_article @@ User_addr link.href in
+    let article_opt = F.get_article @@ Addr.user_addr link.href in
     let attrs =
       match article_opt with
       | None ->

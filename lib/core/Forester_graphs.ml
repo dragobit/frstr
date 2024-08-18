@@ -52,7 +52,7 @@ struct
 
   let add_edge rel ~source ~target =
     match source, target with
-    | Anon, _ | _, Anon -> ()
+    | Addr.Anon, _ | _, Addr.Anon -> ()
     | _ ->
       Hashtbl.remove rel_to_preorder rel;
       let gph = get_graph rel in

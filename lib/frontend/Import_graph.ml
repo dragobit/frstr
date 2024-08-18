@@ -22,12 +22,12 @@ let build_import_graph (trees : Code.tree list) =
     let roots = Option.fold ~none:roots ~some:(fun x -> x :: roots) tree.addr in
     begin
       tree.addr |> Option.iter @@ fun addr ->
-      Gph.add_vertex import_graph @@ User_addr addr
+      Gph.add_vertex import_graph @@ Addr.user_addr addr
     end;
     tree.code |> List.iter @@ fun node ->
     match Asai.Range.(node.value) with
     | Code.Import (_, dep) ->
-      roots |> List.iter @@ fun addr -> Gph.add_edge import_graph (User_addr dep) (User_addr addr)
+      roots |> List.iter @@ fun addr -> Gph.add_edge import_graph (Addr.user_addr dep) (Addr.user_addr addr)
     | Code.Subtree (addr, code) ->
       analyse_tree roots @@ Code.{tree with addr; code}
     | _ -> ()

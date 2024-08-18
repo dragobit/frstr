@@ -66,7 +66,7 @@ struct
   let extract_query_addr_expr (x : located) =
     match x.value with
     | Sym sym -> Query.Var (Query.F sym)
-    | Content [Text txt] -> Query.Addr (User_addr txt)
+    | Content [Text txt] -> Query.Addr (Addr.user_addr txt)
     | _ -> Reporter.fatalf ?loc:x.loc Type_error "Expected addr expression in query"
 
   let extract_query_expr (x : located) =
@@ -178,7 +178,7 @@ and eval_node node : V.t =
 
   | Ref ->
     let href = pop_text_arg ~loc in
-    let addr = User_addr href in
+    let addr = Addr.user_addr href in
     let content = [
       T.Transclude {addr; target = T.Taxon; modifier = Sentence_case};
       T.Text " ";
@@ -190,7 +190,7 @@ and eval_node node : V.t =
     let href = {node with value = dest} |> Range.map eval_tape |> V.extract_text in
     let content =
       match title with
-      | None -> [T.Transclude {addr = User_addr href; target = T.Title; modifier = Identity}]
+      | None -> [T.Transclude {addr = Addr.user_addr href; target = T.Title; modifier = Identity}]
       | Some title -> {node with value = eval_tape title} |> V.extract_content
     in
     emit_content_node ~loc @@ Link {href; content}
@@ -294,7 +294,7 @@ and eval_node node : V.t =
   | Transclude ->
     let flags = get_transclusion_flags ~loc in
     let overrides = get_frontmatter_overrides ~loc in
-    let addr = User_addr (pop_text_arg ~loc) in
+    let addr = Addr.user_addr (pop_text_arg ~loc) in
     emit_content_node ~loc @@ T.Transclude {addr; target = Full (flags, overrides); modifier = Identity}
 
   | Subtree (addr_opt, nodes) ->
@@ -302,8 +302,8 @@ and eval_node node : V.t =
     let overrides = get_frontmatter_overrides ~loc in
     let addr =
       match addr_opt with
-      | Some addr -> User_addr addr
-      | None -> Machine_addr (Oo.id (object end))
+      | Some addr -> Addr.user_addr addr
+      | None -> Addr.fresh ()
     in
     let subtree = eval_tree_inner ~addr nodes in
     let frontmatter = Frontmatter.get () in
@@ -339,7 +339,7 @@ and eval_node node : V.t =
     let job = LaTeX_to_svg {hash; source; content} in
     Jobs.modify (List.cons job);
     let transclusion =
-      let addr = Hash_addr hash in
+      let addr = Addr.hash_addr hash in
       let target = T.Mainmatter in
       T.{addr; target; modifier = Identity}
     in
@@ -450,7 +450,7 @@ and eval_node node : V.t =
 
   | Parent ->
     let addr = pop_text_arg ~loc in
-    Frontmatter.modify (fun fm -> {fm with designated_parent = Some (User_addr addr)});
+    Frontmatter.modify (fun fm -> {fm with designated_parent = Some (Addr.user_addr addr)});
     process_tape ()
 
   | Meta ->

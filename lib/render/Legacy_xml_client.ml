@@ -27,17 +27,17 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
   let transclusion_cache = Hashtbl.create 1000
 
   let addr_to_string addr =
-    Format.asprintf "%a" pp_addr addr
+    Format.asprintf "%a" Addr.pp addr
 
-  let addr_type addr =
-    match addr with
+  let addr_type : addr -> string =
+    function
     | User_addr _ -> "user"
     | Machine_addr _ -> "machine"
     | Anon -> "anon"
     | Hash_addr _ -> "content"
 
   let route addr =
-    if Some addr = (Option.map (fun x -> User_addr x) Params.root) then
+    if Some addr = (Option.map Addr.user_addr Params.root) then
       Some "index.xml"
     else
       match addr with
@@ -193,7 +193,7 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
       nodes
 
   and render_link (link : T.content T.link) : P.node list =
-    let article_opt = F.get_article @@ User_addr link.href in
+    let article_opt = F.get_article @@ Addr.user_addr link.href in
     let attrs =
       match article_opt with
       | None ->
@@ -236,7 +236,7 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
       X.contributor [] @@ render_bio_link x
 
   and render_bio_link ident =
-    match F.get_article (User_addr ident) with
+    match F.get_article (Addr.user_addr ident) with
     | Some article ->
       render_link {href = ident; content = article.frontmatter.title}
     | None -> [P.txt "%s" ident]
@@ -248,7 +248,7 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
   and render_date (date : Date.t) =
     let href_attr =
       let str = Format.asprintf "%a" Date.pp date in
-      match F.get_article (User_addr str) with
+      match F.get_article (Addr.user_addr str) with
       | None -> X.null_
       | Some _ -> X.href "%s" str
     in
