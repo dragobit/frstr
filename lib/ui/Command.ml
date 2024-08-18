@@ -4,6 +4,7 @@ type t =
   | Quit
   | Edit of addr
   | View of addr
+  | Json of addr
   | Ls
   | Help
   | Nop
