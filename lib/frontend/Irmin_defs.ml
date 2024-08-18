@@ -1,4 +1,5 @@
 open Forester_core
+open Forester_compiler
 
 (* https://github.com/mirage/irmin/issues/909 *)
 (* https://github.com/ocaml/dune/blob/a3a5bfcecae994509b2cb5e283e9569956244785/doc/dev/cache.md *)

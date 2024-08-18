@@ -12,6 +12,7 @@
    storage backend for the hypermedia server.
 *)
 open Forester_core
+open Forester_compiler
 open Eio
 module Store = Irmin_defs
 open Store
@@ -45,11 +46,9 @@ val process_dir : Fs.dir_ty Path.t -> unit
 val scan_directories : Fs.dir_ty Path.t list -> Fs.dir_ty Path.t Seq.t
 val addr_of_fs_path : Fs.dir_ty Path.t -> addr
 val store_path_of_content : forest_content -> Store.Path.t
-val user_addr : string -> addr
 val pp_store_path : Format.formatter -> string list -> unit
 val pp_path : [> Eio__.Fs.dir_ty ] Eio.Path.t Fmt.t
 val has_tree_changed : Code.tree -> Store.t -> status
-val compare_addr : 'a -> 'a -> int
 val partition_by_status : (status * 'a) list -> 'a list * 'a list
 val get_status : Fs.dir_ty Path.t -> Store.t -> status * Code.tree
 val has_file_changed : Fs.dir_ty Path.t -> Store.t -> status
