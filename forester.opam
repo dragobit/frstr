@@ -33,6 +33,7 @@ depends: [
   "irmin-fs" {>= "3.9.0"}
   "irmin-git" {>= "3.9.0"}
   "pretty_expressive"
+  "dream"
   "linenoise"
   "odoc" {with-doc}
 ]

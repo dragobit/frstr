@@ -1,5 +1,4 @@
 {
-  open Forester_prelude
   open Lexing
   open Parser
   exception Syntax_error of string
@@ -23,7 +22,8 @@ and token =
   | "ls"     { Parser.LS     }
   | "update" { Parser.UPDATE }
   | "new"    { Parser.NEW    }
-  | "json"   { Parser.JSON    }
+  | "json"   { Parser.JSON   }
+  | "ui"     { Parser.UI     } 
   | wschar   { token lexbuf  }
   | text     { Parser.TEXT (lexeme lexbuf)}
   | eof      { EOF }

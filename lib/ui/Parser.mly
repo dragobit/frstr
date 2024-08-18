@@ -5,6 +5,7 @@
 %token UPDATE
 %token NEW
 %token JSON
+%token UI
 %token <string> TEXT
 %token EOF
 
@@ -18,6 +19,7 @@ let command :=
   | JSON; addr = addr; <Command.Json>
   | NEW; prefix = text; <Command.New>
   | LS; { Command.Ls }
+  | UI; { Command.Ui}
   | QUIT; { Command.Quit }
   | HELP; { Command.Help }
   | UPDATE; { Command.Update }
