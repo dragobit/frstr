@@ -1,5 +1,3 @@
-open Eio.Std
-
 type 'a env = 'a constraint 'a = <
     cwd : Eio.Fs.dir_ty Eio.Path.t;
     process_mgr : _ Eio.Process.mgr;

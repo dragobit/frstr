@@ -1,4 +1,3 @@
-open Forester_prelude
 open Forester_core
 
 module T = Xml_tree
@@ -32,7 +31,7 @@ struct
     | Link link ->
       Graphs.add_edge Q.Rel.links ~source:scope ~target:(Addr.user_addr link.href);
       analyse_content scope link.content
-    | Prim (p, content) ->
+    | Prim (_, content) ->
       analyse_content scope content
     | KaTeX (_, content) ->
       analyse_content scope content

@@ -4,7 +4,7 @@ let rec process_file fp =
   if Eio.Path.is_directory fp then
     process_dir fp
   else
-    Eio.Path.split fp |> Option.iter @@ fun (dir, basename) ->
+    Eio.Path.split fp |> Option.iter @@ fun (_, basename) ->
     if Filename.extension basename = ".tree" && not @@ String.starts_with ~prefix:"." basename then
       S.yield fp
 

@@ -1,4 +1,3 @@
-open Forester_prelude
 open Forester_core
 
 module EP = Eio.Path
@@ -17,7 +16,6 @@ let indent_string string =
   |> String.concat "\n"
 
 let latex_to_dvi ~(env : _ env) code  =
-  let cwd = Eio.Stdenv.cwd env in
   let mgr = Eio.Stdenv.process_mgr env in
 
   Eio_util.with_open_tmp_dir ~env @@ fun tmp ->
@@ -35,7 +33,7 @@ let latex_to_dvi ~(env : _ env) code  =
   begin
     try
       Eio.Process.run ~cwd:tmp ~stdout ~stderr mgr cmd
-    with exn ->
+    with _ ->
       let formatted_output = Buffer.contents out_buf |> indent_string in
       Reporter.fatalf External_error
         "Encountered fatal error while running `%s` in directory `%s`:@.@.%s"

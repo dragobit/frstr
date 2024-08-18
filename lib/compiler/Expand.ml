@@ -1,4 +1,3 @@
-open Forester_prelude
 open Forester_core
 
 module Unit_map = Map.Make (String)
@@ -21,20 +20,9 @@ struct
       Resolver.Scope.include_singleton path @@
       Term [Range.locate_opt None (Syn.Sym sym)]
 
-  let register_builtin path node =
-    Resolver.Scope.include_singleton path @@
-    Term [Range.locate_opt None node]
-
   let register_builtins builtins =
     let make (path, node) =
       path, (Resolver.P.Term [Range.locate_opt None node], ())
-    in
-    Resolver.Scope.include_subtree [] @@ Yuujinchou.Trie.of_seq @@
-    Seq.map make @@ List.to_seq builtins
-
-  let register_symbols builtins =
-    let make (path, sym) =
-      path, (Resolver.P.Term [Range.locate_opt None (Syn.Sym sym)], ())
     in
     Resolver.Scope.include_subtree [] @@ Yuujinchou.Trie.of_seq @@
     Seq.map make @@ List.to_seq builtins
@@ -60,14 +48,14 @@ let rec expand : Code.t -> Syn.t =
   | {value = Verbatim x; loc} :: rest ->
     {value = Syn.Verbatim x; loc} :: expand rest
 
-  | {value = Namespace (path, body); loc} :: rest ->
+  | {value = Namespace (path, body); _} :: rest ->
     let result =
       Resolver.Scope.section path @@ fun () ->
       expand body
     in
     result @ expand rest
 
-  | {value = Open path; loc} :: rest ->
+  | {value = Open path; _} :: rest ->
     Resolver.Scope.section [] @@ fun () ->
     begin
       Resolver.Scope.modify_visible @@
@@ -78,7 +66,7 @@ let rec expand : Code.t -> Syn.t =
     end;
     expand rest
 
-  | {value = Group (Squares, title); loc = loc1} :: {value = Group (Parens, dest); loc = loc2} :: rest ->
+  | {value = Group (Squares, title); loc = loc1} :: {value = Group (Parens, dest); _} :: rest ->
     let dest = expand dest in
     let title = Option.some @@ expand title in
     let link = Syn.Link {dest; title} in
@@ -198,7 +186,7 @@ let rec expand : Code.t -> Syn.t =
     Resolver.Scope.include_singleton path @@ Term [lam];
     expand rest
 
-  | {value = Decl_xmlns (prefix, xmlns); loc} :: rest ->
+  | {value = Decl_xmlns (prefix, xmlns); _} :: rest ->
     let path = ["xmlns"; prefix] in
     Resolver.Scope.include_singleton path @@ Xmlns {prefix; xmlns};
     expand rest

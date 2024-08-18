@@ -11,7 +11,7 @@ module NullSink : Flow.Pi.SINK with type t = unit =
 struct
   type t = unit
   let single_write _ _ = 0
-  let copy _ ~src = ()
+  let copy _ ~src:_ = ()
 end
 
 let null_sink () : Flow.sink_ty Resource.t =

@@ -2,7 +2,6 @@ module Rel =
 struct
   type t = string
   let pp = Format.pp_print_string
-  let show x = x
 
   let make_builtin name = "org.forester.rel." ^ name
 

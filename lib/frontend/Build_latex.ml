@@ -1,6 +1,4 @@
-open Eio.Std
 open Forester_core
-open Forester_prelude
 
 type 'a env = 'a constraint 'a = <
     cwd : Eio.Fs.dir_ty Eio.Path.t;

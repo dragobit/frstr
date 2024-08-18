@@ -32,8 +32,3 @@ let is_user_addr =
 let compare = compare
 let hash = Hashtbl.hash
 let equal = (=)
-
-let to_user_addr =
-  function
-  | User_addr addr -> Some addr
-  | _ -> None

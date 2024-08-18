@@ -77,7 +77,7 @@ struct
             normalise_qname {qname with prefix = qname.prefix ^ "_"}
         | _, Some (prefix' :: _) ->
           {qname with prefix = prefix'}
-        | Some xmlns', None ->
+        | Some _, None ->
           normalise_qname {qname with prefix = qname.prefix ^ "_"}
       end
 

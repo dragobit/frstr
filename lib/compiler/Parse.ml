@@ -4,7 +4,7 @@ open Lexing
 module I = Grammar.MenhirInterpreter
 
 (* debugging helpers *)
-let string_of_token token =
+let _string_of_token token =
   match token with
   | Grammar.LBRACE -> "LBRACE"
   | Grammar.RBRACE -> "RBRACE"
@@ -20,7 +20,7 @@ let string_of_token token =
   | Grammar.IDENT s -> Format.sprintf "IDENT(%s)" s
   | _ -> "<unimplemented>"
 
-let char_of_token token =
+let _char_of_token token =
   match token with
   | Grammar.LBRACE -> '{'
   | Grammar.RBRACE -> '}'
@@ -47,7 +47,7 @@ let rec resumes checkpoint =
 let try_parse lexbuf =
   let rec fail bracketing last_token last_accept before supplier chkpt =
     match chkpt with
-    | I.HandlingError env ->
+    | I.HandlingError _ ->
       let loc = Asai.Range.of_lexbuf lexbuf in
       Reporter.emitf ~loc Parse_error "syntax error, unexpected `%s`\n" (Lexing.lexeme lexbuf);
       begin

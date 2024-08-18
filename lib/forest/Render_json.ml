@@ -8,7 +8,7 @@ struct
 
   module PT = Plain_text_client.Make (F)
 
-  let render_tree ~trees ~dev (doc : T.content T.article) =
+  let render_tree ~dev (doc : T.content T.article) =
     let addr = doc.frontmatter.addr in
     Option.bind (R.route addr) @@ fun route ->
     let title_string = String_util.sentence_case @@ PT.string_of_content @@ F.get_expanded_title doc.frontmatter in
@@ -50,7 +50,7 @@ struct
 
   let render_trees ~(dev : bool) (trees : T.content T.article list) : Yojson.Basic.t =
     `Assoc begin
-      trees |> List.filter_map (render_tree ~trees ~dev)
+      trees |> List.filter_map (render_tree ~dev)
     end
 
 

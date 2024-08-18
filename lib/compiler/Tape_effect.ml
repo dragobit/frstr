@@ -21,9 +21,6 @@ module Make () = struct
       Some node
     | [] -> None
 
-  let push_node node =
-    T.modify @@ fun nodes -> node :: nodes
-
   let pop_arg_opt () =
     match T.get () with
     | Range.{value = Syn.Group (Braces, arg); _} as node :: nodes ->
