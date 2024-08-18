@@ -84,7 +84,7 @@ type 'content content_target =
 [@@deriving show, repr]
 
 type modifier = Sentence_case | Identity
-[@@deriving show]
+[@@deriving show, repr]
 
 type 'content transclusion = {
   addr : addr;

@@ -60,6 +60,17 @@ let handle ~input ~env ~renderer =
           | None ->
               let err = Command.Tree_not_found addr |> Command.show_error in
               Format.sprintf "%s" err)
+      | Json addr -> (
+          let tree = Cache.get_output_opt addr cache in
+          match tree with
+          | Some { frontmatter; mainmatter; backmatter } ->
+              Format.sprintf "%s"
+              @@ Repr.to_json_string ~minify:false
+                   Xml_tree.(content_t)
+                   mainmatter
+          | None ->
+              let err = Command.Tree_not_found addr |> Command.show_error in
+              Format.sprintf "%s" err)
       | Help -> Format.sprintf "TODO"
       | Update ->
           let config = Config_handle.get () in
@@ -87,8 +98,7 @@ let handle ~input ~env ~renderer =
           in
           let o =
             trees
-            |> List.map
-                 (fun Xml_tree.{ frontmatter = { addr; title; _ }; _ } ->
+            |> List.map (fun Xml_tree.{ frontmatter = { addr; title; _ }; _ } ->
                    Format.asprintf "[%a] %s" pp_addr addr (renderer title))
           in
           Format.asprintf "%a" (Format.pp_print_list Format.pp_print_string) o
