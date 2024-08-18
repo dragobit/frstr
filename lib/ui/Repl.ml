@@ -1,7 +1,5 @@
 open Forester_core
-open Forester_compiler
 open Forester_forest
-(* open Forester_render *)
 open Forester_frontend
 
 module Cache_handle = Algaeff.Reader.Make (struct
@@ -57,7 +55,7 @@ let handle ~input ~env ~renderer =
       | View addr -> (
           let tree = Cache.get_output_opt addr cache in
           match tree with
-          | Some { frontmatter; mainmatter; backmatter } ->
+          | Some {  mainmatter; _ } ->
               Format.sprintf "%s" (renderer mainmatter)
           | None ->
               let err = Command.Tree_not_found addr |> Command.show_error in
@@ -65,7 +63,7 @@ let handle ~input ~env ~renderer =
       | Json addr -> (
           let tree = Cache.get_output_opt addr cache in
           match tree with
-          | Some { frontmatter; mainmatter; backmatter } ->
+          | Some {  mainmatter; _ } ->
               Format.sprintf "%s"
               @@ Repr.to_json_string ~minify:false
                    Xml_tree.(content_t)
@@ -73,6 +71,7 @@ let handle ~input ~env ~renderer =
           | None ->
               let err = Command.Tree_not_found addr |> Command.show_error in
               Format.sprintf "%s" err)
+      | Ui -> ""
       | Help -> Format.sprintf "TODO"
       | Update ->
           let config = Config_handle.get () in
@@ -96,7 +95,7 @@ let handle ~input ~env ~renderer =
           let map = Cache.get_outputs cache in
 
           let trees =
-            Addr_map.fold (fun addr content acc -> content :: acc) map []
+            Addr_map.fold (fun _ content acc -> content :: acc) map []
           in
           let o =
             trees
@@ -104,7 +103,7 @@ let handle ~input ~env ~renderer =
                    Format.asprintf "[%a] %s" pp_addr addr (renderer title))
           in
           Format.asprintf "%a" (Format.pp_print_list Format.pp_print_string) o
-      | New prefix -> "TODO"
+      | New _ -> "TODO"
       | Nop -> ""
       | Quit -> exit 0)
   | Error err -> Format.sprintf "%s" (Command.show_error err)

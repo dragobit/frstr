@@ -75,4 +75,5 @@
   (irmin-git
     (>= 3.9.0))
   pretty_expressive
+  dream
   linenoise))

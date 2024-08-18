@@ -22,9 +22,5 @@
   irmin-fs.unix
   irmin-git.unix
   unix
+  dream
   linenoise))
-
-(env
- (dev
-  (flags
-   (:standard -w -66-32-33-27-26))))
