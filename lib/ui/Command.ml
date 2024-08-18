@@ -5,6 +5,7 @@ type t =
   | Edit of addr
   | View of addr
   | Json of addr
+  | Ui
   | Ls
   | Help
   | Nop
