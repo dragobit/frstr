@@ -14,7 +14,8 @@
   bwd
   forester.prelude
   forester.core
-  forester.render
+  forester.compiler
+  forester.forest
   forester.frontend
   menhirLib
   irmin

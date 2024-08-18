@@ -1,4 +1,6 @@
 open Forester_core
+open Forester_compiler
+
 module Store = Irmin_defs
 open Store
 
@@ -35,7 +37,7 @@ module Path_sequencer = struct
     S.run @@ fun () -> dirs |> List.iter @@ fun fp -> process_dir fp
 end
 
-module Oper = Graph.Oper.Make (Graph.Builder.I (Import_graph.Gph))
+module Oper = Graph.Oper.Make (Graph.Builder.I (Import_graph))
 
 let rec process_file fp =
   if Eio.Path.is_directory fp then process_dir fp
@@ -57,12 +59,12 @@ let scan_directories dirs =
   S.run @@ fun () -> dirs |> List.iter @@ fun fp -> process_dir fp
 
 let addr_of_path_exn segments =
-  List.rev segments |> List.hd |> fun str -> User_addr str
+  List.rev segments |> List.hd |> fun str -> Addr.user_addr str
 
 let addr_of_path_opt segments =
   match segments with
   | [] -> None
-  | segs -> List.rev segs |> List.hd |> fun str -> Some (User_addr str)
+  | segs -> List.rev segs |> List.hd |> fun str -> Some (Addr.user_addr str)
 
 let addr_of_fs_path : Eio.Fs.dir_ty Eio.Path.t -> addr =
  fun path ->
@@ -71,7 +73,7 @@ let addr_of_fs_path : Eio.Fs.dir_ty Eio.Path.t -> addr =
       Reporter.fatalf Internal_error
         "could not make addres from path %a because splitting the path failed."
         Eio.Path.pp path
-  | Some (_, base) -> User_addr (Filename.chop_extension base)
+  | Some (_, base) -> Addr.user_addr (Filename.chop_extension base)
 
 (* HACK: *)
 let store_path_of_addr addr = [ "inputs"; Format.asprintf "%a" pp_addr addr ]
@@ -86,8 +88,6 @@ let store_path_of_content : forest_content -> Store.Path.t = function
       | { frontmatter = { addr; _ }; _ } ->
           [ "outputs"; Format.asprintf "%a" pp_addr addr ])
 
-let user_addr addr = User_addr addr
-
 let pp_store_path ppf segments =
   let pp_sep ppf () = Format.fprintf ppf "/@" in
   Format.fprintf ppf "%a"
@@ -99,7 +99,7 @@ let pp_path = Eio.Path.pp
 let has_tree_changed (tree : Code.tree) cache =
   let addr =
     match tree with
-    | { source_path; addr = Some str; code } -> User_addr str
+    | { source_path; addr = Some str; code } -> Addr.user_addr str
     | _ -> Reporter.fatalf Internal_error "tree has no addr"
   in
   let fresh_hash = Store.Backend.Contents.Hash.hash @@ Input tree in
@@ -124,8 +124,9 @@ let partition_by_status l =
 
 let get_status path cache =
   (* let store_path = path |> addr_of_fs_path |> store_path_of_addr in *)
+  let contents = Eio.Path.load path in
   let code =
-    match Parse.parse_file path with
+    match Parse.parse_string contents with
     | Error _ ->
         Reporter.fatalf Parse_error "failed to parse tree at %a" pp_path path
     | Ok code -> code
@@ -282,7 +283,7 @@ let read_changed_trees dirs cache =
 
 (* Returns the set of dependents of addr, including addr*)
 let dependents addr graph =
-  Import_graph.Gph.fold_succ Addr_set.add graph addr (Addr_set.singleton addr)
+  Import_graph.fold_succ Addr_set.add graph addr (Addr_set.singleton addr)
 
 (* TODO: Take a long hard look at this.*)
 let trees_to_reevaluate dirs cache =
@@ -292,7 +293,7 @@ let trees_to_reevaluate dirs cache =
         let map =
           match tree with
           | Code.{ source_path; addr = Some a; code } ->
-              Addr_map.add (User_addr a) tree map
+              Addr_map.add (Addr.user_addr a) tree map
           | _ -> map
         in
         let list = stat :: changed in
@@ -310,7 +311,7 @@ let trees_to_reevaluate dirs cache =
   in
   List.fold_left
     (fun trees tree ->
-      let addr = Option.map user_addr Code.(tree.addr) in
+      let addr = Option.map Addr.user_addr Code.(tree.addr) in
       let deps =
         Option.map (fun addr -> dependents addr dependency_graph) addr
       in

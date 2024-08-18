@@ -1,5 +1,6 @@
 open Pretty_expressive
 open Forester_core
+open Forester_compiler
 
 let w = 80
 let cf = Printer.default_cost_factory ~page_width:w ()
@@ -34,7 +35,7 @@ let twice f x = f (f x)
 
 exception Todo
 
-let format_symbol sym = text @@ Format.asprintf "%a" Symbol.pp sym
+(* let format_symbol sym = text @@ Format.asprintf "%a" Symbol.pp sym *)
 
 let pp_trie_path ppf segments =
   let pp_sep ppf () = Format.fprintf ppf "/" in
@@ -124,7 +125,7 @@ let rec f (n : Code.node) =
 and format_method ((name, nodes) : string * Code.t) =
   (squares @@ text name) ^^ braces @@ format_code nodes
 
-and format_binding ((strategy, path) : Forester_core__Trie.path Base.binding) =
+and format_binding ((strategy, path) : Forester_core__Trie.path binding) =
   let strat = match strategy with Lazy -> text "~" | Strict -> empty in
   squares @@ strat ^^ format_trie_path path
 

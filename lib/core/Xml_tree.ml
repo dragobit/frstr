@@ -47,13 +47,13 @@ type attribution =
 [@@deriving show, repr]
 
 type 'content frontmatter = {
-  addr : addr;
+  addr : Addr.t;
   title : 'content;
   dates : Date.t list;
   attributions : attribution list;
   taxon : string option;
   number : string option;
-  designated_parent : addr option;
+  designated_parent : Addr.t option;
   source_path : string option;
   tags : string list;
   metas : (string * 'content) list
@@ -87,7 +87,7 @@ type modifier = Sentence_case | Identity
 [@@deriving show, repr]
 
 type 'content transclusion = {
-  addr : addr;
+  addr : Addr.t;
   target : 'content content_target;
   modifier : modifier
 }
