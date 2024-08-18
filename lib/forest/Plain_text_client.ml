@@ -1,4 +1,3 @@
-open Forester_prelude
 open Forester_core
 
 module T = Xml_tree
@@ -21,7 +20,7 @@ module Make (F : Forest.S) : S = struct
     | Xml_elt elt -> pp_content fmt elt.content
     | Transclude trn -> pp_transclusion fmt trn
     | Section section -> pp_section fmt section
-    | Prim (p, content) -> pp_content fmt content
+    | Prim (_, content) -> pp_content fmt content
     | Link link -> pp_link fmt link
     | Results_of_query _ | Img _ | Resource _ -> ()
 

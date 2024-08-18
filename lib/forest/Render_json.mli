@@ -1,4 +1,3 @@
-open Forester_prelude
 open Forester_core
 
 module Make (_ : sig val route : addr -> string option end) (_ : Forest.S) : sig

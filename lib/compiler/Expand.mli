@@ -1,5 +1,3 @@
-open Forester_core
-
 module Env : sig
   type t
   val empty : t

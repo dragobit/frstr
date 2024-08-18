@@ -245,7 +245,7 @@ and eval_node node : V.t =
       | (key, v) :: attrs ->
         T.{key; value = V.extract_text {node with value = eval_tape v}} :: process attrs
     in
-    let name = T.{prefix = name.prefix; uname = name.uname; xmlns = name.xmlns} in
+    let name = {prefix = name.prefix; uname = name.uname; xmlns = name.xmlns} in
     let content = {node with value = eval_tape body} |> V.extract_content in
     emit_content_node ~loc @@ T.Xml_elt {name; attrs = process attrs; content}
 

@@ -1,4 +1,3 @@
-open Forester_prelude
 open Forester_core
 
 module T = Xml_tree
@@ -28,8 +27,8 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
 
   let render_xml_qname =
     function
-    | T.{prefix = ""; uname; _} -> uname
-    | T.{prefix; uname; _} -> Format.sprintf "%s:%s" prefix uname
+    | {prefix = ""; uname; _} -> uname
+    | {prefix; uname; _} -> Format.sprintf "%s:%s" prefix uname
 
   let render_xml_attr T.{key; value} =
     P.string_attr (render_xml_qname key) "%s" value

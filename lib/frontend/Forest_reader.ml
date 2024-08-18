@@ -40,9 +40,6 @@ let read_trees ~(env : _ env) (trees : Code.tree list) : T.content T.article Add
       | Some tree ->
         let units, syn = Expand.expand_tree units tree in
         let result = Eval.eval_tree ~addr ~source_path:tree.source_path syn in
-        let add trees (emitted : _ T.article)  =
-          add_tree emitted trees
-        in
         units, List.fold_right add_tree (result.main :: result.side) trees,   result.jobs @ jobs
     in
     Import_graph.topo_fold task import_graph
