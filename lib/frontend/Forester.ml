@@ -88,7 +88,7 @@ let complete ~forest prefix =
     Format.asprintf "%a"
       PT.pp_content article.frontmatter.title
   in
-  if is_user_addr addr && String.starts_with ~prefix title then
+  if Addr.is_user_addr addr && String.starts_with ~prefix title then
     Some (addr, title)
   else
     None

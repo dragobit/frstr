@@ -164,7 +164,7 @@ let trim_whitespace xs =
 
 
 let empty_frontmatter = {
-  addr = Anon;
+  addr = Addr.anon;
   source_path = None;
   designated_parent = None;
   dates = [];

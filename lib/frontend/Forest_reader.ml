@@ -15,7 +15,7 @@ let read_trees ~(env : _ env) (trees : Code.tree list) : T.content T.article Add
   let unexpanded_trees =
     let alg acc (tree : Code.tree) =
       match tree.addr with
-      | Some addr -> Addr_map.add (User_addr addr) tree acc
+      | Some addr -> Addr_map.add (Addr.user_addr addr) tree acc
       | None -> acc
     in
     List.fold_left alg Addr_map.empty trees
@@ -23,9 +23,9 @@ let read_trees ~(env : _ env) (trees : Code.tree list) : T.content T.article Add
 
   let add_tree (tree : _ T.article) trees =
     let addr = tree.frontmatter.addr in
-    if Addr_map.mem addr trees && is_user_addr addr then
+    if Addr_map.mem addr trees && Addr.is_user_addr addr then
       begin
-        Reporter.emitf Duplicate_tree "skipping duplicate tree at address `%a`" pp_addr addr;
+        Reporter.emitf Duplicate_tree "skipping duplicate tree at address `%a`" Addr.pp addr;
         trees
       end
     else
@@ -54,7 +54,7 @@ let read_trees ~(env : _ env) (trees : Code.tree list) : T.content T.article Add
     match job with
     | Eval.LaTeX_to_svg {hash; source; content} ->
       let svg = Forester_render.Build_latex.latex_to_svg ~env source in
-      let frontmatter = {T.empty_frontmatter with addr = Hash_addr hash} in
+      let frontmatter = {T.empty_frontmatter with addr = Addr.hash_addr hash} in
       let mainmatter = content ~svg in
       let backmatter = [] in
       T.{frontmatter; mainmatter; backmatter}

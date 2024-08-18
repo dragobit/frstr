@@ -30,7 +30,7 @@ struct
     | Section section ->
       analyse_section scope section
     | Link link ->
-      Graphs.add_edge Q.Rel.links ~source:scope ~target:(User_addr link.href);
+      Graphs.add_edge Q.Rel.links ~source:scope ~target:(Addr.user_addr link.href);
       analyse_content scope link.content
     | Prim (p, content) ->
       analyse_content scope content
@@ -54,16 +54,16 @@ struct
   and analyse_attribution (scope : addr) (attr : T.attribution) =
     match attr with
     | Author author ->
-      Graphs.add_edge Q.Rel.authors ~source:scope ~target:(User_addr author);
+      Graphs.add_edge Q.Rel.authors ~source:scope ~target:(Addr.user_addr author);
     | Contributor contributor ->
-      Graphs.add_edge Q.Rel.contributors ~source:scope ~target:(User_addr contributor)
+      Graphs.add_edge Q.Rel.contributors ~source:scope ~target:(Addr.user_addr contributor)
 
   and analyse_tag (scope : addr) (tag : string) =
-    Graphs.add_edge Q.Rel.tags ~source:scope ~target:(User_addr tag)
+    Graphs.add_edge Q.Rel.tags ~source:scope ~target:(Addr.user_addr tag)
 
   and analyse_taxon (scope : addr) (taxon_opt : string option) =
     taxon_opt |> Option.iter @@ fun taxon ->
-    Graphs.add_edge Q.Rel.taxa ~source:scope ~target:(User_addr taxon)
+    Graphs.add_edge Q.Rel.taxa ~source:scope ~target:(Addr.user_addr taxon)
 
   and analyse_attributions (scope : addr) (attrs : T.attribution list) =
     attrs |> List.iter @@ analyse_attribution scope
@@ -99,7 +99,7 @@ struct
     match get_article addr with
     | Some article -> article
     | None ->
-      Reporter.fatalf Tree_not_found "Could not find tree %a" pp_addr addr
+      Reporter.fatalf Tree_not_found "Could not find tree %a" Addr.pp addr
 
 
   module Query_engine = Query_engine.Make (Graphs)
@@ -137,7 +137,7 @@ struct
       | Title ->
         begin
           match get_article transclusion.addr with
-          | None -> [T.Text (Format.asprintf "%a" pp_addr transclusion.addr)]
+          | None -> [T.Text (Format.asprintf "%a" Addr.pp transclusion.addr)]
           | Some article -> get_expanded_title ~scope:None article.frontmatter
         end
       | Taxon ->
@@ -149,7 +149,7 @@ struct
         let number =
           match article.frontmatter.number with
           | Some number -> number
-          | None -> Format.asprintf "[%a]" pp_addr article.frontmatter.addr
+          | None -> Format.asprintf "[%a]" Addr.pp article.frontmatter.addr
         in
         [T.Text number]
     in

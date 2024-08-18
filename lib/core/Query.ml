@@ -202,7 +202,7 @@ let tree_under x =
 
 
 let has_taxon taxon =
-  rel Edges Incoming Rel.taxa (Addr (User_addr taxon))
+  rel Edges Incoming Rel.taxa (Addr (Addr.user_addr taxon))
 
 let hereditary_contributors addr =
   let q_non_ref_under =

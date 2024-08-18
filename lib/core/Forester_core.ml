@@ -1,7 +1,7 @@
 module Base = Base
-
 include Base
 
+module Addr = Addr
 module Env = Env
 
 module Syn = Syn
