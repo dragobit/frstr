@@ -105,7 +105,6 @@ struct
     | _ -> Reporter.fatalf ?loc:x.loc Type_error "Expected boolean"
 end
 
-
 let default_backmatter ~addr : T.content =
   let a = Query.Addr addr in
   let module QLN = Query.Locally_nameless (Query.Global_name) in
@@ -129,10 +128,8 @@ let default_backmatter ~addr : T.content =
    make_section "contributions" @@ QLN.contributions a]
 
 
-
-
 type job = LaTeX_to_svg of {hash : string; source : string; content : svg:string -> T.content}
-type result = {main : T.content T.article; side : T.content T.article list; jobs : job list}
+type eval_result = {main : T.content T.article; side : T.content T.article list; jobs : job list}
 
 module Tape = Tape_effect.Make ()
 module Lex_env = Algaeff.Reader.Make (struct type t = V.t Env.t end)
@@ -610,7 +607,7 @@ and eval_tree_inner ~addr (tree : Syn.tree) : T.content T.article =
   let backmatter = default_backmatter ~addr in
   T.{frontmatter; mainmatter; backmatter}
 
-let eval_tree ~addr ~source_path (tree : Syn.tree) : result =
+let eval_tree ~addr ~source_path (tree : Syn.tree) =
   let fm = {T.empty_frontmatter with addr; source_path} in
   Frontmatter.run ~init:fm @@ fun () ->
   Emitted_trees.run ~init:[] @@ fun () ->

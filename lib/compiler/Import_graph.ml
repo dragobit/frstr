@@ -1,5 +1,4 @@
 open Forester_core
-open Forester_compiler
 
 module Gph = Graph.Imperative.Digraph.Concrete (Addr)
 
@@ -22,7 +21,7 @@ let build_import_graph (trees : Code.tree list) =
     | Code.Import (_, dep) ->
       roots |> List.iter @@ fun addr -> Gph.add_edge import_graph (Addr.user_addr dep) (Addr.user_addr addr)
     | Code.Subtree (addr, code) ->
-      analyse_tree roots @@ Code.{tree with addr; code}
+      analyse_tree roots @@ {tree with addr; code}
     | _ -> ()
   in
 

@@ -1,6 +1,6 @@
 open Forester_core
-open Forester_compiler
 
+module C = Forester_compiler
 module T = Xml_tree
 
 type 'a env = 'a constraint 'a = <
@@ -10,9 +10,9 @@ type 'a env = 'a constraint 'a = <
     ..
   > as 'a
 
-let read_trees ~(env : _ env) (trees : Code.tree list) : T.content T.article Addr_map.t =
+let read_trees ~(env : _ env) (trees : C.raw_tree list) : T.content T.article Addr_map.t =
   let unexpanded_trees =
-    let alg acc (tree : Code.tree) =
+    let alg acc (tree : C.raw_tree) =
       match tree.addr with
       | Some addr -> Addr_map.add (Addr.user_addr addr) tree acc
       | None -> acc
@@ -32,24 +32,22 @@ let read_trees ~(env : _ env) (trees : Code.tree list) : T.content T.article Add
   in
 
   let (_, trees, jobs) =
-    let import_graph = Import_graph.build_import_graph trees in
-    let task addr (units, trees, jobs) =
+    let task addr (env, trees, jobs) =
       let tree = Addr_map.find_opt addr unexpanded_trees in
       match tree with
-      | None -> units, trees, jobs
+      | None -> env, trees, jobs
       | Some tree ->
-        let units, syn = Expand.expand_tree units tree in
-        let result = Eval.eval_tree ~addr ~source_path:tree.source_path syn in
-        units, List.fold_right add_tree (result.main :: result.side) trees,   result.jobs @ jobs
+        let units, syn = C.expand_tree env tree in
+        let result = C.eval_tree ~addr ~source_path:tree.source_path syn in
+        units, List.fold_right add_tree (result.main :: result.side) trees, result.jobs @ jobs
     in
-    Import_graph.topo_fold task import_graph
-      (Expand.Env.empty, Addr_map.empty, [])
+    C.topo_fold_raw_trees task trees (C.empty_unit_env, Addr_map.empty, [])
   in
 
   let run_job ~env job : _ T.article =
     Reporter.easy_run @@ fun () ->
     match job with
-    | Eval.LaTeX_to_svg {hash; source; content} ->
+    | C.LaTeX_to_svg {hash; source; content} ->
       let svg = Build_latex.latex_to_svg ~env source in
       let frontmatter = {T.empty_frontmatter with addr = Addr.hash_addr hash} in
       let mainmatter = content ~svg in

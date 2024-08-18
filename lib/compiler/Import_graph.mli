@@ -1,5 +1,4 @@
 open Forester_core
-open Forester_compiler
 
 include module type of Graph.Imperative.Digraph.Concrete (Addr)
 

@@ -1,9 +1,6 @@
-module Env : sig
-  type t
-  val empty : t
-end
-
-val expand_tree : Env.t -> Code.tree -> Env.t * Syn.tree
+type env
+val init_env : env
+val expand_tree : env -> Code.tree -> env * Syn.tree
 
 module Builtins :
 sig

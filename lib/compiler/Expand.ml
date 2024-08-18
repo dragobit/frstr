@@ -9,7 +9,10 @@ module Env = struct
   let empty = Unit_map.empty
 end
 
-module U = Algaeff.State.Make (struct type t = Env.t end)
+type env = Env.t
+let init_env = Env.empty
+
+module U = Algaeff.State.Make (struct type t = env end)
 
 module Builtins =
 struct

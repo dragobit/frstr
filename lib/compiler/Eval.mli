@@ -8,10 +8,10 @@ type job =
       content : svg:string -> T.content
     }
 
-type result = {
+type eval_result = {
   main : T.content T.article;
   side : T.content T.article list;
   jobs : job list
 }
 
-val eval_tree : addr:addr -> source_path: string option -> Syn.tree -> result
+val eval_tree : addr:addr -> source_path: string option -> Syn.tree -> eval_result

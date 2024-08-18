@@ -58,9 +58,12 @@ let profile msg body =
 
 module Tty = Asai.Tty.Make (Message)
 
+type diagnostic = Message.t Asai.Diagnostic.t
+
 let easy_run k =
   let fatal diagnostics =
     Tty.display diagnostics;
     exit 1
   in
   run ~emit:Tty.display ~fatal k
+

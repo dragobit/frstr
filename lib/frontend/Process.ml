@@ -1,4 +1,4 @@
-open Forester_compiler
+module C = Forester_compiler
 
 let read_trees_in_dirs ~dev ?(ignore_malformed = false) dirs =
   Forest_scanner.scan_directories dirs |> List.of_seq |> List.filter_map @@ fun fp ->
@@ -6,8 +6,8 @@ let read_trees_in_dirs ~dev ?(ignore_malformed = false) dirs =
   let addr = Filename.chop_extension basename in
   let native = Eio.Path.native_exn fp in
   let source_path = if dev then Some (Unix.realpath native) else None in
-  match Parse.parse_file native with
-  | Result.Ok code -> Some Code.{source_path; addr = Some addr; code}
+  match C.parse_file native with
+  | Result.Ok code -> Some C.{source_path; addr = Some addr; code}
   | Result.Error _ -> None
   | exception exn ->
     if ignore_malformed then None else raise exn

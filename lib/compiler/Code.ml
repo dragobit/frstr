@@ -1,5 +1,18 @@
 open Forester_core
 
+type 'a _object = {
+  self : Trie.path option;
+  methods : (string * 'a) list
+}
+[@@deriving show, repr]
+
+type 'a patch = {
+  obj : 'a;
+  self : Trie.path option; methods: (string * 'a) list
+}
+[@@deriving show, repr]
+
+
 type node =
   | Text of string
   | Verbatim of string
@@ -17,8 +30,8 @@ type node =
 
   | Fun of Trie.path binding list * t
 
-  | Object of _object
-  | Patch of patch
+  | Object of t _object
+  | Patch of t patch
   | Call of t * string
 
   | Import of visibility * string
@@ -27,22 +40,17 @@ type node =
   | Alloc of Trie.path
 
   | Namespace of Trie.path * t
-[@@deriving show]
-
-and _object = {self : Trie.path option; methods : (string * t) list}
-[@@deriving show]
-
-and patch = {obj : t; self : Trie.path option; methods: (string * t) list}
-[@@deriving show]
+[@@deriving show, repr]
 
 and t = node Range.located list
-[@@deriving show]
+[@@deriving show, repr]
 
-type tree =
-  {source_path : string option;
-   addr : string option;
-   code : t}
-[@@deriving show]
+type tree = {
+  source_path : string option;
+  addr : string option;
+  code : t
+}
+[@@deriving show, repr]
 
 let import_private x = Import (Private, x)
 let import_public x = Import (Public, x)
