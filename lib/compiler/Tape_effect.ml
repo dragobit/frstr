@@ -1,3 +1,5 @@
+open Forester_core
+
 module type S = sig
   val run : tape:Syn.t -> (unit -> 'a) -> 'a
   val pop_node_opt : unit -> Syn.node Range.located option

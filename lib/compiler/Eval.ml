@@ -1,18 +1,30 @@
 open Forester_prelude
+open Forester_core
 
 module T = Xml_tree
-module Q = Query
+module QLN = Query.Locally_nameless (Symbol)
 
-open Base
+module Env =
+struct
+  include Map.Make (Symbol)
+  let pp (pp_el : Format.formatter -> 'a -> unit) : Format.formatter -> 'a t -> unit =
+    fun fmt map ->
+    Format.fprintf fmt "@[<v1>{";
+    begin
+      map |> iter @@ fun k v ->
+      Format.fprintf fmt "@[%a ~> %a@]@;" Symbol.pp k pp_el v
+    end;
+    Format.fprintf fmt "}@]"
+end
 
 module V =
 struct
   type t =
     | Content of T.content
     | Clo of t Env.t * Symbol.t binding list * Syn.t
-    | Query_polarity of Q.polarity
-    | Query_mode of Q.mode
-    | Query_expr of Query.lnvar Query.expr
+    | Query_polarity of Query.polarity
+    | Query_mode of Query.mode
+    | Query_expr of Symbol.t Query.lnvar Query.expr
     | Sym of Symbol.t
     | Obj of Symbol.t
     | Bool of bool
@@ -92,6 +104,31 @@ struct
     | Content [Text "false"] -> false
     | _ -> Reporter.fatalf ?loc:x.loc Type_error "Expected boolean"
 end
+
+
+let default_backmatter ~addr : T.content =
+  let a = Query.Addr addr in
+  let module QLN = Query.Locally_nameless (Query.Global_name) in
+  let make_section title query =
+    let query = QLN.distill query in
+    let section =
+      let frontmatter =
+        {T.empty_frontmatter with
+         title = [T.Text title]}
+      in
+      let mainmatter = [T.Results_of_query query] in
+      let flags = {T.default_section_flags with hidden_when_empty = Some true} in
+      T.{frontmatter; mainmatter; flags}
+    in
+    T.Section section
+  in
+  [make_section "references" @@ QLN.references a;
+   make_section "context" @@ QLN.context a;
+   make_section "backlinks" @@ QLN.backlinks a;
+   make_section "related" @@ QLN.related a;
+   make_section "contributions" @@ QLN.contributions a]
+
+
 
 
 type job = LaTeX_to_svg of {hash : string; source : string; content : svg:string -> T.content}
@@ -246,44 +283,44 @@ and eval_node node : V.t =
   | Query_isect_fam ->
     let q = eval_pop_arg ~loc |> V.extract_query_expr in
     let qfun = Tape.pop_arg ~loc in
-    let x = Symbol.fresh [] in
+    let x = Symbol.fresh () in
     let qx =
       let tape = qfun.value @ [{node with value = Syn.Sym x}] in
       {node with value = eval_tape tape} |> V.extract_query_expr
     in
-    focus ?loc @@ V.Query_expr (Query.isect_fam q x qx)
+    focus ?loc @@ V.Query_expr (QLN.isect_fam q x qx)
 
   | Query_union_fam ->
     let q = eval_pop_arg ~loc |> V.extract_query_expr in
     let qfun = Tape.pop_arg ~loc in
-    let x = Symbol.fresh [] in
+    let x = Symbol.fresh () in
     let qx =
       let tape = qfun.value @ [{node with value = Syn.Sym x}] in
       {node with value = eval_tape tape} |> V.extract_query_expr
     in
-    focus ?loc @@ V.Query_expr (Query.union_fam q x qx)
+    focus ?loc @@ V.Query_expr (QLN.union_fam q x qx)
 
   | Query_isect_fam_rel ->
     let q = eval_pop_arg ~loc |> V.extract_query_expr in
     let mode = eval_pop_arg ~loc |> V.extract_query_mode in
     let pol = eval_pop_arg ~loc |> V.extract_query_polarity in
     let rel = pop_text_arg ~loc in
-    focus ?loc @@ V.Query_expr (Query.isect_fam_rel q mode pol rel)
+    focus ?loc @@ V.Query_expr (QLN.isect_fam_rel q mode pol rel)
 
   | Query_union_fam_rel ->
     let q = eval_pop_arg ~loc |> V.extract_query_expr in
     let mode = eval_pop_arg ~loc |> V.extract_query_mode in
     let pol = eval_pop_arg ~loc |> V.extract_query_polarity in
     let rel = pop_text_arg ~loc in
-    focus ?loc @@ V.Query_expr (Query.union_fam_rel q mode pol rel)
+    focus ?loc @@ V.Query_expr (QLN.union_fam_rel q mode pol rel)
 
   | Query_builtin builtin ->
     let addr = eval_pop_arg ~loc |> V.extract_query_addr_expr in
     let r =
       match builtin with
-      | `Taxon -> Q.Rel.taxa
-      | `Author -> Q.Rel.authors
-      | `Tag -> Q.Rel.tags
+      | `Taxon -> Query.Rel.taxa
+      | `Author -> Query.Rel.authors
+      | `Tag -> Query.Rel.tags
     in
     let q = Query.rel Edges Incoming r addr in
     focus ?loc:node.loc @@ V.Query_expr q
@@ -316,7 +353,7 @@ and eval_node node : V.t =
     let query =
       eval_pop_arg ~loc
       |> V.extract_query_expr
-      |> Query.distill_expr
+      |> QLN.distill
     in
     emit_content_node ~loc @@ Results_of_query query
 
@@ -349,12 +386,12 @@ and eval_node node : V.t =
     let table =
       let env = Lex_env.read () in
       let add (name, body) =
-        let super = Symbol.fresh [] in
+        let super = Symbol.fresh () in
         V.MethodTable.add name V.{body; self; super; env}
       in
       List.fold_right add methods V.MethodTable.empty
     in
-    let sym = Symbol.fresh ["obj"] in
+    let sym = Symbol.named ["obj"] in
     Heap.modify @@ Env.add sym V.{prototype = None; methods = table};
     focus ?loc:node.loc @@ V.Obj sym
 
@@ -368,12 +405,12 @@ and eval_node node : V.t =
       in
       List.fold_right add methods V.MethodTable.empty
     in
-    let sym = Symbol.fresh ["obj"] in
+    let sym = Symbol.named ["obj"] in
     Heap.modify @@ Env.add sym V.{prototype = Some obj_ptr; methods = table};
     focus ?loc:node.loc @@ V.Obj sym
 
   | Group (d, body) ->
-    let l, r = Base.delim_to_strings d in
+    let l, r = delim_to_strings d in
     let content =
       T.Text l
       :: V.extract_content {node with value = eval_tape body}
@@ -433,10 +470,10 @@ and eval_node node : V.t =
     begin
       match Env.find_opt k env with
       | None ->
-        Eio.traceln "getting %a from %a" Symbol.pp k (Env.pp V.pp) env;
         Reporter.fatalf ?loc:node.loc Resolution_error
-          "could not find fluid binding named %a"
+          "could not find fluid binding named %a in environment %a"
           Symbol.pp k
+          (Env.pp V.pp) env
       | Some v -> focus ?loc:node.loc v
     end
 
@@ -537,7 +574,7 @@ and focus_clo ?loc rho xs body =
       let yval =
         match strategy with
         | Strict -> eval_tape arg.value
-        | Lazy -> V.Clo (Lex_env.read (), [(Strict, Symbol.fresh [])], arg.value)
+        | Lazy -> V.Clo (Lex_env.read (), [(Strict, Symbol.fresh ())], arg.value)
       in
       let rhoy = Env.add y yval rho in
       focus_clo ?loc rhoy ys body
@@ -570,7 +607,7 @@ and eval_tree_inner ~addr (tree : Syn.tree) : T.content T.article =
   Frontmatter.run ~init:frontmatter @@ fun () ->
   let mainmatter = {value = eval_tape tree; loc = None} |> V.extract_content in
   let frontmatter = Frontmatter.get () in
-  let backmatter = T.default_backmatter ~addr in
+  let backmatter = default_backmatter ~addr in
   T.{frontmatter; mainmatter; backmatter}
 
 let eval_tree ~addr ~source_path (tree : Syn.tree) : result =

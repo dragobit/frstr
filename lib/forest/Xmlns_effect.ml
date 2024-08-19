@@ -15,7 +15,6 @@ struct
      xmlns_to_prefixes = String_map.add_to_list xmlns prefix env.xmlns_to_prefixes}
 end
 
-
 module Make_writer (Elt : sig type t end) =
 struct
   type _ Effect.t += Yield : Elt.t -> unit Effect.t

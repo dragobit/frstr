@@ -5,13 +5,7 @@
  (link_flags (-g))
  (preprocess
   (pps ppx_deriving.show))
- (libraries
-  forester.frontend
-  cmdliner
-  dune-build-info
-  eio_main
-  asai
-  yojson))
+ (libraries forester.frontend cmdliner dune-build-info asai yojson))
 
 (env
  (dev

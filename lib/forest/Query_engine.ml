@@ -1,10 +1,10 @@
-open Base
+open Forester_core
 
 module type S = sig
   val run_query : Query.dbix Query.expr -> Addr_set.t
 end
 
-module Make (Graphs : Forester_graphs.S) : S =
+module Make (Graphs : Forest_graphs.S) : S =
 struct
   module Q = Query
 

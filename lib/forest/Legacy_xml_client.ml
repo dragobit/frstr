@@ -219,8 +219,9 @@ module Make (Params : Params) (F : Forest.S) () : S = struct
         | User_addr addr when List.for_all (fun z -> not (addr = attribution_name z)) attributions -> Some (T.Contributor addr)
         | _ -> None
       in
-      Query.hereditary_contributors (Addr scope)
-      |> Query.distill_expr
+      let module QLN = Query.Locally_nameless (Query.Global_name) in
+      QLN.hereditary_contributors (Addr scope)
+      |> QLN.distill
       |> F.run_query
       |> Util.get_sorted_articles
       |> List.filter_map article_as_contributor

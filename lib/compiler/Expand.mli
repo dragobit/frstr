@@ -1,9 +1,11 @@
-open Base
+open Forester_core
 
-type exports
-module UnitMap : Map.S with type key = string
+module Env : sig
+  type t
+  val empty : t
+end
 
-val expand_tree : exports UnitMap.t -> Code.tree -> exports UnitMap.t * Syn.tree
+val expand_tree : Env.t -> Code.tree -> Env.t * Syn.tree
 
 module Builtins :
 sig
