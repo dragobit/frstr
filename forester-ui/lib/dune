@@ -9,18 +9,19 @@
  (name Forester_ui)
  (public_name forester.ui)
  (preprocess
-   (pps ppx_deriving.show))
+   (pps ppx_deriving.show ppx_deriving.ord))
  (libraries
   bwd
+  unix
+  menhirLib
   forester.prelude
   forester.core
   forester.compiler
   forester.forest
   forester.frontend
-  menhirLib
   irmin
   irmin-fs.unix
   irmin-git.unix
-  unix
-  dream
+  pretty_expressive
+  cohttp-eio
   linenoise))

@@ -1,5 +1,6 @@
 open Forester_core
 open Forester_compiler
+open Forester_frontend
 
 module Store = Irmin_defs
 open Store
