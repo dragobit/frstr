@@ -11,7 +11,6 @@ let easy_run k =
   in
   Reporter.run ~emit:(Fun.const ()) ~fatal k
 
-
 let setup_cache ~env =
   let cache_path = Eio.Path.(env#cwd / "build") in
   let clock = Eio.Stdenv.clock env in
@@ -29,10 +28,13 @@ let () =
   easy_run @@ fun () ->
   Eio_main.run @@ fun env ->
   Eio.Switch.run @@ fun sw ->
+  let cache = setup_cache ~env in
+  Server.run ~env ~port:8000 ~cache
+(*
   let () =
     Eio.Fiber.fork ~sw @@ fun () ->
-    Server.run ~env ~port:8000
+    Server.run ~env ~port:8000 ~cache
   in
   let config = Config.parse_forest_config_file "forest.toml" in
-  let cache = setup_cache ~env in
   Repl.run ~env ~config ~cache
+  *)
