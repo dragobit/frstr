@@ -67,26 +67,18 @@
   (pure-html
    (>= 3.6.1))
   (base64
-   (>= 3.5.1))
-  (irmin
-    (>= 3.9.0))
-  (irmin-fs
-    (>= 3.9.0))
-  (irmin-git
-    (>= 3.9.0))))
+   (>= 3.5.1))))
 
 (package
  (name forester-ui-experiments)
  (synopsis "A tool for tending mathematical forests")
  (depends
-  (menhir
-   (>= 20240715))
-  (ocamlgraph
-   (>= 2.1.0))
+  dune
   (ocaml
    (>= 5.2.0))
+  (menhir
+   (>= 20240715))
   forester
-  dune
   ppx_deriving
   pretty_expressive
   cohttp-eio

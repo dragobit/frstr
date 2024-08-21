@@ -30,9 +30,6 @@ depends: [
   "uri" {>= "4.4.0"}
   "pure-html" {>= "3.6.1"}
   "base64" {>= "3.5.1"}
-  "irmin" {>= "3.9.0"}
-  "irmin-fs" {>= "3.9.0"}
-  "irmin-git" {>= "3.9.0"}
   "odoc" {with-doc}
 ]
 build: [
