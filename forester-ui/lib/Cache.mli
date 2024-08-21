@@ -45,6 +45,7 @@ val process_file : Fs.dir_ty Path.t -> unit
 val process_dir : Fs.dir_ty Path.t -> unit
 val scan_directories : Fs.dir_ty Path.t list -> Fs.dir_ty Path.t Seq.t
 val addr_of_fs_path : Fs.dir_ty Path.t -> addr
+val addr_of_path_opt : string list -> addr option
 val store_path_of_content : forest_content -> Store.Path.t
 val pp_store_path : Format.formatter -> string list -> unit
 val pp_path : [> Eio__.Fs.dir_ty ] Eio.Path.t Fmt.t
@@ -77,7 +78,6 @@ val set_output :
   Store.t ->
   (unit, Store.write_error) result
 
-val iter : Store.t -> unit
 val status : Fs.dir_ty Path.t list -> Store.t -> (status * Code.tree) list
 val changed_trees : Code.tree list -> Store.t -> Code.tree list
 val read_changed_trees : Fs.dir_ty Path.t list -> Store.t -> Code.tree list
@@ -85,7 +85,7 @@ val read_changed_trees : Fs.dir_ty Path.t list -> Store.t -> Code.tree list
 val trees_to_reevaluate :
   Fs.dir_ty Path.t list -> Store.t -> Code.tree Addr_map.t
 
-val trees_to_rerender : Fs.dir_ty Path.t list -> Addr_set.t
+val trees_to_rerender : Fs.dir_ty Path.t list -> Store.t -> Addr_set.t
 
 val set_output_map :
   Xml_tree.content Xml_tree.article Addr_map.t -> Irmin_defs.Store.t -> unit

@@ -2,14 +2,6 @@ open Forester_core
 open Forester_forest
 open Forester_frontend
 
-module Cache_handle = Algaeff.Reader.Make (struct
-  type t = Irmin_defs.Store.t
-end)
-
-module Config_handle = Algaeff.State.Make (struct
-  type t = Config.Forest_config.t
-end)
-
 let make_dir ~env dir = Eio.Path.(Eio.Stdenv.fs env / dir)
 let make_dirs ~env = List.map (make_dir ~env)
 
@@ -28,15 +20,8 @@ let parse str : (Command.t, Command.error) Result.t =
       Reporter.emitf ~loc:(Range.of_lexbuf lexbuf) Parse_error "failed to parse";
       Error (Unknown_command str)
 
-let setup_cache ~env =
-  let cache_path = Eio.Path.(env#cwd / "build") in
-  let clock = Eio.Stdenv.clock env in
-  let cache_config = Irmin_fs_unix.conf ~path:cache_path ~clock in
-  let repo = Irmin_defs.Store.Backend.Repo.v cache_config in
-  Irmin_defs.Store.main repo
 
-let handle ~input ~env ~renderer =
-  let cache = Cache_handle.read () in
+let handle ~input ~env ~renderer cache (config : Config.Forest_config.t) =
   let cmd = parse input in
   match cmd with
   | Ok cmd -> (
@@ -45,10 +30,7 @@ let handle ~input ~env ~renderer =
           let tree = Cache.get_input_opt addr cache in
           match tree with
           | Some tree ->
-              let o =
-                Formatter.P.pretty_format @@ Formatter.format_code tree.code
-              in
-              o
+              Formatter.P.pretty_format @@ Formatter.format_code tree.code
           | None ->
               let err = Command.Tree_not_found addr |> Command.show_error in
               Format.sprintf "%s" err)
@@ -74,8 +56,6 @@ let handle ~input ~env ~renderer =
       | Ui -> ""
       | Help -> Format.sprintf "TODO"
       | Update ->
-          let config = Config_handle.get () in
-          let cache = Cache_handle.read () in
           let dirs = make_dirs ~env config.trees in
           let reval =
             Cache.trees_to_reevaluate dirs cache
@@ -108,24 +88,25 @@ let handle ~input ~env ~renderer =
       | Quit -> exit 0)
   | Error err -> Format.sprintf "%s" (Command.show_error err)
 
-let rec user_input prompt cb =
-  match LNoise.linenoise prompt with
+let rec repl ~env ~renderer ~cache ~config =
+  let prompt = "forest> " in
+  match 
+    Eio_unix.run_in_systhread @@ fun () ->
+    LNoise.linenoise prompt 
+  with
   | None -> ()
   | Some v ->
-      cb v;
-      user_input prompt cb
+      if v = "quit" then exit 0;
+      LNoise.history_add v |> ignore;
+      LNoise.history_save ~filename:".foresterHistory" |> ignore;
+      handle ~env ~input:v ~renderer cache config
+      |> print_endline;
+  repl ~env ~renderer ~cache ~config
+    
 
 let termcode n = "\x1B[" ^ string_of_int n ^ "m"
 let bold str = termcode 1 ^ str
-let dim str = termcode 2 ^ str
-let darkgray str = termcode 90 ^ str
-let red str = termcode 91 ^ str
 let green str = termcode 92 ^ str
-let yellow str = termcode 93 ^ str
-let blue str = termcode 94 ^ str
-let magenta str = termcode 95 ^ str
-let cyan str = termcode 96 ^ str
-let red_bg str = termcode 41 ^ str
 let clear str = str ^ termcode 0
 
 let forester_logo =
@@ -142,15 +123,9 @@ let forester_logo =
 
 let cmds = [ "ls"; "view"; "edit"; "quit" ]
 
-let run ~env ~config_file =
-  let config = Config.parse_forest_config_file config_file in
-  let tree_dirs = make_dirs ~env Config.Forest_config.(config.trees) in
-  let cache = setup_cache ~env in
-  Cache_handle.run ~env:cache @@ fun () ->
-  Config_handle.run ~init:config @@ fun () ->
-  let _ = Cache.update_inputs cache tree_dirs in
-  let forest = Forest_reader.read_trees ~env @@ Cache.codes cache tree_dirs in
-  let _ = Cache.set_output_map forest cache in
+let run ~env ~config ~cache =
+  (* let forest = Forest_reader.read_trees ~env @@ Cache.codes cache tree_dirs in *)
+  (* let _ = Cache.set_output_map forest cache in *)
   let module G = Forest_graphs.Make () in
   let module F = Forest.Make (G) in
   let module Client = Plain_text_client.Make (F) in
@@ -169,15 +144,14 @@ let run ~env ~config_file =
   LNoise.set_completion_callback (Completion.completion_callback completions);
   LNoise.set_hints_callback (Completion.hints_callback completions);
   forester_logo |> List.iter print_endline;
+
+  let tree_dirs = make_dirs ~env Config.Forest_config.(config.trees) in
+  let _ = Cache.update_inputs cache tree_dirs in
+  let forest = Forest_reader.read_trees ~env @@ Cache.codes cache tree_dirs in
+  let _ = Cache.set_output_map forest cache in
+
   try
-    (fun from_user ->
-      if from_user = "quit" then exit 0;
-      LNoise.history_add from_user |> ignore;
-      LNoise.history_save ~filename:".foresterHistory" |> ignore;
-      handle ~env ~input:from_user ~renderer:Client.string_of_content
-      |> print_endline)
-    (* LNoise can't handle non-ascii chars in the prompt...*)
-    |> user_input "forest> "
+    repl ~env ~renderer:Client.string_of_content ~cache ~config
   with Sys.Break ->
     print_endline "bye!";
     exit 0
