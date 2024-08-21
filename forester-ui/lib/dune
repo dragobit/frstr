@@ -20,6 +20,7 @@
   forester.forest
   forester.frontend
   irmin
+  irmin-unix
   irmin-fs.unix
   irmin-git.unix
   pretty_expressive

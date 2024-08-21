@@ -13,9 +13,9 @@ module Content : Irmin.Contents.S with type t = forest_content = struct
     let open Repr in
     variant "forest_content" (fun artifact value -> function
       | Output x -> artifact x | Input x -> value x)
-    |~ case1 "Output" (Xml_tree.article_t Reps.content_t) (fun x ->
+    |~ case1 "Output" Xml_tree.(article_t content_t) (fun x ->
            Output x)
-    |~ case1 "Input" Forester_compiler.Reps.tree (fun x -> Input x)
+    |~ case1 "Input" Code.tree_t (fun x -> Input x)
     |> sealv
 
   let merge ~old:_ _a b = Irmin.Merge.ok b
