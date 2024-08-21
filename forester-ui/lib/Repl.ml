@@ -66,7 +66,7 @@ let handle ~input ~env ~renderer =
           | Some {  mainmatter; _ } ->
               Format.sprintf "%s"
               @@ Repr.to_json_string ~minify:false
-                   Xml_tree.(content_t)
+                   Reps.(content_t)
                    mainmatter
           | None ->
               let err = Command.Tree_not_found addr |> Command.show_error in
