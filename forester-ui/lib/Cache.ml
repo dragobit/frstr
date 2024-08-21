@@ -98,11 +98,13 @@ let pp_store_path ppf segments =
 let pp_path = Eio.Path.pp
 
 let has_tree_changed (tree : Code.tree) cache =
+  (*
   let addr =
     match tree with
     | { source_path; addr = Some str; code } -> Addr.user_addr str
     | _ -> Reporter.fatalf Internal_error "tree has no addr"
   in
+  *)
   let fresh_hash = Store.Backend.Contents.Hash.hash @@ Input tree in
   let store_path = store_path_of_content (Input tree) in
   match Store.hash cache store_path with
@@ -227,19 +229,14 @@ let completions (cache : Irmin_defs.Store.t) =
   let path = [ "outputs" ] in
   let tree = Store.find_tree cache path in
   let fold tree =
-    let contents path c acc =
+    let contents path _ acc =
       match Store.Path.rdecons path with
       | None -> acc
-      | Some (t, step) -> step :: acc
+      | Some (_, step) -> step :: acc
     in
     Store.Tree.fold ~order:`Sorted ~contents tree []
   in
   match tree with Some tree -> fold tree | None -> []
-
-let iter cache =
-  let repo = Store.repo cache in
-  let main = Store.main repo in
-  Store.Repo.iter repo ~min:[] ~max:[]
 
 let codes cache dirs =
   let addrs =
@@ -290,10 +287,10 @@ let dependents addr graph =
 let trees_to_reevaluate dirs cache =
   let trees, tree_map =
     List.fold_right
-      (fun ((status, tree) as stat) (changed, map) ->
+      (fun ((_, tree) as stat) (changed, map) ->
         let map =
           match tree with
-          | Code.{ source_path; addr = Some a; code } ->
+          | Code.{ addr = Some a; _; } ->
               Addr_map.add (Addr.user_addr a) tree map
           | _ -> map
         in
@@ -311,20 +308,20 @@ let trees_to_reevaluate dirs cache =
            match status with Changed -> Some tree | _ -> None)
   in
   List.fold_left
-    (fun trees tree ->
+    (fun _ tree ->
       let addr = Option.map Addr.user_addr Code.(tree.addr) in
       let deps =
         Option.map (fun addr -> dependents addr dependency_graph) addr
       in
       match deps with
       | Some deps ->
-          Addr_map.filter (fun addr tree -> Addr_set.mem addr deps) tree_map
+          Addr_map.filter (fun addr _ -> Addr_set.mem addr deps) tree_map
       | None -> Addr_map.empty)
     Addr_map.empty changed_trees
 
 (* TODO: Here I would need to look up the set of trees with queries that match
    an addr in `reval`.
 *)
-let trees_to_rerender dirs =
-  let reval = trees_to_reevaluate dirs in
+let trees_to_rerender dirs store =
+  let _ = trees_to_reevaluate dirs store in
   Addr_set.empty
