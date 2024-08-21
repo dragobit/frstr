@@ -17,7 +17,3 @@
   pretty_expressive
   yojson))
 
-(env
- (dev
-  (flags
-   (:standard -w -66-32-33-27-26))))
