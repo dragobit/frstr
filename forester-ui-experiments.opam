@@ -8,14 +8,19 @@ license: "GPL-3.0-or-later"
 homepage: "https://sr.ht/~jonsterling/forester/"
 bug-reports: "https://todo.sr.ht/~jonsterling/forester"
 depends: [
-  "dune" {>= "3.13"}
-  "ocaml" {>= "5.2.0"}
   "menhir" {>= "20240715"}
+  "dune" {>= "3.13"}
+  "uri" {>= "4.4.0"}
+  "ocamlgraph" {>= "2.1.0"}
+  "ocaml" {>= "5.2.0"}
   "forester"
   "ppx_deriving"
-  "pretty_expressive"
-  "cohttp-eio"
-  "linenoise"
+  "pretty_expressive" {>= "0.5"}
+  "cohttp-eio" {>= "6.0.0~beta2"}
+  "linenoise" {>= "1.5.1"}
+  "irmin" {>= "3.9.0"}
+  "irmin-fs" {>= "3.9.0"}
+  "irmin-git" {>= "3.9.0"}
   "odoc" {with-doc}
 ]
 build: [
