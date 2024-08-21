@@ -25,4 +25,5 @@
   irmin-git.unix
   pretty_expressive
   cohttp-eio
+  uri
   linenoise))
