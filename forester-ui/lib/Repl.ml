@@ -7,8 +7,8 @@ let make_dirs ~env = List.map (make_dir ~env)
 
 let parse str : (Command.t, Command.error) Result.t =
   let lexbuf = Lexing.from_string str in
-  try Ok (Parser.main Cli_lexer.token lexbuf) with
-  | Cli_lexer.Syntax_error tok ->
+  try Ok (Parser.main Lexer.token lexbuf) with
+  | Lexer.Syntax_error tok ->
       (* With the current code structure, the reporter is not able to open
          stdout, so displaying diagnostics fails:
          https://github.com/RedPRL/asai/issues/150

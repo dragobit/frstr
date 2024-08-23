@@ -1,4 +1,4 @@
-(ocamllex Cli_lexer)
+(ocamllex Lexer)
 
 (menhir
  (modules Parser)
