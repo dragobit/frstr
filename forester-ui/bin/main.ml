@@ -29,12 +29,6 @@ let () =
   Eio_main.run @@ fun env ->
   Eio.Switch.run @@ fun sw ->
   let cache = setup_cache ~env in
-  Server.run ~env ~port:8000 ~cache
-(*
-  let () =
-    Eio.Fiber.fork ~sw @@ fun () ->
-    Server.run ~env ~port:8000 ~cache
-  in
+  let () = Eio.Fiber.fork ~sw @@ fun () -> Server.run ~env ~port:8000 ~cache in
   let config = Config.parse_forest_config_file "forest.toml" in
   Repl.run ~env ~config ~cache
-  *)
