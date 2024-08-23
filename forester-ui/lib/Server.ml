@@ -12,7 +12,7 @@ let handler cache _socket request _body =
       | Some tree ->
           let json =
             Repr.to_json_string ~minify:false
-              (Core.Xml_tree.article_t Core.Reps.content_t)
+              (Core.Xml_tree.(article_t content_t))
               tree
           in
 
