@@ -48,7 +48,7 @@ let handle ~input ~env ~renderer cache (config : Config.Forest_config.t) =
           | Some {  mainmatter; _ } ->
               Format.sprintf "%s"
               @@ Repr.to_json_string ~minify:false
-                   Reps.(content_t)
+                   Xml_tree.content_t
                    mainmatter
           | None ->
               let err = Command.Tree_not_found addr |> Command.show_error in
