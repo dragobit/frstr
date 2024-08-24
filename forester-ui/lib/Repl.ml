@@ -20,138 +20,133 @@ let parse str : (Command.t, Command.error) Result.t =
       Reporter.emitf ~loc:(Range.of_lexbuf lexbuf) Parse_error "failed to parse";
       Error (Unknown_command str)
 
+module Make (F : Forest.S) = struct
+  module Client = Plain_text_client.Make (F)
 
-let handle ~input ~env ~renderer cache (config : Config.Forest_config.t) =
-  let cmd = parse input in
-  match cmd with
-  | Ok cmd -> (
-      match cmd with
-      | Edit addr -> (
-          let tree = Cache.get_input_opt addr cache in
-          match tree with
-          | Some tree ->
-              Formatter.P.pretty_format @@ Formatter.format_code tree.code
-          | None ->
-              let err = Command.Tree_not_found addr |> Command.show_error in
-              Format.sprintf "%s" err)
-      | View addr -> (
-          let tree = Cache.get_output_opt addr cache in
-          match tree with
-          | Some {  mainmatter; _ } ->
-              Format.sprintf "%s" (renderer mainmatter)
-          | None ->
-              let err = Command.Tree_not_found addr |> Command.show_error in
-              Format.sprintf "%s" err)
-      | Json addr -> (
-          let tree = Cache.get_output_opt addr cache in
-          match tree with
-          | Some {  mainmatter; _ } ->
-              Format.sprintf "%s"
-              @@ Repr.to_json_string ~minify:false
-                   Xml_tree.content_t
-                   mainmatter
-          | None ->
-              let err = Command.Tree_not_found addr |> Command.show_error in
-              Format.sprintf "%s" err)
-      | Ui -> ""
-      | Help -> Format.sprintf "TODO"
-      | Update ->
-          let dirs = make_dirs ~env config.trees in
-          let reval =
-            Cache.trees_to_reevaluate dirs cache
-            |> Addr_map.to_list |> List.map snd
-            |> Forest_reader.read_trees ~env
-          in
-          let _ = Cache.update_inputs cache dirs in
-          let _ = Cache.set_output_map reval cache in
+  let handle ~input ~env ~renderer cache (config : Config.Forest_config.t) =
+    let cmd = parse input in
+    match cmd with
+    | Ok cmd -> (
+        match cmd with
+        | Edit addr -> (
+            let tree = Cache.get_input_opt addr cache in
+            match tree with
+            | Some tree ->
+                Formatter.P.pretty_format @@ Formatter.format_code tree.code
+            | None ->
+                let err = Command.Tree_not_found addr |> Command.show_error in
+                Format.sprintf "%s" err)
+        | View addr -> (
+            let tree = Cache.get_output_opt addr cache in
+            match tree with
+            | Some { mainmatter; _ } ->
+                Format.sprintf "%s" (renderer mainmatter)
+            | None ->
+                let err = Command.Tree_not_found addr |> Command.show_error in
+                Format.sprintf "%s" err)
+        | Json addr -> (
+            let tree = Cache.get_output_opt addr cache in
+            match tree with
+            | Some { mainmatter; _ } ->
+                Format.sprintf "%s"
+                @@ Repr.to_json_string ~minify:false Xml_tree.content_t
+                     mainmatter
+            | None ->
+                let err = Command.Tree_not_found addr |> Command.show_error in
+                Format.sprintf "%s" err)
+        | Ui -> ""
+        | Help -> Format.sprintf "TODO"
+        | Update ->
+            let dirs = make_dirs ~env config.trees in
+            let reval =
+              Cache.trees_to_reevaluate dirs cache
+              |> Addr_map.to_list |> List.map snd
+              |> Forest_reader.read_trees ~env
+            in
+            let _ = Cache.update_inputs cache dirs in
+            let _ = Cache.set_output_map reval cache in
 
-          if Addr_map.cardinal reval = 0 then "all trees are up to date."
-          else
-            Format.asprintf "The following trees were updated:\n%a"
-              (Format.pp_print_list Format.pp_print_string)
-              (reval |> Addr_map.to_list
-              |> List.map (fun (addr, _) -> Format.asprintf "%a" pp_addr addr))
-      | Ls ->
-          let map = Cache.get_outputs cache in
+            if Addr_map.cardinal reval = 0 then "all trees are up to date."
+            else
+              Format.asprintf "The following trees were updated:\n%a"
+                (Format.pp_print_list Format.pp_print_string)
+                (reval |> Addr_map.to_list
+                |> List.map (fun (addr, _) -> Format.asprintf "%a" pp_addr addr)
+                )
+        | Ls ->
+            let map = Cache.get_outputs cache in
 
-          let trees =
-            Addr_map.fold (fun _ content acc -> content :: acc) map []
-          in
-          let o =
-            trees
-            |> List.map (fun Xml_tree.{ frontmatter = { addr; title; _ }; _ } ->
-                   Format.asprintf "[%a] %s" pp_addr addr (renderer title))
-          in
-          Format.asprintf "%a" (Format.pp_print_list Format.pp_print_string) o
-      | New _ -> "TODO"
-      | Nop -> ""
-      | Quit -> exit 0)
-  | Error err -> Format.sprintf "%s" (Command.show_error err)
+            let trees =
+              Addr_map.fold (fun _ content acc -> content :: acc) map []
+            in
+            let o =
+              trees
+              |> List.map
+                   (fun Xml_tree.{ frontmatter = { addr; title; _ }; _ } ->
+                     Format.asprintf "[%a] %s" pp_addr addr (renderer title))
+            in
+            Format.asprintf "%a" (Format.pp_print_list Format.pp_print_string) o
+        | New _ -> "TODO"
+        | Nop -> ""
+        | Quit -> exit 0)
+    | Error err -> Format.sprintf "%s" (Command.show_error err)
 
-let rec repl ~env ~renderer ~cache ~config =
-  let prompt = "forest> " in
-  match 
-    Eio_unix.run_in_systhread @@ fun () ->
-    LNoise.linenoise prompt 
-  with
-  | None -> ()
-  | Some v ->
-      if v = "quit" then exit 0;
-      LNoise.history_add v |> ignore;
-      LNoise.history_save ~filename:".foresterHistory" |> ignore;
-      handle ~env ~input:v ~renderer cache config
-      |> print_endline;
-  repl ~env ~renderer ~cache ~config
-    
+  let rec repl ~env ~renderer ~cache ~config =
+    let prompt = "forest> " in
+    match Eio_unix.run_in_systhread @@ fun () -> LNoise.linenoise prompt with
+    | None -> ()
+    | Some v ->
+        if v = "quit" then exit 0;
+        LNoise.history_add v |> ignore;
+        LNoise.history_save ~filename:".foresterHistory" |> ignore;
+        handle ~env ~input:v ~renderer cache config |> print_endline;
+        repl ~env ~renderer ~cache ~config
 
-let termcode n = "\x1B[" ^ string_of_int n ^ "m"
-let bold str = termcode 1 ^ str
-let green str = termcode 92 ^ str
-let clear str = str ^ termcode 0
+  let termcode n = "\x1B[" ^ string_of_int n ^ "m"
+  let bold str = termcode 1 ^ str
+  let green str = termcode 92 ^ str
+  let clear str = str ^ termcode 0
 
-let forester_logo =
-  let banner str = str |> bold |> green |> clear in
-  let logo =
-    [
-      {| .-,--'                .           |};
-      {|  \|__ ,-. ,-. ,-. ,-. |- ,-. ,-.  |};
-      {|   |   | | |   |-' `-. |  |-' |    |};
-      {|  `'   `-' '   `-' `-' `' `-' '    |};
-    ]
-  in
-  List.map banner logo
-
-let cmds = [ "ls"; "view"; "edit"; "quit" ]
-
-let run ~env ~config ~cache =
-  (* let forest = Forest_reader.read_trees ~env @@ Cache.codes cache tree_dirs in *)
-  (* let _ = Cache.set_output_map forest cache in *)
-  let module G = Forest_graphs.Make () in
-  let module F = Forest.Make (G) in
-  let module Client = Plain_text_client.Make (F) in
-  LNoise.catch_break true;
-  let completions =
-    let commands =
-      Completion.Trie.insert_many_strings (Completion.Trie.empty ()) cmds
+  let forester_logo =
+    let banner str = str |> bold |> green |> clear in
+    let logo =
+      [
+        {| .-,--'                .           |};
+        {|  \|__ ,-. ,-. ,-. ,-. |- ,-. ,-.  |};
+        {|   |   | | |   |-' `-. |  |-' |    |};
+        {|  `'   `-' '   `-' `-' `' `-' '    |};
+      ]
     in
-    let addrs =
-      Completion.Trie.insert_many_strings (Completion.Trie.empty ())
-        (Cache.completions cache)
+    List.map banner logo
+
+  let cmds = [ "ls"; "view"; "edit"; "quit" ]
+
+  let run ~env ~config ~cache =
+    (* let forest = Forest_reader.read_trees ~env @@ Cache.codes cache tree_dirs in *)
+    (* let _ = Cache.set_output_map forest cache in *)
+    LNoise.catch_break true;
+    let completions =
+      let commands =
+        Completion.Trie.insert_many_strings (Completion.Trie.empty ()) cmds
+      in
+      let addrs =
+        Completion.Trie.insert_many_strings (Completion.Trie.empty ())
+          (Cache.completions cache)
+      in
+      ref @@ Completion.{ commands; addrs }
     in
-    ref @@ Completion.{ commands; addrs }
-  in
-  (* TODO: Context-sensitive completion. *)
-  LNoise.set_completion_callback (Completion.completion_callback completions);
-  LNoise.set_hints_callback (Completion.hints_callback completions);
-  forester_logo |> List.iter print_endline;
+    (* TODO: Context-sensitive completion. *)
+    LNoise.set_completion_callback (Completion.completion_callback completions);
+    LNoise.set_hints_callback (Completion.hints_callback completions);
+    forester_logo |> List.iter print_endline;
 
-  let tree_dirs = make_dirs ~env Config.Forest_config.(config.trees) in
-  let _ = Cache.update_inputs cache tree_dirs in
-  let forest = Forest_reader.read_trees ~env @@ Cache.codes cache tree_dirs in
-  let _ = Cache.set_output_map forest cache in
+    let tree_dirs = make_dirs ~env Config.Forest_config.(config.trees) in
+    let _ = Cache.update_inputs cache tree_dirs in
+    let forest = Forest_reader.read_trees ~env @@ Cache.codes cache tree_dirs in
+    let _ = Cache.set_output_map forest cache in
 
-  try
-    repl ~env ~renderer:Client.string_of_content ~cache ~config
-  with Sys.Break ->
-    print_endline "bye!";
-    exit 0
+    try repl ~env ~renderer:Client.string_of_content ~cache ~config
+    with Sys.Break ->
+      print_endline "bye!";
+      exit 0
+end
