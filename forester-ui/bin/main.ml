@@ -18,11 +18,6 @@ let setup_cache ~env =
   let repo = Irmin_defs.Store.Backend.Repo.v cache_config in
   Irmin_defs.Store.main repo
 
-let rec repl stdin =
-  let str = Eio.Buf_read.line stdin in
-  let _ = print_endline str in
-  repl stdin
-
 let () =
   Printexc.record_backtrace true;
   easy_run @@ fun () ->
