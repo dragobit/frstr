@@ -119,11 +119,15 @@ module Make (F : Common.Params) = struct
     in
     List.map banner logo
 
+  let greeting =
+    let message =
+      [ {||}; {|The forester server is running on port 8000 |}; {||} ]
+    in
+    List.map (fun str -> str |> clear) message
+
   let cmds = [ "ls"; "view"; "edit"; "quit" ]
 
   let run ~env ~config =
-    (* let forest = Forest_reader.read_trees ~env @@ Cache.codes cache tree_dirs in *)
-    (* let _ = Cache.set_output_map forest cache in *)
     LNoise.catch_break true;
     let completions =
       let commands =
@@ -139,6 +143,7 @@ module Make (F : Common.Params) = struct
     LNoise.set_completion_callback (Completion.completion_callback completions);
     LNoise.set_hints_callback (Completion.hints_callback completions);
     forester_logo |> List.iter print_endline;
+    greeting |> List.iter print_endline;
 
     let tree_dirs = make_dirs ~env Config.Forest_config.(config.trees) in
     let _ = Cache.update_inputs F.cache tree_dirs in
