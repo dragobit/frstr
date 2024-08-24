@@ -35,7 +35,10 @@ let route : Uri.t -> (route, unit) Result.t =
   in
   match segments with
   | [] -> Error ()
-  | [ x ] -> Ok (Addr (User_addr x))
+  | [ x ] -> (
+      match x with
+      | "config" -> Ok (Addr (User_addr "config"))
+      | _ -> Ok (Addr (User_addr x)))
   | _ -> Error ()
 
 let respond_with_tree tree =
