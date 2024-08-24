@@ -20,16 +20,16 @@ let parse str : (Command.t, Command.error) Result.t =
       Reporter.emitf ~loc:(Range.of_lexbuf lexbuf) Parse_error "failed to parse";
       Error (Unknown_command str)
 
-module Make (F : Forest.S) = struct
+module Make (F : Common.Params) = struct
   module Client = Plain_text_client.Make (F)
 
-  let handle ~input ~env ~renderer cache (config : Config.Forest_config.t) =
+  let handle ~input ~env ~renderer (config : Config.Forest_config.t) =
     let cmd = parse input in
     match cmd with
     | Ok cmd -> (
         match cmd with
         | Edit addr -> (
-            let tree = Cache.get_input_opt addr cache in
+            let tree = Cache.get_input_opt addr F.cache in
             match tree with
             | Some tree ->
                 Formatter.P.pretty_format @@ Formatter.format_code tree.code
@@ -37,7 +37,7 @@ module Make (F : Forest.S) = struct
                 let err = Command.Tree_not_found addr |> Command.show_error in
                 Format.sprintf "%s" err)
         | View addr -> (
-            let tree = Cache.get_output_opt addr cache in
+            let tree = Cache.get_output_opt addr F.cache in
             match tree with
             | Some { mainmatter; _ } ->
                 Format.sprintf "%s" (renderer mainmatter)
@@ -45,7 +45,7 @@ module Make (F : Forest.S) = struct
                 let err = Command.Tree_not_found addr |> Command.show_error in
                 Format.sprintf "%s" err)
         | Json addr -> (
-            let tree = Cache.get_output_opt addr cache in
+            let tree = Cache.get_output_opt addr F.cache in
             match tree with
             | Some { mainmatter; _ } ->
                 Format.sprintf "%s"
@@ -59,12 +59,12 @@ module Make (F : Forest.S) = struct
         | Update ->
             let dirs = make_dirs ~env config.trees in
             let reval =
-              Cache.trees_to_reevaluate dirs cache
+              Cache.trees_to_reevaluate dirs F.cache
               |> Addr_map.to_list |> List.map snd
               |> Forest_reader.read_trees ~env
             in
-            let _ = Cache.update_inputs cache dirs in
-            let _ = Cache.set_output_map reval cache in
+            let _ = Cache.update_inputs F.cache dirs in
+            let _ = Cache.set_output_map reval F.cache in
 
             if Addr_map.cardinal reval = 0 then "all trees are up to date."
             else
@@ -74,7 +74,7 @@ module Make (F : Forest.S) = struct
                 |> List.map (fun (addr, _) -> Format.asprintf "%a" pp_addr addr)
                 )
         | Ls ->
-            let map = Cache.get_outputs cache in
+            let map = Cache.get_outputs F.cache in
 
             let trees =
               Addr_map.fold (fun _ content acc -> content :: acc) map []
@@ -91,7 +91,7 @@ module Make (F : Forest.S) = struct
         | Quit -> exit 0)
     | Error err -> Format.sprintf "%s" (Command.show_error err)
 
-  let rec repl ~env ~renderer ~cache ~config =
+  let rec repl ~env ~renderer ~config =
     let prompt = "forest> " in
     match Eio_unix.run_in_systhread @@ fun () -> LNoise.linenoise prompt with
     | None -> ()
@@ -99,8 +99,8 @@ module Make (F : Forest.S) = struct
         if v = "quit" then exit 0;
         LNoise.history_add v |> ignore;
         LNoise.history_save ~filename:".foresterHistory" |> ignore;
-        handle ~env ~input:v ~renderer cache config |> print_endline;
-        repl ~env ~renderer ~cache ~config
+        handle ~env ~input:v ~renderer config |> print_endline;
+        repl ~env ~renderer ~config
 
   let termcode n = "\x1B[" ^ string_of_int n ^ "m"
   let bold str = termcode 1 ^ str
@@ -121,7 +121,7 @@ module Make (F : Forest.S) = struct
 
   let cmds = [ "ls"; "view"; "edit"; "quit" ]
 
-  let run ~env ~config ~cache =
+  let run ~env ~config =
     (* let forest = Forest_reader.read_trees ~env @@ Cache.codes cache tree_dirs in *)
     (* let _ = Cache.set_output_map forest cache in *)
     LNoise.catch_break true;
@@ -131,7 +131,7 @@ module Make (F : Forest.S) = struct
       in
       let addrs =
         Completion.Trie.insert_many_strings (Completion.Trie.empty ())
-          (Cache.completions cache)
+          (Cache.completions F.cache)
       in
       ref @@ Completion.{ commands; addrs }
     in
@@ -141,11 +141,13 @@ module Make (F : Forest.S) = struct
     forester_logo |> List.iter print_endline;
 
     let tree_dirs = make_dirs ~env Config.Forest_config.(config.trees) in
-    let _ = Cache.update_inputs cache tree_dirs in
-    let forest = Forest_reader.read_trees ~env @@ Cache.codes cache tree_dirs in
-    let _ = Cache.set_output_map forest cache in
+    let _ = Cache.update_inputs F.cache tree_dirs in
+    let forest =
+      Forest_reader.read_trees ~env @@ Cache.codes F.cache tree_dirs
+    in
+    let _ = Cache.set_output_map forest F.cache in
 
-    try repl ~env ~renderer:Client.string_of_content ~cache ~config
+    try repl ~env ~renderer:Client.string_of_content ~config
     with Sys.Break ->
       print_endline "bye!";
       exit 0

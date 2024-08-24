@@ -1,6 +1,5 @@
 module Compiler = Forester_compiler
 open Forester_core
-open Forester_forest
 open Addr
 
 (* TODO: think about how we want to route. This router just checks if the path
@@ -53,14 +52,14 @@ let respond_with_tree tree =
       (),
     Cohttp_eio.Body.of_string json )
 
-module Make (F : Forest.S) = struct
-  let handler cache _socket request _body =
+module Make (F : Common.Params) = struct
+  let handler _socket request _body =
     let addr = Http.Request.resource request |> Uri.of_string |> route in
     match request.meth with
     | `GET -> (
         match addr with
         | Ok (Addr addr) -> (
-            let tree = Cache.get_output_opt addr cache in
+            let tree = Cache.get_output_opt addr F.cache in
             match tree with
             | Some tree -> respond_with_tree tree
             | None ->
@@ -79,11 +78,11 @@ module Make (F : Forest.S) = struct
 
   let log_warning ex = Logs.warn (fun f -> f "%a" Eio.Exn.pp ex)
 
-  let run ~env ~port ~cache =
+  let run ~env ~port =
     Eio.Switch.run @@ fun sw ->
     let socket =
       Eio.Net.listen env#net ~sw ~backlog:128 ~reuse_addr:true
         (`Tcp (Eio.Net.Ipaddr.V4.loopback, port))
-    and server = Cohttp_eio.Server.make ~callback:(handler cache) () in
+    and server = Cohttp_eio.Server.make ~callback:handler () in
     Cohttp_eio.Server.run socket server ~on_error:log_warning
 end
