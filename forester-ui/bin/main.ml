@@ -5,10 +5,7 @@ open Forester_ui
 module Tty = Asai.Tty.Make (Reporter.Message)
 
 let easy_run k =
-  let fatal diagnostics =
-    Tty.display diagnostics;
-    exit 1
-  in
+  let fatal diagnostics = Tty.display diagnostics (* exit 1 *) in
   Reporter.run ~emit:(Fun.const ()) ~fatal k
 
 let setup_cache ~env =
