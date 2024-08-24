@@ -28,11 +28,14 @@ let () =
   easy_run @@ fun () ->
   Eio_main.run @@ fun env ->
   Eio.Switch.run @@ fun sw ->
-  let cache = setup_cache ~env in
   let module G = Forest_graphs.Make () in
-  let module F = Forest.Make (G) in
+  let module F = struct
+    include Forest.Make (G)
+
+    let cache = setup_cache ~env
+  end in
   let module Server = Server.Make (F) in
   let module Repl = Repl.Make (F) in
-  let () = Eio.Fiber.fork ~sw @@ fun () -> Server.run ~env ~port:8000 ~cache in
+  let () = Eio.Fiber.fork ~sw @@ fun () -> Server.run ~env ~port:8000 in
   let config = Config.parse_forest_config_file "forest.toml" in
-  Repl.run ~env ~config ~cache
+  Repl.run ~env ~config
