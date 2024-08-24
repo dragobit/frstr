@@ -23,7 +23,7 @@ let parse str : (Command.t, Command.error) Result.t =
 module Make (F : Common.Params) = struct
   module Client = Plain_text_client.Make (F)
 
-  let handle ~input ~env ~renderer (config : Config.Forest_config.t) =
+  let handle ~input ~env ~renderer =
     let cmd = parse input in
     match cmd with
     | Ok cmd -> (
@@ -57,7 +57,7 @@ module Make (F : Common.Params) = struct
         | Ui -> ""
         | Help -> Format.sprintf "TODO"
         | Update ->
-            let dirs = make_dirs ~env config.trees in
+            let dirs = make_dirs ~env F.config.trees in
             let reval =
               Cache.trees_to_reevaluate dirs F.cache
               |> Addr_map.to_list |> List.map snd
@@ -91,7 +91,7 @@ module Make (F : Common.Params) = struct
         | Quit -> exit 0)
     | Error err -> Format.sprintf "%s" (Command.show_error err)
 
-  let rec repl ~env ~renderer ~config =
+  let rec repl ~env ~renderer =
     let prompt = "forest> " in
     match Eio_unix.run_in_systhread @@ fun () -> LNoise.linenoise prompt with
     | None -> ()
@@ -99,8 +99,8 @@ module Make (F : Common.Params) = struct
         if v = "quit" then exit 0;
         LNoise.history_add v |> ignore;
         LNoise.history_save ~filename:".foresterHistory" |> ignore;
-        handle ~env ~input:v ~renderer config |> print_endline;
-        repl ~env ~renderer ~config
+        handle ~env ~input:v ~renderer |> print_endline;
+        repl ~env ~renderer
 
   let termcode n = "\x1B[" ^ string_of_int n ^ "m"
   let bold str = termcode 1 ^ str
@@ -127,7 +127,7 @@ module Make (F : Common.Params) = struct
 
   let cmds = [ "ls"; "view"; "edit"; "quit" ]
 
-  let run ~env ~config =
+  let run ~env =
     LNoise.catch_break true;
     let completions =
       let commands =
@@ -145,14 +145,14 @@ module Make (F : Common.Params) = struct
     forester_logo |> List.iter print_endline;
     greeting |> List.iter print_endline;
 
-    let tree_dirs = make_dirs ~env Config.Forest_config.(config.trees) in
+    let tree_dirs = make_dirs ~env Config.Forest_config.(F.config.trees) in
     let _ = Cache.update_inputs F.cache tree_dirs in
     let forest =
       Forest_reader.read_trees ~env @@ Cache.codes F.cache tree_dirs
     in
     let _ = Cache.set_output_map forest F.cache in
 
-    try repl ~env ~renderer:Client.string_of_content ~config
+    try repl ~env ~renderer:Client.string_of_content
     with Sys.Break ->
       print_endline "bye!";
       exit 0

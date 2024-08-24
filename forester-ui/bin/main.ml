@@ -25,9 +25,9 @@ let () =
     include Forest.Make (G)
 
     let cache = setup_cache ~env
+    let config = Config.parse_forest_config_file "forest.toml"
   end in
   let module Server = Server.Make (F) in
   let module Repl = Repl.Make (F) in
   let () = Eio.Fiber.fork ~sw @@ fun () -> Server.run ~env ~port:8000 in
-  let config = Config.parse_forest_config_file "forest.toml" in
-  Repl.run ~env ~config
+  Repl.run ~env
