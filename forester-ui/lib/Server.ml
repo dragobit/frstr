@@ -88,23 +88,34 @@ module Make (F : Common.Params) = struct
             | Ok expr ->
                 F.run_query expr
                 |> Addr_set.to_list
-                |> List.filter_map (fun addr ->
-                       Cache.get_output_opt addr F.cache)
-                |> Repr.to_json_string
-                     (Repr.list Xml_tree.(article_t content_t))
+                |> Repr.to_json_string (Repr.list Addr.t)
                 |> respond_with_json
-            | Error _ ->
-                ( server_error,
-                  body_of_string "Don't know how to handle this route" ))
+            | Error _ -> respond_with_json "{}")
         | _ ->
             (server_error, body_of_string "Don't know how to handle this route")
         )
     | _ -> (server_error, body_of_string "Don't know how to handle this route")
 
-  let handler _socket request body =
+  let handler :
+      'a ->
+      Http.Request.t ->
+      [> Eio.Flow.source_ty ] Eio.Resource.t ->
+      Http.Response.t * Eio.Flow.source_ty Eio.Resource.t =
+   fun _socket request body ->
     match Http.Request.(request.meth) with
     | `POST -> post_handler request body
     | `GET -> get_handler request
+    | `OPTIONS ->
+        ( Http.Response.make
+            ~headers:
+              (Http.Header.of_list
+                 [
+                   ("Allow", "OPTIONS, GET, HEAD, POST");
+                   ("Access-Control-Allow-Origin", "*");
+                   ("Access-Control-Allow-Headers", "Content-type");
+                 ])
+            (),
+          Cohttp_eio.Body.of_string "" )
     | _ -> (server_error, body_of_string "")
 
   let log_warning ex = Logs.warn (fun f -> f "%a" Eio.Exn.pp ex)
