@@ -34,6 +34,5 @@ module Content: Irmin.Contents.S with type t = forest_content = struct
 end
 
 module Store = Irmin_fs_unix.KV.Make(Content)
-module Store_info = Irmin_unix.Info(Store.Info)
 
-let info message = Store_info.v "%s" message
+let info message = Irmin_fs_unix.info "%s" message
