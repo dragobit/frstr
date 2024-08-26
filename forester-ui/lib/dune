@@ -11,8 +11,17 @@
  (preprocess
    (pps ppx_deriving.show ppx_deriving.ord))
  (libraries
+  algaeff
+  asai
+  ocamlgraph
+  http
+  logs
   bwd
   unix
+  eio
+  eio.core
+  eio.unix
+  fmt
   menhirLib
   forester.prelude
   forester.core
@@ -20,7 +29,6 @@
   forester.forest
   forester.frontend
   irmin
-  irmin-unix
   irmin-fs.unix
   irmin-git.unix
   pretty_expressive
