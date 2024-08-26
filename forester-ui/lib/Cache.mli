@@ -16,25 +16,26 @@ open Forester_compiler
 open Eio
 module Store = Irmin_defs
 open Store
+open Common
 
 type status = Changed | Unchanged
 
 val compare_status : status -> status -> Ppx_deriving_runtime.int
 
-module Path_sequencer : sig
-  module S : sig
+module Path_sequencer: sig
+  module S: sig
     val yield : Fs.dir_ty Path.t -> unit
     val run : (unit -> unit) -> Fs.dir_ty Path.t Seq.t
 
     val register_printer :
-      ([ `Yield of Fs.dir_ty Path.t ] -> string option) -> unit
+      ([`Yield of Fs.dir_ty Path.t] -> string option) -> unit
   end
 
   val yield : Fs.dir_ty Path.t -> unit
   val run : (unit -> unit) -> Fs.dir_ty Path.t Seq.t
 
   val register_printer :
-    ([ `Yield of Fs.dir_ty Path.t ] -> string option) -> unit
+    ([`Yield of Fs.dir_ty Path.t] -> string option) -> unit
 
   val process_file : Fs.dir_ty Path.t -> unit
   val process_dir : Fs.dir_ty Path.t -> unit
@@ -48,7 +49,7 @@ val addr_of_fs_path : Fs.dir_ty Path.t -> addr
 val addr_of_path_opt : string list -> addr option
 val store_path_of_content : forest_content -> Store.Path.t
 val pp_store_path : Format.formatter -> string list -> unit
-val pp_path : [> Eio__.Fs.dir_ty ] Eio.Path.t Fmt.t
+val pp_path : [> Eio__.Fs.dir_ty] Eio.Path.t Fmt.t
 val has_tree_changed : Code.tree -> Store.t -> status
 val partition_by_status : (status * 'a) list -> 'a list * 'a list
 val get_status : Fs.dir_ty Path.t -> Store.t -> status * Code.tree
@@ -91,3 +92,7 @@ val set_output_map :
   Xml_tree.content Xml_tree.article Addr_map.t -> Irmin_defs.Store.t -> unit
 
 val codes : Irmin_defs.Store.t -> Fs.dir_ty Path.t list -> Code.tree list
+
+val setup :
+  env: env ->
+  Irmin_defs.Store.t
