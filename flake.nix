@@ -34,7 +34,6 @@
           });
         };
         scope' = scope.overrideScope' overlay;
-        main = scope'.forester;
         devPackages = builtins.attrValues (pkgs.lib.getAttrs (builtins.attrNames query) scope');
         forester-packages = pkgs.lib.getAttrs (builtins.attrNames localPackagesQuery) scope';
       in
@@ -45,8 +44,6 @@
           inputsFrom = [
             forester-packages.forester
             forester-packages.forester-ui-experiments
-            # main
-            # scope'.forester-ui-experiments
           ];
           buildInputs = devPackages;
         };
