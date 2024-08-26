@@ -7,24 +7,22 @@
 let wschar = [' ' '\t']
 let whitespace = wschar+
 
-let text = [^ ' ' '%' '#' '\\' '{' '}' '[' ']' '(' ')' '\r' '\n']+
+let text = [^' ' '%' '#' '\\' '{' '}' '[' ']' '(' ')' '\r' '\n']+
 
-rule skip_whitespace kont =
-  parse
+rule skip_whitespace kont = parse
   | whitespace { skip_whitespace kont lexbuf }
 
-and token =
-  parse
-  | "edit"   { Parser.EDIT   }
-  | "view"   { Parser.VIEW   }
-  | "help"   { Parser.HELP   }
-  | "quit"   { Parser.QUIT   }
-  | "ls"     { Parser.LS     }
+and token = parse
+  | "edit" { Parser.EDIT }
+  | "view" { Parser.VIEW }
+  | "help" { Parser.HELP }
+  | "quit" { Parser.QUIT }
+  | "ls" { Parser.LS }
   | "update" { Parser.UPDATE }
-  | "new"    { Parser.NEW    }
-  | "json"   { Parser.JSON   }
-  | "ui"     { Parser.UI     } 
-  | wschar   { token lexbuf  }
-  | text     { Parser.TEXT (lexeme lexbuf)}
-  | eof      { EOF }
-  | _ { raise @@ Syntax_error (lexeme lexbuf)}
+  | "new" { Parser.NEW }
+  | "json" { Parser.JSON }
+  | "ui" { Parser.UI }
+  | wschar { token lexbuf }
+  | text { Parser.TEXT (lexeme lexbuf) }
+  | eof { EOF }
+  | _ { raise @@ Syntax_error (lexeme lexbuf) }
