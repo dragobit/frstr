@@ -7,11 +7,17 @@
  (preprocess
   (pps ppx_deriving.show))
  (libraries
+  forester.prelude
+  forester.core
+  forester.forest
   forester.frontend
   forester.ui
   cmdliner
   dune-build-info
   eio_main
+  eio
+  eio.core
+  irmin-fs.unix
   asai
   cohttp-eio
   pretty_expressive
