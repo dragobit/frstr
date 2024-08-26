@@ -1,5 +1,7 @@
 open Forester_forest
 
+type env = Eio_unix.Stdenv.base
+
 module type Params = sig
   include Forest.S
 
