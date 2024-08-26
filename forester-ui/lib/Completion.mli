@@ -1,7 +1,7 @@
 val drop : int -> 'a list -> 'a list
 val last : 'a list -> 'a
 
-module Trie : sig
+module Trie: sig
   val implode : char list -> string
   val explode : string -> char list
 
@@ -17,7 +17,7 @@ module Trie : sig
   val gen_completions : t -> string -> string list
 end
 
-type completions = { commands : Trie.t; addrs : Trie.t }
+type completions = { commands: Trie.t; addrs: Trie.t }
 
 val hints_callback :
   completions ref -> string -> (string * LNoise.hint_color * bool) option
