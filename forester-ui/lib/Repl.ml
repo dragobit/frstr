@@ -69,7 +69,7 @@ module Make (F: Common.Params) = struct
               Format.sprintf "%s" err
           )
         | Ui -> ""
-        | Help -> Format.sprintf "TODO"
+        | Help -> String.concat "\n" Server.render_docs
         | Update ->
           let dirs = make_dirs ~env F.config.trees in
           let reval =
