@@ -21,6 +21,7 @@ depends: [
   "irmin" {>= "3.9.0"}
   "irmin-fs" {>= "3.9.0"}
   "irmin-git" {>= "3.9.0"}
+  "routes" {>= "2.0.0"}
   "odoc" {with-doc}
 ]
 build: [
