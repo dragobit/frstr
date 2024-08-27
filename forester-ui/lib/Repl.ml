@@ -68,7 +68,7 @@ module Make (F: Common.Params) = struct
               let err = Command.Tree_not_found addr |> Command.show_error in
               Format.sprintf "%s" err
           )
-        | Ui -> ""
+        | Ui -> "For now, you need to clone https://github.com/kentookura/forester-elm-client and run npm run dev"
         | Help -> String.concat "\n" Server.render_docs
         | Update ->
           let dirs = make_dirs ~env F.config.trees in
