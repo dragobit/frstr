@@ -41,6 +41,12 @@ val save_articles :
 
 val inputs : Irmin_defs.Store.t -> Fs.dir_ty Path.t list -> Code.tree list
 
+val update_outputs :
+  Fs.dir_ty Path.t list ->
+  Irmin_defs.Store.t ->
+  env:Forester_frontend.Forest_reader.env ->
+  Xml_tree.content Xml_tree.article Addr_map.t
+
 val setup :
   env: env ->
   Irmin_defs.Store.t

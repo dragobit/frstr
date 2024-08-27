@@ -301,6 +301,20 @@ let trees_to_reevaluate dirs cache =
     Addr_map.empty
     changed_trees
 
+(* TODO: This code parses twice... once in trees_to_reevaluate and once in
+   update_inputs *)
+let update_outputs dirs cache ~env =
+  let reval =
+    trees_to_reevaluate dirs cache
+    |> Addr_map.to_list
+    |> List.map snd
+    |> Forest_reader.read_trees ~env
+  in
+  let _ = update_inputs cache dirs in
+  let _ = save_articles reval cache in
+  reval
+
+
 (* TODO: Here I would need to look up the set of trees with queries that match
    an addr in `reval`.
 *)
