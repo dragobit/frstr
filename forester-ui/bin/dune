@@ -17,7 +17,9 @@
   eio_main
   eio
   eio.core
+  eio.unix
   irmin-fs.unix
+  unix
   asai
   cohttp-eio
   pretty_expressive
