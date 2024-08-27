@@ -80,13 +80,15 @@ module Make (F: Common.Params) = struct
           in
           let _ = Cache.update_inputs F.cache dirs in
           let _ = Cache.set_output_map reval F.cache in
-          (* if Addr_map.cardinal reval = 0 then "all trees are up to date." *)
-          (* else *)
-          (*   Format.asprintf "The following trees were updated:\n%a" *)
-          (*     (Format.pp_print_list Format.pp_print_string) *)
-          (*     (reval |> Addr_map.to_list *)
-          (*     |> List.map (fun (addr, _) -> Format.asprintf "%a" pp_addr addr) *)
-          "todo"
+          if Addr_map.cardinal reval = 0 then "all trees are up to date."
+          else
+            Format.asprintf
+              "The following trees were updated:\n%a"
+              (Format.pp_print_list Format.pp_print_string)
+              (
+                reval |> Addr_map.to_list
+                |> List.map (fun (addr, _) -> Format.asprintf "%a" pp_addr addr)
+              )
         | Ls ->
           let map = Cache.get_outputs F.cache in
           let trees =
