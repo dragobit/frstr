@@ -1,5 +1,7 @@
 open Common
 
+val render_docs : string list
+
 module Make:
   functor (_: Common.Params) -> sig
     val run :

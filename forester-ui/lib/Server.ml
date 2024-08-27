@@ -4,6 +4,13 @@ open Forester_core
    modifies the forest.
 *)
 
+(* Maybe there should be a `command` type that is shared the CLI and the HTTP
+   server. Then this module and main.ml just implement a way to command forester via the http server and the command line respectively
+
+   Another thing to consider is if we want to encode the different http methods here.
+   If we have n commands and m http methods, there will be n * m combinations
+   of those. At the moment I am just ignoring most of these. For example, `New` should be a post request, and `Tree` could be a post, get, delete...
+ *)
 type route =
   | New of (string, addr) Either.t
   | Build
@@ -11,49 +18,52 @@ type route =
   | Query
   | Config
 
-let new_with_prefix () =
-  Routes.(
-    (s "foo" / s "prefix" / str /? nil) @-->
-      fun (a : string) -> New (Left a)
-  )
+let new_with_prefix = Routes.((s "new" / s "prefix" / str /? nil))
+let new_addr = Routes.((s "new" / str /? nil))
+let build = Routes.((s "build" /? nil))
+let query = Routes.((s "query" /? nil))
+let config = Routes.((s "config" /? nil))
+let tree = Routes.((s "trees" / str /? nil))
 
-let new_addr () =
-  Routes.(
-    (s "foo" / str /? nil) @-->
-      fun (id : string) -> New (Right (Addr.user_addr id))
-  )
+let routes =
+  let open Routes in
+  [
+    route new_addr (fun str -> New (Right (Addr.user_addr str)));
+    route new_with_prefix (fun str -> New (Left str));
+    route build Build;
+    route query Query;
+    route tree (fun str -> Tree (Addr.user_addr str));
+    route config Config;
+  ]
 
-let build () =
-  Routes.(
-    (s "build" /? nil) @--> Build
-  )
+let router = Routes.one_of routes
 
-let query () =
-  Routes.(
-    (s "query" /? nil) @--> Query
-  )
+let documentation : route -> string = function
+  | New _ ->
+    {|
+    Create a new tree. If the call is made to /new/prefix/:str, a tree with prefix str is created. If the call is made to /new/:str, a tree with address str is created.  TODO: handle randomized prefixes
+  |}
+  | Build -> "Build the forest. TODO: Implement. look at silviculture for reference"
+  | Tree _ -> "Get the tree at address str"
+  | Query -> "Post a JSON-encoded query, get the list of addresses that match"
+  | Config -> "Get the config of the forester server"
 
-let config () =
-  Routes.(
-    (s "config" /? nil) @--> Config
-  )
-
-let tree () =
-  Routes.(
-    (s "trees" / str /? nil) @-->
-      fun (str : string) -> Tree (Addr.user_addr str)
-  )
-
-let router =
-  Routes.one_of
-    [
-      new_addr ();
-      new_with_prefix ();
-      build ();
-      query ();
-      tree ();
-      config ();
-    ]
+(* TODO: Print it pretty *)
+let render_docs =
+  List.map
+    (
+      fun route ->
+        let target = Format.asprintf "%a" Routes.pp_route route in
+        let res = Routes.match' ~target router in
+        let doc =
+          match res with
+          | Routes.FullMatch r -> documentation r
+          | Routes.MatchWithTrailingSlash r -> documentation r
+          | Routes.NoMatch -> ""
+        in
+        Format.asprintf "%a   %s " Routes.pp_route route doc
+    )
+    routes
 
 let respond_with_json json =
   (
