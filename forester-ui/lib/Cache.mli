@@ -11,12 +11,11 @@
    hypermedia model is sufficiently developed, this module may provide the
    storage backend for the hypermedia server.
 *)
+
 open Forester_core
 open Forester_compiler
 open Eio
 open Irmin_defs
-
-open Common
 
 val get_input_opt : addr -> Store.t -> Code.tree option
 
@@ -48,5 +47,8 @@ val update_outputs :
   Xml_tree.content Xml_tree.article Addr_map.t
 
 val setup :
-  env: env ->
+  env: < fs : [> Eio__.Fs.dir_ty ] Eio.Path.t;
+         cwd : [> Eio.Fs.dir_ty ] Eio.Path.t;
+         clock : [> float Eio.Time.clock_ty ] Eio.Resource.t;
+        .. > ->
   Irmin_defs.Store.t

@@ -1,6 +1,12 @@
+(* Junk that will disappear once this code (or its clean reimplementation) has
+   been merged into main *)
 open Forester_forest
 
-type env = Eio_unix.Stdenv.base
+
+let make_dir ~env dir = Eio.Path.(Eio.Stdenv.fs env / dir)
+let make_dirs ~env = List.map (make_dir ~env)
+
+(* type env = Eio_unix.Stdenv.base *)
 
 module type Params = sig
   include Forest.S

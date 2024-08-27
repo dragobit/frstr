@@ -16,7 +16,7 @@ let () =
   Eio.Switch.run @@
     fun sw ->
       let module G = Forest_graphs.Make () in
-      let module F = struct
+      let module F : Params = struct
         include Forest.Make(G)
 
         let cache = Cache.setup ~env
@@ -24,5 +24,9 @@ let () =
       end in
       let module Server = Server.Make(F) in
       let module Repl = Repl.Make(F) in
+      let dirs = make_dirs ~env F.config.trees in
+      let _ = Cache.update_outputs dirs F.cache ~env in
       let () = Eio.Fiber.fork ~sw @@ fun () -> Server.run ~env ~port: 8000 in
+
+      (* Server.run ~env ~port: 8000 *)
       Repl.run ~env
