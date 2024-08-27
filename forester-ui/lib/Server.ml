@@ -65,9 +65,13 @@ let render_docs =
     )
     routes
 
+let make_response = Http.Response.make
+let server_error = make_response ~status: `Internal_server_error ()
+let body_of_string = Cohttp_eio.Body.of_string
+
 let respond_with_json json =
   (
-    Http.Response.make
+    make_response
       ~headers: (
         Http.Header.of_list
           [
@@ -79,20 +83,13 @@ let respond_with_json json =
     Cohttp_eio.Body.of_string json
   )
 
-let respond_with_tree tree =
-  let json =
-    (* TODO: figure out how to use json encoders and decoders with Eio. That
-       will probably be more efficient than going thru strings everytime
-    *)
-    Repr.to_json_string ~minify: true Xml_tree.(article_t content_t) tree
-  in
-  respond_with_json json
-
 module Make (F: Common.Params) = struct
-  let make_response = Http.Response.make
-  let server_error = make_response ~status: `Internal_server_error ()
-  let body_of_string = Cohttp_eio.Body.of_string
+  (* NOTE: https://fetch.spec.whatwg.org/ *)
 
+  (* TODO: idiomatic handling of errors. I am returning empty bodies when I
+     should be returning error codes, etc. Making calls to non-existent
+     endpoints makes the browser complain with CORS errors, which should not
+     happen.*)
   let api method_ route body =
     match method_, route with
     | `POST, Query ->
@@ -116,24 +113,18 @@ module Make (F: Common.Params) = struct
           Forester_frontend.Config.Forest_config.t
           F.config
       in
-      (
-        make_response
-          ~headers: (
-            Http.Header.of_list
-              [
-                ("content-type", "application/json");
-                ("Access-Control-Allow-Origin", "*");
-              ]
-          )
-          (),
-        body_of_string json
-      )
+      respond_with_json json
     | `GET, (Tree addr) ->
       begin
         let tree = Cache.get_output_opt addr F.cache in
         match tree with
-        | Some tree -> respond_with_tree tree
-        | None -> (make_response ~status: `Not_found (), body_of_string "")
+        | Some t ->
+          let
+            json = Repr.to_json_string ~minify: true Xml_tree.(article_t content_t) t
+          in
+          respond_with_json json
+        | None ->
+          (make_response ~status: `Not_found (), body_of_string "")
       end
     | `OPTIONS, _ -> 
         Http.Response.make
