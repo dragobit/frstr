@@ -79,7 +79,7 @@ module Make (F: Common.Params) = struct
             |> Forest_reader.read_trees ~env
           in
           let _ = Cache.update_inputs F.cache dirs in
-          let _ = Cache.set_output_map reval F.cache in
+          let _ = Cache.save_articles reval F.cache in
           if Addr_map.cardinal reval = 0 then "all trees are up to date."
           else
             Format.asprintf
@@ -166,9 +166,9 @@ module Make (F: Common.Params) = struct
     let tree_dirs = make_dirs ~env Config.Forest_config.(F.config.trees) in
     let _ = Cache.update_inputs F.cache tree_dirs in
     let forest =
-      Forest_reader.read_trees ~env @@ Cache.codes F.cache tree_dirs
+      Forest_reader.read_trees ~env @@ Cache.inputs F.cache tree_dirs
     in
-    let _ = Cache.set_output_map forest F.cache in
+    let _ = Cache.save_articles forest F.cache in
     try
       repl ~env ~renderer: Client.string_of_content
     with
