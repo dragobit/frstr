@@ -11,18 +11,6 @@
  (preprocess
    (pps ppx_deriving.show ppx_deriving.ord))
  (libraries
-  algaeff
-  asai
-  ocamlgraph
-  http
-  logs
-  bwd
-  unix
-  eio
-  eio.core
-  eio.unix
-  fmt
-  menhirLib
   forester.prelude
   forester.core
   forester.compiler
@@ -31,7 +19,20 @@
   irmin
   irmin-fs.unix
   irmin-git.unix
+  eio
+  eio.core
+  eio.unix
+  menhirLib
+  algaeff
+  asai
+  ocamlgraph
+  http
+  logs
+  bwd
+  unix
+  fmt
   pretty_expressive
   cohttp-eio
   uri
-  linenoise))
+  linenoise
+  routes))
