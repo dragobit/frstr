@@ -72,21 +72,14 @@ module Make (F: Common.Params) = struct
         | Help -> String.concat "\n" Server.render_docs
         | Update ->
           let dirs = make_dirs ~env F.config.trees in
-          let reval =
-            Cache.trees_to_reevaluate dirs F.cache
-            |> Addr_map.to_list
-            |> List.map snd
-            |> Forest_reader.read_trees ~env
-          in
-          let _ = Cache.update_inputs F.cache dirs in
-          let _ = Cache.save_articles reval F.cache in
-          if Addr_map.cardinal reval = 0 then "all trees are up to date."
+          let updated = Cache.update_outputs dirs F.cache ~env in
+          if Addr_map.cardinal updated = 0 then "all trees are up to date."
           else
             Format.asprintf
               "The following trees were updated:\n%a"
               (Format.pp_print_list Format.pp_print_string)
               (
-                reval |> Addr_map.to_list
+                updated |> Addr_map.to_list
                 |> List.map (fun (addr, _) -> Format.asprintf "%a" pp_addr addr)
               )
         | Ls ->
