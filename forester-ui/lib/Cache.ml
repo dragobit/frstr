@@ -62,11 +62,6 @@ let scan_directories dirs =
 let addr_of_path_exn segments =
   List.rev segments |> List.hd |> fun str -> Addr.user_addr str
 
-let addr_of_path_opt segments =
-  match segments with
-  | [] -> None
-  | segs -> List.rev segs |> List.hd |> fun str -> Some (Addr.user_addr str)
-
 let addr_of_fs_path : Eio.Fs.dir_ty Eio.Path.t -> addr = fun path ->
     match Eio.Path.split path with
     | None ->
@@ -122,20 +117,7 @@ let compare_addr = Addr.compare
 
 type stat_addr = status * addr [@@deriving ord]
 
-let partition_by_status l =
-  let rec part left right = function
-    | [] -> (List.rev left, List.rev right)
-    | x :: l ->
-      (
-        match x with
-        | Changed, v -> part (v :: left) right l
-        | Unchanged, v -> part left (v :: right) l
-      )
-  in
-  part [] [] l
-
 let get_status path cache =
-  (* let store_path = path |> addr_of_fs_path |> store_path_of_addr in *)
   let contents = Eio.Path.load path in
   let code =
     match Parse.parse_string contents with
@@ -152,25 +134,10 @@ let get_status path cache =
   let tree = Code.{ source_path; addr; code } in
   (has_tree_changed tree cache, tree)
 
-let has_file_changed path cache = get_status path cache |> fst
-
 let set_input tree cache =
   let v = Input tree in
   let path = store_path_of_content v in
   Store.set ~info: (info "") cache path v
-
-let get_input (addr : addr) cache =
-  let path = ["inputs"; Format.asprintf "%a" pp_addr addr] in
-  Store.get cache path
-  |> function
-  | Input v -> v
-  | Output _ ->
-    Reporter.fatalf
-      Internal_error
-      "got output when looking up store path %a. This should never happen! \
-         There is a bug in the code which stores outputs!"
-      pp_store_path
-      path
 
 let get_input_opt (addr : addr) cache =
   let path = ["inputs"; Format.asprintf "%a" pp_addr addr] in
@@ -186,19 +153,6 @@ let update_input path cache =
       (store_path_of_content (Input tree)) @@
       fun () -> set_input tree cache
 
-let get_output (addr : addr) cache =
-  let path = ["outputs"; Format.asprintf "%a" pp_addr addr] in
-  Store.get cache path
-  |> function
-  | Output a -> a
-  | Input _ ->
-    Reporter.fatalf
-      Internal_error
-      "got input when looking up store path %a. This should never happen! \
-         There is a bug in the code which stores inputs!"
-      pp_store_path
-      path
-
 let get_output_opt (addr : addr) cache =
   let path = ["outputs"; Format.asprintf "%a" pp_addr addr] in
   Store.find cache path |> function Some (Output a) -> Some a | _ -> None
@@ -213,7 +167,7 @@ let set_output (tree : Xml_tree.content Xml_tree.article) cache =
       path
       (Output tree)
 
-let set_output_map map cache =
+let save_articles map cache =
   Addr_map.iter
     (
       fun _ xml ->
@@ -264,7 +218,7 @@ let completions (cache : Irmin_defs.Store.t) =
   in
   match tree with Some tree -> fold tree | None -> []
 
-let codes cache dirs =
+let inputs cache dirs =
   let addrs =
     Path_sequencer.scan_directories dirs
     |> List.of_seq
@@ -297,24 +251,6 @@ let update_inputs cache =
 let status dirs cache : (status * Code.tree) list =
   scan_directories dirs |> List.of_seq
   |> List.map (fun path -> get_status path cache)
-
-let changed_trees trees cache =
-  trees
-  |> List.filter_map
-    (
-      fun tree ->
-        let status = has_tree_changed tree cache in
-        match status with Changed -> Some tree | Unchanged -> None
-    )
-
-let read_changed_trees dirs cache =
-  status dirs cache
-  |> List.filter_map
-    (
-      function
-      | Changed, tree -> Some tree
-      | Unchanged, _ -> None
-    )
 
 (* Returns the set of dependents of addr, including addr*)
 let dependents addr graph =
