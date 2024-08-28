@@ -156,14 +156,14 @@ module Make (F: Common.Params) = struct
     | _, _ -> (server_error, body_of_string "Don't know how to handle this API call")
 
   let handler = fun ~env _socket request body ->
-    let path = Http.Request.resource request in
-    let route = Routes.match' router ~target: path in
-    let method_ = Http.Request.(request.meth) in
-    match route with
-    | Routes.FullMatch r
-    | Routes.MatchWithTrailingSlash r ->
-      api ~env method_ r body
-    | Routes.NoMatch -> (server_error, body_of_string "")
+      let path = Http.Request.resource request in
+      let route = Routes.match' router ~target: path in
+      let method_ = Http.Request.(request.meth) in
+      match route with
+      | Routes.FullMatch r
+      | Routes.MatchWithTrailingSlash r ->
+        api ~env method_ r body
+      | Routes.NoMatch -> (server_error, body_of_string "")
 
   let log_warning ex = Logs.warn (fun f -> f "%a" Eio.Exn.pp ex)
 
