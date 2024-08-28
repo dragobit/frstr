@@ -68,7 +68,7 @@ module Make (F: Common.Params) = struct
         | Ui -> "For now, you need to clone https://github.com/kentookura/forester-elm-client and run npm run dev"
         | Help -> String.concat "\n" Server.render_docs
         | Update ->
-          let dirs = Common.make_dirs ~env F.config.trees in
+          let dirs = Common.paths_of_dirs ~env F.config.trees in
           let updated = Cache.update_outputs dirs F.cache ~env in
           if Addr_map.cardinal updated = 0 then "all trees are up to date."
           else
@@ -153,7 +153,7 @@ module Make (F: Common.Params) = struct
     LNoise.set_hints_callback (Completion.hints_callback completions);
     forester_logo |> List.iter print_endline;
     greeting |> List.iter print_endline;
-    let tree_dirs = Common.make_dirs ~env Config.Forest_config.(F.config.trees) in
+    let tree_dirs = Common.paths_of_dirs ~env Config.Forest_config.(F.config.trees) in
     let _ = Cache.update_inputs F.cache tree_dirs in
     let forest =
       Forest_reader.read_trees ~env @@ Cache.inputs F.cache tree_dirs
