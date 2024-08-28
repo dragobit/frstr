@@ -1,4 +1,5 @@
 open Forester_core
+open Forester_frontend
 (* TODO: This code assumes that all trees in the cache are up to date,
    meaning that we still need to think about how to update after an API call
    modifies the forest.
@@ -90,7 +91,7 @@ module Make (F: Common.Params) = struct
      should be returning error codes, etc. Making calls to non-existent
      endpoints makes the browser complain with CORS errors, which should not
      happen.*)
-  let api method_ route body =
+  let api ~env method_ route body =
     match method_, route with
     | `POST, Query ->
       begin
@@ -119,35 +120,49 @@ module Make (F: Common.Params) = struct
         let tree = Cache.get_output_opt addr F.cache in
         match tree with
         | Some t ->
-          let
-            json = Repr.to_json_string ~minify: true Xml_tree.(article_t content_t) t
-          in
+          let json = Repr.to_json_string ~minify: true Xml_tree.(article_t content_t) t in
           respond_with_json json
         | None ->
           (make_response ~status: `Not_found (), body_of_string "")
       end
-    | `OPTIONS, _ -> 
-        Http.Response.make
-          ~headers: (
-            Http.Header.of_list
-              [
-                ("Allow", "OPTIONS, GET, HEAD, POST");
-                ("Access-Control-Allow-Origin", "*");
-                ("Access-Control-Allow-Headers", "Content-type");
-              ]
-          )
-          (),
-        Cohttp_eio.Body.of_string ""
+    | `POST, (New s) ->
+      begin
+        match s with
+        | Right _ ->
+          (server_error, body_of_string "Don't know how to handle this API call")
+        | Left prefix ->
+          let res =
+            Forester.create_tree
+              ~env
+              ~dest: (Common.path_of_dir ~env (List.nth F.config.trees 1))
+              ~prefix
+              ~template: None
+              ~mode: `Sequential
+          in
+          make_response ~status: `Created (), body_of_string res
+      end
+    | `OPTIONS, _ ->
+      Http.Response.make
+        ~headers: (
+          Http.Header.of_list
+            [
+              ("Allow", "OPTIONS, GET, HEAD, POST");
+              ("Access-Control-Allow-Origin", "*");
+              ("Access-Control-Allow-Headers", "Content-type");
+            ]
+        )
+        (),
+      Cohttp_eio.Body.of_string ""
     | _, _ -> (server_error, body_of_string "Don't know how to handle this API call")
 
-  let handler = fun _socket request body ->
+  let handler = fun ~env _socket request body ->
     let path = Http.Request.resource request in
     let route = Routes.match' router ~target: path in
     let method_ = Http.Request.(request.meth) in
     match route with
     | Routes.FullMatch r
     | Routes.MatchWithTrailingSlash r ->
-      api method_ r body
+      api ~env method_ r body
     | Routes.NoMatch -> (server_error, body_of_string "")
 
   let log_warning ex = Logs.warn (fun f -> f "%a" Eio.Exn.pp ex)
@@ -162,7 +177,7 @@ module Make (F: Common.Params) = struct
             ~backlog: 128
             ~reuse_addr: true
             (`Tcp (Eio.Net.Ipaddr.V4.loopback, port))
-        and server = Cohttp_eio.Server.make ~callback: handler ()
+        and server = Cohttp_eio.Server.make ~callback: (handler ~env) ()
         in
         Cohttp_eio.Server.run socket server ~on_error: log_warning
 end
