@@ -24,8 +24,8 @@ let () =
       end in
       let module Server = Server.Make(F) in
       let module Repl = Repl.Make(F) in
-      let dirs = make_dirs ~env F.config.trees in
-      let _ = Cache.update_outputs dirs F.cache ~env in
+      let paths = paths_of_dirs ~env F.config.trees in
+      let _ = Cache.update_outputs paths F.cache ~env in
       let () = Eio.Fiber.fork ~sw @@ fun () -> Server.run ~env ~port: 8000 in
 
       (* Server.run ~env ~port: 8000 *)
