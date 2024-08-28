@@ -19,7 +19,6 @@ open Irmin_defs
 
 val get_input_opt : addr -> Store.t -> Code.tree option
 
-
 val update_inputs :
   Store.t -> Fs.dir_ty Path.t list -> (unit, Store.write_error list) result
 val get_outputs :
@@ -43,12 +42,13 @@ val inputs : Irmin_defs.Store.t -> Fs.dir_ty Path.t list -> Code.tree list
 val update_outputs :
   Fs.dir_ty Path.t list ->
   Irmin_defs.Store.t ->
-  env:Forester_frontend.Forest_reader.env ->
+  env: Forester_frontend.Forest_reader.env ->
   Xml_tree.content Xml_tree.article Addr_map.t
 
 val setup :
-  env: < fs : [> Eio__.Fs.dir_ty ] Eio.Path.t;
-         cwd : [> Eio.Fs.dir_ty ] Eio.Path.t;
-         clock : [> float Eio.Time.clock_ty ] Eio.Resource.t;
-        .. > ->
+  env:
+  < fs: [> Eio__.Fs.dir_ty] Eio.Path.t;
+  cwd: [> Eio.Fs.dir_ty] Eio.Path.t;
+  clock: [> float Eio.Time.clock_ty] Eio.Resource.t;
+  .. > ->
   Irmin_defs.Store.t

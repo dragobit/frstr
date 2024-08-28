@@ -314,7 +314,6 @@ let update_outputs dirs cache ~env =
   let _ = save_articles reval cache in
   reval
 
-
 (* TODO: Here I would need to look up the set of trees with queries that match
    an addr in `reval`.
 *)

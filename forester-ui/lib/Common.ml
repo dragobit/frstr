@@ -2,9 +2,11 @@
    been merged into main *)
 open Forester_forest
 
+let path_of_dir ~env dir =
+  Eio.Path.(Eio.Stdenv.fs env / dir)
 
-let make_dir ~env dir = Eio.Path.(Eio.Stdenv.fs env / dir)
-let make_dirs ~env = List.map (make_dir ~env)
+let paths_of_dirs ~env =
+  List.map (path_of_dir ~env)
 
 (* type env = Eio_unix.Stdenv.base *)
 
