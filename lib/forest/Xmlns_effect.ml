@@ -73,7 +73,7 @@ module Make () = struct
       begin
         match String_map.find_opt qname.prefix scope.prefix_to_xmlns,
         String_map.find_opt xmlns scope.xmlns_to_prefixes with
-        | None, (None | Some []) ->
+        | None, (None | Some[]) ->
           E.modify (Xmlns_map.assoc ~prefix: qname.prefix ~xmlns);
           Decls.yield { prefix = qname.prefix; xmlns };
           qname
