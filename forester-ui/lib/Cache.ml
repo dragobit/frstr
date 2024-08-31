@@ -50,12 +50,12 @@ let content_fold_right
     ->
     List.fold_right f t acc
 
-let rec replace_content : 'a Content_store.t -> content -> hash = fun store (Content content) ->
+let rec hash_content : 'a Content_store.t -> content -> hash = fun store (Content content) ->
     let hashed_content =
       content_fold_right
         (
           fun node nodes ->
-            let hashed_node = replace_node store node in
+            let hashed_node = hash_node store node in
             hashed_node :: nodes
         )
         (Content content)
@@ -63,24 +63,23 @@ let rec replace_content : 'a Content_store.t -> content -> hash = fun store (Con
     in
     Content_store.add store hashed_content
 
-and replace_node
+and hash_node
     : 'a Content_store.t ->
     content content_node ->
     hash content_node
   =
-  (* TODO: return map of hashes!*)
   fun store node ->
     let emptied_node =
       match node with
       | Xml_elt{ name; attrs; content } ->
-        let content = replace_content store content in
+        let content = hash_content store content in
         Xml_elt { name; attrs; content = content }
       | Transclude{ addr; target; modifier } ->
-        let target = replace_target store target in
+        let target = hash_target store target in
         Transclude { addr; target; modifier }
       | Section{ frontmatter; mainmatter; flags } ->
-        let fm = replace_frontmatter store frontmatter in
-        let mm = replace_content store mainmatter in
+        let fm = hash_frontmatter store frontmatter in
+        let mm = hash_content store mainmatter in
         Section
           {
             frontmatter = fm;
@@ -88,17 +87,17 @@ and replace_node
             flags
           }
       | Prim (p, c) ->
-        let replaced_content = replace_content store c in
-        Prim (p, replaced_content)
+        let hashed_content = hash_content store c in
+        Prim (p, hashed_content)
       | KaTeX (m, c) ->
-        let replaced_content = replace_content store c in
-        KaTeX (m, replaced_content)
+        let hashed_content = hash_content store c in
+        KaTeX (m, hashed_content)
       | Link{ href; content } ->
-        let replaced_content = replace_content store content in
-        Link { href; content = replaced_content }
+        let hashed_content = hash_content store content in
+        Link { href; content = hashed_content }
       | Resource{ hash; content; sources } ->
-        let replaced_content = replace_content store content in
-        Resource { hash; sources; content = replaced_content }
+        let hashed_content = hash_content store content in
+        Resource { hash; sources; content = hashed_content }
       | Text s -> Text s
       | CDATA s -> CDATA s
       | Contextual_number addr -> Contextual_number addr
@@ -108,29 +107,29 @@ and replace_node
     in
     emptied_node
 
-and replace_target
+and hash_target
     : 'a Content_store.t -> content content_target -> hash content_target
   = fun store target ->
     match target with
     | Full (flags, overrides) ->
-      Full (flags, replace_overrides store overrides)
+      Full (flags, hash_overrides store overrides)
     | Mainmatter -> Mainmatter
     | Title -> Title
     | Taxon -> Taxon
 
-and replace_overrides
+and hash_overrides
     : 'a Content_store.t ->
     content frontmatter_overrides ->
     hash frontmatter_overrides
   = fun store { title; taxon } ->
-    let replaced_title =
+    let hashed_title =
       match title with
       | None -> None
-      | Some content -> Some (replace_content store content)
+      | Some content -> Some (hash_content store content)
     in
-    { title = replaced_title; taxon }
+    { title = hashed_title; taxon }
 
-and replace_frontmatter
+and hash_frontmatter
     : 'a Content_store.t ->
     content frontmatter ->
     hash frontmatter
@@ -142,31 +141,31 @@ and replace_frontmatter
         _;
       } as fm)
     ->
-    let title_hash = replace_content store title in
-    let meta_hash = replace_metas store metas in
+    let title_hash = hash_content store title in
+    let meta_hash = hash_metas store metas in
     {
       fm with
       title = title_hash;
       metas = meta_hash;
     }
 
-and replace_metas store (metas : (string * content) list) =
-  let f = fun (replaced_metas) (key, content) ->
-      let hash = replace_content store content in
-      ((key, hash) :: replaced_metas)
+and hash_metas store (metas : (string * content) list) =
+  let f = fun (hashed_metas) (key, content) ->
+      let hash = hash_content store content in
+      ((key, hash) :: hashed_metas)
   in
   List.fold_left f [] metas
 
-and replace_article
+and hash_article
     : 'a Content_store.t ->
     content article ->
     hash article
   = fun store { frontmatter; mainmatter; backmatter } ->
     let article =
       {
-        frontmatter = replace_frontmatter store frontmatter;
-        mainmatter = replace_content store mainmatter;
-        backmatter = replace_content store backmatter;
+        frontmatter = hash_frontmatter store frontmatter;
+        mainmatter = hash_content store mainmatter;
+        backmatter = hash_content store backmatter;
       }
     in
     article
@@ -336,12 +335,12 @@ let set_article
     (unit, Article_store.write_error) result
   = fun articles contents article ->
     let addr = article.frontmatter.addr in
-    let replaced = replace_article contents article in
+    let hashed = hash_article contents article in
     Article_store.set
       ~info: (info "todo")
       articles
       [Format.asprintf "%a" pp_addr addr]
-      replaced
+      hashed
 
 let setup_article_store ~env =
   let cache_path = Eio.Path.(env#cwd / ".forester/articles") in
