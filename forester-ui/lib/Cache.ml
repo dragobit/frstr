@@ -1,329 +1,374 @@
 open Forester_core
-open Forester_compiler
-open Forester_frontend
+open Xml_tree
 
-module Store = Irmin_defs
-open Store
+type hash = Irmin.Hash.SHA512.t
+let hash_t = Irmin.Hash.SHA512.t
 
-module S = Algaeff.Sequencer.Make(struct
-  type t = Eio.Fs.dir_ty Eio.Path.t
-end)
+type hashed_article = hash Xml_tree.article
 
-type status = Changed | Unchanged [@@deriving ord]
+module Content: Irmin.Contents.S with type t = hash content_node list = struct
+  type t = hash content_node list
 
-module Path_sequencer = struct
-  module S = Algaeff.Sequencer.Make(struct
-    type t = Eio.Fs.dir_ty Eio.Path.t
-  end)
+  let t : t Repr.ty = Repr.list (content_node_t Irmin.Hash.SHA512.t)
 
-  include S
-
-  let rec process_file fp =
-    if Eio.Path.is_directory fp then process_dir fp
-    else
-      Eio.Path.split fp
-      |> Option.iter @@
-        fun (_, basename) ->
-          if Filename.extension basename = ".tree"
-            && (not @@ String.starts_with ~prefix: "." basename) then yield fp
-
-  and process_dir dir =
-    try
-      Eio.Path.read_dir dir
-      |> List.iter @@ fun fp -> process_file Eio.Path.(dir / fp)
-    with
-      | Eio.Io (Eio.Fs.E (Permission_denied _), _) -> ()
-
-  let scan_directories dirs =
-    S.run @@ fun () -> dirs |> List.iter @@ fun fp -> process_dir fp
+  let merge ~old: _ _a b = Irmin.Merge.ok b
+  let merge = Irmin.Merge.(option (v t merge))
 end
 
-module Oper = Graph.Oper.Make(Graph.Builder.I(Import_graph))
+module Article: Irmin.Contents.S with type t = hashed_article = struct
+  type t = hashed_article
 
-let rec process_file fp =
-  if Eio.Path.is_directory fp then process_dir fp
-  else
-    Eio.Path.split fp
-    |> Option.iter @@
-      fun (_, basename) ->
-        if Filename.extension basename = ".tree"
-          && (not @@ String.starts_with ~prefix: "." basename) then S.yield fp
+  let t : t Repr.ty = Xml_tree.article_t hash_t
 
-and process_dir dir =
-  try
-    Eio.Path.read_dir dir
-    |> List.iter @@ fun fp -> process_file Eio.Path.(dir / fp)
-  with
-    | Eio.Io (Eio.Fs.E (Permission_denied _), _) -> ()
+  let merge ~old: _ _a b = Irmin.Merge.ok b
+  let merge = Irmin.Merge.(option (v t merge))
+end
 
-let scan_directories dirs =
-  S.run @@ fun () -> dirs |> List.iter @@ fun fp -> process_dir fp
+module Code: Irmin.Contents.S with type t = Forester_compiler.Code.tree = struct
+  type t = Forester_compiler.Code.tree
 
-let addr_of_path_exn segments =
-  List.rev segments |> List.hd |> fun str -> Addr.user_addr str
+  let t : t Repr.ty = Forester_compiler.Code.tree_t
 
-let addr_of_fs_path : Eio.Fs.dir_ty Eio.Path.t -> addr = fun path ->
-    match Eio.Path.split path with
-    | None ->
-      Reporter.fatalf
-        Internal_error
-        "could not make addres from path %a because splitting the path failed."
-        Eio.Path.pp
-        path
-    | Some (_, base) -> Addr.user_addr (Filename.chop_extension base)
+  let merge ~old: _ _a b = Irmin.Merge.ok b
+  let merge = Irmin.Merge.(option (v t merge))
+end
 
-(* HACK: *)
-let store_path_of_addr addr = ["inputs"; Format.asprintf "%a" pp_addr addr]
+module Content_store = Irmin.Content_addressable.Make(Irmin_fs_unix.Append_only)(Irmin.Hash.SHA512)(Content)
 
-let store_path_of_content : forest_content -> Store.Path.t = function
-  | Input tree ->
-    (
-      match tree.addr with
-      | Some addr -> ["inputs"; addr]
-      | None -> Reporter.fatalf Internal_error "tree has no address"
-    )
-  | Output article ->
-    (
-      match article with
-      | { frontmatter = { addr; _ }; _ } ->
-        ["outputs"; Format.asprintf "%a" pp_addr addr]
-    )
+module Article_store = Irmin_fs_unix.KV.Make(Article)
+module Code_store = Irmin_fs_unix.KV.Make(Code)
 
-let pp_store_path ppf segments =
-  let pp_sep ppf () = Format.fprintf ppf "/@" in
-  Format.fprintf
-    ppf
-    "%a"
-    Format.(pp_print_list ~pp_sep pp_print_string)
-    segments
+let content_fold_right
+    : ('a content_node -> 'acc -> 'acc) ->
+    content ->
+    'acc ->
+    'acc
+  = fun
+      f
+      (Content t)
+      acc
+    ->
+    List.fold_right f t acc
 
-let pp_path = Eio.Path.pp
+let rec replace_content : 'a Content_store.t -> content -> hash = fun store (Content content) ->
+    let hashed_content =
+      content_fold_right
+        (
+          fun node nodes ->
+            let hashed_node = replace_node store node in
+            hashed_node :: nodes
+        )
+        (Content content)
+        []
+    in
+    Content_store.add store hashed_content
 
-let has_tree_changed (tree : Code.tree) cache =
-  (*
-  let addr =
-    match tree with
-    | { source_path; addr = Some str; code } -> Addr.user_addr str
-    | _ -> Reporter.fatalf Internal_error "tree has no addr"
-  in
-  *)
-  let fresh_hash = Store.Backend.Contents.Hash.hash @@ Input tree in
-  let store_path = store_path_of_content (Input tree) in
-  match Store.hash cache store_path with
-  | Some stored_hash -> if stored_hash = fresh_hash then Unchanged else Changed
-  | None -> Changed
-
-let compare_addr = Addr.compare
-
-type stat_addr = status * addr [@@deriving ord]
-
-let get_status path cache =
-  let contents = Eio.Path.load path in
-  let code =
-    match Parse.parse_string contents with
-    | Error _ ->
-      Reporter.fatalf Parse_error "failed to parse tree at %a" pp_path path
-    | Ok code -> code
-  in
-  let source_path = Option.map Unix.realpath @@ Eio.Path.native path in
-  let addr =
-    match Eio.Path.split path with
-    | None -> None
-    | Some (_, base) -> Some (Filename.chop_extension base)
-  in
-  let tree = Code.{ source_path; addr; code } in
-  (has_tree_changed tree cache, tree)
-
-let set_input tree cache =
-  let v = Input tree in
-  let path = store_path_of_content v in
-  Store.set ~info: (info "") cache path v
-
-let get_input_opt (addr : addr) cache =
-  let path = ["inputs"; Format.asprintf "%a" pp_addr addr] in
-  Store.find cache path |> function Some (Input v) -> Some v | _ -> None
-
-let update_input path cache =
-  match get_status path cache with
-  | Unchanged, _ -> Ok ()
-  | Changed, tree ->
-    Reporter.tracef
-      "when updating %a"
-      pp_store_path
-      (store_path_of_content (Input tree)) @@
-      fun () -> set_input tree cache
-
-let get_output_opt (addr : addr) cache =
-  let path = ["outputs"; Format.asprintf "%a" pp_addr addr] in
-  Store.find cache path |> function Some (Output a) -> Some a | _ -> None
-
-let set_output (tree : Xml_tree.content Xml_tree.article) cache =
-  match tree with
-  | { frontmatter = { addr; _ }; _ } ->
-    let path = ["outputs"; Format.asprintf "%a" pp_addr addr] in
-    Store.set
-      ~info: (Irmin_defs.info "Todo: commit info for store access")
-      cache
-      path
-      (Output tree)
-
-let save_articles map cache =
-  Addr_map.iter
-    (
-      fun _ xml ->
-        let _ = set_output xml cache in
-        ()
-    )
-    map
-
-let get_outputs
-    (cache : Irmin_defs.Store.t)
-    : Xml_tree.content Xml_tree.article Addr_map.t
+and replace_node
+    : 'a Content_store.t ->
+    content content_node ->
+    hash content_node
   =
-  let open Irmin_defs in
-  let path = ["outputs"] in
-  let tree = Store.find_tree cache path in
-  let fold tree =
-    let contents path c acc =
-      let addr = path |> addr_of_path_exn in
-      let content =
-        c
-        |> function
-        | Output content -> Some content
-        | Input _ ->
-          Reporter.emitf
-            Internal_error
-            "got input when looking up path %a. This should never hhappen."
-            pp_store_path
-            path;
-          None
-      in
-      match content with Some c -> Addr_map.add addr c acc | None -> acc
+  (* TODO: return map of hashes!*)
+  fun store node ->
+    let emptied_node =
+      match node with
+      | Xml_elt{ name; attrs; content } ->
+        let content = replace_content store content in
+        Xml_elt { name; attrs; content = content }
+      | Transclude{ addr; target; modifier } ->
+        let target = replace_target store target in
+        Transclude { addr; target; modifier }
+      | Section{ frontmatter; mainmatter; flags } ->
+        let fm = replace_frontmatter store frontmatter in
+        let mm = replace_content store mainmatter in
+        Section
+          {
+            frontmatter = fm;
+            mainmatter = mm;
+            flags
+          }
+      | Prim (p, c) ->
+        let replaced_content = replace_content store c in
+        Prim (p, replaced_content)
+      | KaTeX (m, c) ->
+        let replaced_content = replace_content store c in
+        KaTeX (m, replaced_content)
+      | Link{ href; content } ->
+        let replaced_content = replace_content store content in
+        Link { href; content = replaced_content }
+      | Resource{ hash; content; sources } ->
+        let replaced_content = replace_content store content in
+        Resource { hash; sources; content = replaced_content }
+      | Text s -> Text s
+      | CDATA s -> CDATA s
+      | Contextual_number addr -> Contextual_number addr
+      | Results_of_query q -> Results_of_query q
+      | TeX_cs c -> TeX_cs c
+      | Img i -> Img i
     in
-    Store.Tree.fold ~order: `Sorted ~contents tree Addr_map.empty
-  in
-  match tree with Some tree -> fold tree | None -> Addr_map.empty
+    emptied_node
 
-let completions (cache : Irmin_defs.Store.t) =
-  let open Irmin_defs in
-  let path = ["outputs"] in
-  let tree = Store.find_tree cache path in
-  let fold tree =
-    let contents path _ acc =
-      match Store.Path.rdecons path with
-      | None -> acc
-      | Some (_, step) -> step :: acc
+and replace_target
+    : 'a Content_store.t -> content content_target -> hash content_target
+  = fun store target ->
+    match target with
+    | Full (flags, overrides) ->
+      Full (flags, replace_overrides store overrides)
+    | Mainmatter -> Mainmatter
+    | Title -> Title
+    | Taxon -> Taxon
+
+and replace_overrides
+    : 'a Content_store.t ->
+    content frontmatter_overrides ->
+    hash frontmatter_overrides
+  = fun store { title; taxon } ->
+    let replaced_title =
+      match title with
+      | None -> None
+      | Some content -> Some (replace_content store content)
     in
-    Store.Tree.fold ~order: `Sorted ~contents tree []
+    { title = replaced_title; taxon }
+
+and replace_frontmatter
+    : 'a Content_store.t ->
+    content frontmatter ->
+    hash frontmatter
+  = fun
+      store
+      ({
+        title;
+        metas;
+        _;
+      } as fm)
+    ->
+    let title_hash = replace_content store title in
+    let meta_hash = replace_metas store metas in
+    {
+      fm with
+      title = title_hash;
+      metas = meta_hash;
+    }
+
+and replace_metas store (metas : (string * content) list) =
+  let f = fun (replaced_metas) (key, content) ->
+      let hash = replace_content store content in
+      ((key, hash) :: replaced_metas)
   in
-  match tree with Some tree -> fold tree | None -> []
+  List.fold_left f [] metas
 
-let inputs cache dirs =
-  let addrs =
-    Path_sequencer.scan_directories dirs
-    |> List.of_seq
-    |> List.map addr_of_fs_path
-  in
-  List.fold_right
-    (
-      fun addr (acc : Code.tree list) ->
-        match Store.find cache (store_path_of_addr addr) with
-        | Some (Input content) -> content :: acc
-        | None -> acc
-        | _ -> acc
-    )
-    addrs
-    []
+and replace_article
+    : 'a Content_store.t ->
+    content article ->
+    hash article
+  = fun store { frontmatter; mainmatter; backmatter } ->
+    let article =
+      {
+        frontmatter = replace_frontmatter store frontmatter;
+        mainmatter = replace_content store mainmatter;
+        backmatter = replace_content store backmatter;
+      }
+    in
+    article
 
-let update_inputs cache =
-  let to_either = function
-    | Ok a -> Either.Right a
-    | Error e -> Either.Left e
-  in
-  fun dirs ->
-    Reporter.tracef "when updating cache" @@
-      fun () ->
-        scan_directories dirs |> List.of_seq
-        |> List.map (fun p -> update_input p cache)
-        |> List.partition_map to_either
-        |> fun (errs, _) -> match errs with [] -> Ok () | _ :: _ -> Error errs
+let info message = Irmin_fs_unix.info "%s" message
 
-let status dirs cache : (status * Code.tree) list =
-  scan_directories dirs |> List.of_seq
-  |> List.map (fun path -> get_status path cache)
+let (let*) o f =
+  match o with
+  | None -> None
+  | Some x -> f x
 
-(* Returns the set of dependents of addr, including addr*)
-let dependents addr graph =
-  Import_graph.fold_succ Addr_set.add graph addr (Addr_set.singleton addr)
+let rec traverse_opt f l =
+  match l with
+  | [] -> Some []
+  | x :: xs ->
+    let xs' = traverse_opt f xs in
+    match xs' with
+    | Some tail ->
+      begin
+        match f x with
+        | Some meta -> Some (meta :: tail)
+        | None -> None
+      end
+    | None -> None
 
-(* TODO: Take a long hard look at this.*)
-let trees_to_reevaluate dirs cache =
-  let trees, tree_map =
-    List.fold_right
-      (
-        fun ((_, tree) as stat) (changed, map) ->
-          let map =
-            match tree with
-            | Code.{ addr = Some a; _; } ->
-              Addr_map.add (Addr.user_addr a) tree map
-            | _ -> map
-          in
-          let list = stat :: changed in
-          (list, map)
-      )
-      (status dirs cache)
-      ([], Addr_map.empty)
-  in
-  let dependency_graph =
-    Import_graph.build (trees |> List.map snd)
-    |> Oper.transitive_closure
-  in
-  let changed_trees =
-    trees
-    |> List.filter_map
-      (
-        fun (status, tree) ->
-          match status with Changed -> Some tree | _ -> None
-      )
-  in
-  List.fold_left
-    (
-      fun _ tree ->
-        let addr = Option.map Addr.user_addr Code.(tree.addr) in
-        let deps =
-          Option.map (fun addr -> dependents addr dependency_graph) addr
-        in
-        match deps with
-        | Some deps ->
-          Addr_map.filter (fun addr _ -> Addr_set.mem addr deps) tree_map
-        | None -> Addr_map.empty
-    )
-    Addr_map.empty
-    changed_trees
+let rec reconstruct_content
+    : 'a Content_store.t ->
+    Content_store.key ->
+    content option
+  = fun store hash ->
+    match Content_store.find store hash with
+    | Some content ->
+      let nodes = traverse_opt (fun node -> reconstruct_node store node) content in
+      begin
+        match nodes with
+        | Some nodes -> Some (Content nodes)
+        | None -> None
+      end
+    | None -> None
 
-(* TODO: This code parses twice... once in trees_to_reevaluate and once in
-   update_inputs *)
-let update_outputs dirs cache ~env =
-  let reval =
-    trees_to_reevaluate dirs cache
-    |> Addr_map.to_list
-    |> List.map snd
-    |> Forest_reader.read_trees ~env
-  in
-  let _ = update_inputs cache dirs in
-  let _ = save_articles reval cache in
-  reval
+and reconstruct_node
+    : 'a Content_store.t ->
+    hash content_node ->
+    content content_node option
+  = fun store node ->
+    match node with
+    | Xml_elt{ name; attrs; content } ->
+      let* content = reconstruct_content store content in
+      Some (Xml_elt { name; attrs; content })
+    | Transclude{ addr; target; modifier } ->
+      let* target = reconstruct_target store target in
+      Some (Transclude { addr; target; modifier })
+    | Section{ frontmatter; mainmatter; flags } ->
+      let* frontmatter = reconstruct_frontmatter store frontmatter in
+      let* mainmatter = reconstruct_content store mainmatter in
+      Some (Section { frontmatter; mainmatter; flags })
+    | Link{ href; content } ->
+      let* content = reconstruct_content store content in
+      Some (Link { href; content })
+    | Resource{ hash; content; sources } ->
+      let* content = reconstruct_content store content in
+      Some (Resource { hash; content; sources })
+    | Prim (p, hash) ->
+      let* content = reconstruct_content store hash in
+      Some (Prim (p, content))
+    | KaTeX (m, hash) ->
+      let* content = reconstruct_content store hash in
+      Some (KaTeX (m, content))
+    | Text x -> Some (Text x)
+    | CDATA x -> Some (CDATA x)
+    | Contextual_number n -> Some (Contextual_number n)
+    | Results_of_query q -> Some (Results_of_query q)
+    | TeX_cs x -> Some (TeX_cs x)
+    | Img x -> Some (Img x)
 
-(* TODO: Here I would need to look up the set of trees with queries that match
-   an addr in `reval`.
-*)
-let trees_to_rerender dirs store =
-  let _ = trees_to_reevaluate dirs store in
-  Addr_set.empty
+and reconstruct_target
+    : 'a Content_store.t ->
+    hash content_target ->
+    content content_target option
+  = fun store target ->
+    match target with
+    | Full (flags, { title; taxon }) ->
+      begin
+        match title with
+        | Some title ->
+          let title = reconstruct_content store title in
+          Some (Full (flags, { title; taxon }))
+        | None -> Some (Full (flags, { title = None; taxon }))
+      end
+    | Mainmatter -> Some Mainmatter
+    | Title -> Some Title
+    | Taxon -> Some Taxon
 
-let setup ~env =
-  let cache_path = Eio.Path.(env#cwd / "build") in
+and reconstruct_frontmatter
+    : 'a Content_store.t ->
+    hash frontmatter ->
+    content frontmatter option
+  = fun
+      store
+      ({
+        title;
+        metas;
+        _;
+      } as fm)
+    ->
+    let* title = reconstruct_content store title in
+    let* metas = reconstruct_metas store metas in
+    Some { fm with title; metas; }
+
+and reconstruct_metas
+    : 'a Content_store.t ->
+    (string * Content_store.key) list ->
+    (string * content) list option
+  = fun
+      store
+      metas
+    ->
+    let f = fun (string, hash) ->
+        match reconstruct_content store hash with
+        | Some c -> Some (string, c)
+        | None -> None
+    in
+    traverse_opt f metas
+
+let reconstruct_frontmatter
+    : 'a Content_store.t ->
+    (Content_store.key) frontmatter ->
+    content frontmatter option
+  = fun
+      store
+      ({ title; metas; _ } as fm)
+    ->
+    let* title = reconstruct_content store title in
+    let* metas = reconstruct_metas store metas in
+    Some { fm with title; metas; }
+
+let reconstruct_article
+    : 'a Content_store.t ->
+    (Content_store.key) article ->
+    content article option
+  = fun store { frontmatter; mainmatter; backmatter } ->
+    let* fm = reconstruct_frontmatter store frontmatter in
+    let* mm = reconstruct_content store mainmatter in
+    let* bm = reconstruct_content store backmatter in
+    Some
+      {
+        frontmatter = fm;
+        mainmatter = mm;
+        backmatter = bm;
+      }
+
+let get_article
+    : addr ->
+    Article_store.t ->
+    'a Content_store.t ->
+    content article option
+  = fun addr articles contents ->
+    match Article_store.find articles [Format.asprintf "%a" pp_addr addr] with
+    | Some hashed_article ->
+      reconstruct_article contents hashed_article
+    | None -> None
+
+let set_article
+    : Article_store.t ->
+    'a Content_store.t ->
+    content article ->
+    (unit, Article_store.write_error) result
+  = fun articles contents article ->
+    let addr = article.frontmatter.addr in
+    let replaced = replace_article contents article in
+    Article_store.set
+      ~info: (info "todo")
+      articles
+      [Format.asprintf "%a" pp_addr addr]
+      replaced
+
+let setup_article_store ~env =
+  let cache_path = Eio.Path.(env#cwd / ".forester/articles") in
   let clock = Eio.Stdenv.clock env in
   let cache_config = Irmin_fs_unix.conf ~path: cache_path ~clock in
-  let repo = Irmin_defs.Store.Backend.Repo.v cache_config in
-  Irmin_defs.Store.main repo
+  let repo = Article_store.Backend.Repo.v cache_config in
+  Article_store.main repo
+
+let setup_content_store ~env =
+  let cache_path = Eio.Path.(env#cwd / ".forester/content") in
+  let clock = Eio.Stdenv.clock env in
+  let cache_config = Irmin_fs_unix.conf ~path: cache_path ~clock in
+  Content_store.v cache_config
+
+let setup_code_store ~env =
+  let cache_path = Eio.Path.(env#cwd / ".forester/code") in
+  let clock = Eio.Stdenv.clock env in
+  let cache_config = Irmin_fs_unix.conf ~path: cache_path ~clock in
+  let repo = Code_store.Backend.Repo.v cache_config in
+  Code_store.main repo
+
+let find_code
+    : Code_store.t ->
+    addr ->
+    Code.t option
+  = fun
+      store
+      addr
+    ->
+    Code_store.find store [Format.asprintf "%a" pp_addr addr]

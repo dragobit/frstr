@@ -19,6 +19,7 @@
   irmin
   irmin-fs.unix
   irmin-git.unix
+  digestif.c
   eio
   eio.core
   eio.unix

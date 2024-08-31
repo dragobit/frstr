@@ -1,54 +1,87 @@
-(* I would like to design the interface of this module so that it is harder to
-   create expensive operations.
-
-   The two major performance bottlenecks in forester are parsing and rendering.
-   As long as the filesystem remains the primary method of storing trees, the
-   caching done by this module won't really help with the first bottleneck. We
-   will still need to parse a tree to check if the content has changed.
-
-   Regarding the rendering bottleneck, the `trees_to_reevaluate` function
-   provides us with a way to reevaluate a minimal set of trees. Once the
-   hypermedia model is sufficiently developed, this module may provide the
-   storage backend for the hypermedia server.
-*)
-
 open Forester_core
-open Forester_compiler
-open Eio
-open Irmin_defs
+open Xml_tree
 
-val get_input_opt : addr -> Store.t -> Code.tree option
+type hash = Irmin.Hash.SHA512.t
 
-val update_inputs :
-  Store.t -> Fs.dir_ty Path.t list -> (unit, Store.write_error list) result
-val get_outputs :
-  Irmin_defs.Store.t -> Xml_tree.content Xml_tree.article Addr_map.t
+type hashed_article = hash Xml_tree.article
 
-val completions : Irmin_defs.Store.t -> string list
+module Code:
+sig
+  type t = Forester_compiler.Code.tree
+  val t : t Repr.ty
+  val merge : t option Irmin.Merge.t
+end
 
-val get_output_opt :
-  addr -> Store.t -> Xml_tree.content Xml_tree.article option
+module Article: sig
+  type t = hashed_article
+  val t : t Repr.ty
+  val merge : t option Irmin.Merge.t
+end
 
-val trees_to_reevaluate :
-  Fs.dir_ty Path.t list -> Store.t -> Code.tree Addr_map.t
+module Content: sig
+  type t = hash content_node list
+  val t : t Repr.ty
+  val merge : t option Irmin.Merge.t
+end
 
-val trees_to_rerender : Fs.dir_ty Path.t list -> Store.t -> Addr_set.t
+module Content_store: sig
+  type 'a t = 'a Irmin_fs_unix.Append_only (Irmin.Hash.SHA512) (Content).t
+end
 
-val save_articles :
-  Xml_tree.content Xml_tree.article Addr_map.t -> Irmin_defs.Store.t -> unit
+module Article_store: sig
+  type t = Irmin_fs_unix.KV.Make (Article).t
+  type write_error
+  module Contents:
+  sig
+    type t = hashed_article
+    val t : t Repr.ty
+    val merge : t option Irmin.Merge.t
+  end
+end
 
-val inputs : Irmin_defs.Store.t -> Fs.dir_ty Path.t list -> Code.tree list
+module Code_store: sig
+  type t = Irmin_fs_unix.KV.Make (Code).t
+end
 
-val update_outputs :
-  Fs.dir_ty Path.t list ->
-  Irmin_defs.Store.t ->
-  env: Forester_frontend.Forest_reader.env ->
-  Xml_tree.content Xml_tree.article Addr_map.t
+val reconstruct_article :
+  [> Irmin__.Import.read] Content_store.t ->
+  hash article ->
+  content article option
 
-val setup :
+val get_article :
+  addr ->
+  Article_store.t ->
+  [> Irmin.Perms.Read.t] Content_store.t ->
+  content article option
+
+val set_article :
+  Article_store.t ->
+  [> Irmin.Perms.Write.t] Content_store.t ->
+  content article ->
+  (unit, Article_store.write_error) result
+
+val find_code :
+  Code_store.t ->
+  addr ->
+  Forester_compiler.Code.tree option
+
+val setup_article_store :
   env:
-  < fs: [> Eio__.Fs.dir_ty] Eio.Path.t;
+  < clock: [> float Eio.Time.clock_ty] Eio.Resource.t;
   cwd: [> Eio.Fs.dir_ty] Eio.Path.t;
-  clock: [> float Eio.Time.clock_ty] Eio.Resource.t;
   .. > ->
-  Irmin_defs.Store.t
+  Article_store.t
+
+val setup_content_store :
+  env:
+  < clock: [> float Eio.Time.clock_ty] Eio.Resource.t;
+  cwd: [> Eio.Fs.dir_ty] Eio.Path.t;
+  .. > ->
+  Irmin__.Import.read Content_store.t
+
+val setup_code_store :
+  env:
+  < clock: [> float Eio.Time.clock_ty] Eio.Resource.t;
+  cwd: [> Eio.Fs.dir_ty] Eio.Path.t;
+  .. > ->
+  Code_store.t

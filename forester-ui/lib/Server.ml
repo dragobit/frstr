@@ -117,7 +117,7 @@ module Make (F: Common.Params) = struct
       respond_with_json json
     | `GET, (Tree addr) ->
       begin
-        let tree = Cache.get_output_opt addr F.cache in
+        let tree = Cache.get_article addr F.article_store F.content_store in
         match tree with
         | Some t ->
           let json = Repr.to_json_string ~minify: true Xml_tree.(article_t content_t) t in
