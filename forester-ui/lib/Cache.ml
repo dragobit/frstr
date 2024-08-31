@@ -67,45 +67,41 @@ and hash_node
     : 'a Content_store.t ->
     content content_node ->
     hash content_node
-  =
-  fun store node ->
-    let emptied_node =
-      match node with
-      | Xml_elt{ name; attrs; content } ->
-        let content = hash_content store content in
-        Xml_elt { name; attrs; content = content }
-      | Transclude{ addr; target; modifier } ->
-        let target = hash_target store target in
-        Transclude { addr; target; modifier }
-      | Section{ frontmatter; mainmatter; flags } ->
-        let fm = hash_frontmatter store frontmatter in
-        let mm = hash_content store mainmatter in
-        Section
-          {
-            frontmatter = fm;
-            mainmatter = mm;
-            flags
-          }
-      | Prim (p, c) ->
-        let hashed_content = hash_content store c in
-        Prim (p, hashed_content)
-      | KaTeX (m, c) ->
-        let hashed_content = hash_content store c in
-        KaTeX (m, hashed_content)
-      | Link{ href; content } ->
-        let hashed_content = hash_content store content in
-        Link { href; content = hashed_content }
-      | Resource{ hash; content; sources } ->
-        let hashed_content = hash_content store content in
-        Resource { hash; sources; content = hashed_content }
-      | Text s -> Text s
-      | CDATA s -> CDATA s
-      | Contextual_number addr -> Contextual_number addr
-      | Results_of_query q -> Results_of_query q
-      | TeX_cs c -> TeX_cs c
-      | Img i -> Img i
-    in
-    emptied_node
+  = fun store node ->
+    match node with
+    | Xml_elt{ name; attrs; content } ->
+      let content = hash_content store content in
+      Xml_elt { name; attrs; content = content }
+    | Transclude{ addr; target; modifier } ->
+      let target = hash_target store target in
+      Transclude { addr; target; modifier }
+    | Section{ frontmatter; mainmatter; flags } ->
+      let fm = hash_frontmatter store frontmatter in
+      let mm = hash_content store mainmatter in
+      Section
+        {
+          frontmatter = fm;
+          mainmatter = mm;
+          flags
+        }
+    | Prim (p, c) ->
+      let hashed_content = hash_content store c in
+      Prim (p, hashed_content)
+    | KaTeX (m, c) ->
+      let hashed_content = hash_content store c in
+      KaTeX (m, hashed_content)
+    | Link{ href; content } ->
+      let hashed_content = hash_content store content in
+      Link { href; content = hashed_content }
+    | Resource{ hash; content; sources } ->
+      let hashed_content = hash_content store content in
+      Resource { hash; sources; content = hashed_content }
+    | Text s -> Text s
+    | CDATA s -> CDATA s
+    | Contextual_number addr -> Contextual_number addr
+    | Results_of_query q -> Results_of_query q
+    | TeX_cs c -> TeX_cs c
+    | Img i -> Img i
 
 and hash_target
     : 'a Content_store.t -> content content_target -> hash content_target
