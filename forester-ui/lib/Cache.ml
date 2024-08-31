@@ -38,6 +38,8 @@ module Content_store = Irmin.Content_addressable.Make(Irmin_fs_unix.Append_only)
 module Article_store = Irmin_fs_unix.KV.Make(Article)
 module Code_store = Irmin_fs_unix.KV.Make(Code)
 
+let info message = Irmin_fs_unix.info "%s" message
+
 let content_fold_right
     : ('a content_node -> 'acc -> 'acc) ->
     content ->
@@ -50,7 +52,27 @@ let content_fold_right
     ->
     List.fold_right f t acc
 
-let rec hash_content : 'a Content_store.t -> content -> hash = fun store (Content content) ->
+let (let*) = Option.bind
+
+let rec traverse_opt f l =
+  match l with
+  | [] -> Some []
+  | x :: xs ->
+    let xs' = traverse_opt f xs in
+    match xs' with
+    | Some tail ->
+      begin
+        match f x with
+        | Some meta -> Some (meta :: tail)
+        | None -> None
+      end
+    | None -> None
+
+let rec hash_content
+    : 'a Content_store.t ->
+    content ->
+    hash
+  = fun store (Content content) ->
     let hashed_content =
       content_fold_right
         (
@@ -104,7 +126,9 @@ and hash_node
     | Img i -> Img i
 
 and hash_target
-    : 'a Content_store.t -> content content_target -> hash content_target
+    : 'a Content_store.t ->
+    content content_target ->
+    hash content_target
   = fun store target ->
     match target with
     | Full (flags, overrides) ->
@@ -166,26 +190,6 @@ and hash_article
     in
     article
 
-let info message = Irmin_fs_unix.info "%s" message
-
-let (let*) o f =
-  match o with
-  | None -> None
-  | Some x -> f x
-
-let rec traverse_opt f l =
-  match l with
-  | [] -> Some []
-  | x :: xs ->
-    let xs' = traverse_opt f xs in
-    match xs' with
-    | Some tail ->
-      begin
-        match f x with
-        | Some meta -> Some (meta :: tail)
-        | None -> None
-      end
-    | None -> None
 
 let rec reconstruct_content
     : 'a Content_store.t ->
