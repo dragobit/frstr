@@ -2,8 +2,8 @@ open Forester_prelude
 open Base
 
 type 'content vertex =
-  | Iri_vertex of iri
-  | Content_vertex of 'content
+  | Iri of iri
+  | Vertex of 'content
 [@@deriving show, repr]
 
 type section_flags = {
@@ -157,10 +157,11 @@ type content =
   Content of content content_node list
 [@@deriving show, repr]
 
+type 'content query_ = ('content vertex, Query.dbix) Query.expr
+type query = content query_
+
 let map_content f = function Content nodes -> Content (f nodes)
 let extract_content = function Content nodes -> nodes
-
-type query = (content vertex, Query.dbix) Query.expr
 
 let is_whitespace node =
   match node with
@@ -269,8 +270,8 @@ and apply_modifier_to_content_node modifier = function
   | Text str -> Text (apply_modifier_to_string modifier str)
   | Transclude transclusion ->
     Transclude { transclusion with modifier = compose_modifier modifier transclusion.modifier }
-  | Link link -> Link { link with content = apply_modifier_to_content modifier link.content }
-  | Prim (p, content) -> Prim (p, apply_modifier_to_content modifier content)
+  | Link link -> Link { link with content = map_content (apply_modifier_to_content modifier) link.content }
+  | Prim (p, content) -> Prim (p, map_content (apply_modifier_to_content modifier) content)
   | node -> node
 
 module TeX_like: sig

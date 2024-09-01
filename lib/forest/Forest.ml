@@ -47,8 +47,8 @@ module Make (Graphs: Forest_graphs.S) : S = struct
       Graphs.add_edge Q.Rel.transclusion ~source: (Iri_vertex scope) ~target: (Iri_vertex transclusion.href)
     | Title | Taxon -> ()
 
-  and analyse_content (scope : Iri.t) (content : T.content) : unit =
-    T.extract_content content |> List.iter @@ analyse_content_node scope
+  and analyse_content (scope : Iri.t) (Content content : T.content) : unit =
+    content |> List.iter @@ analyse_content_node scope
 
   and analyse_attribution (scope : Iri.t) (attr : _ T.attribution) =
     let rel =
@@ -60,8 +60,8 @@ module Make (Graphs: Forest_graphs.S) : S = struct
     analyse_vertex scope attr.vertex
 
   and analyse_vertex scope = function
-    | Iri_vertex _ -> ()
-    | Content_vertex content -> analyse_content scope content
+    | Iri _ -> ()
+    | Vertex content -> analyse_content scope content
 
   and analyse_tag (scope : Iri.t) (tag : _ T.vertex) =
     analyse_vertex scope tag;
@@ -138,27 +138,30 @@ module Make (Graphs: Forest_graphs.S) : S = struct
   let section_symbol = "§"
 
   let rec get_expanded_title ?scope (frontmatter : _ T.frontmatter) =
-    let short_title = frontmatter.title in
-    Option.value ~default: short_title @@
-      match frontmatter.designated_parent with
-      | Some parent_iri when not (scope = frontmatter.designated_parent) ->
-        let@ parent = Option.map @~ get_article parent_iri in
-        let parent_title = get_expanded_title parent.frontmatter in
-        let parent_link = T.Link { href = parent_iri; content = parent_title } in
-        let chevron = T.Text " › " in
-        T.map_content (fun xs -> parent_link :: chevron :: xs) short_title
-      | _ -> None
+    let T.Content short_title = frontmatter.title in
+    match frontmatter.designated_parent with
+    | Some parent_addr when not (scope = frontmatter.designated_parent) ->
+      begin
+        match get_article @@ parent_addr with
+        | Some parent ->
+          let parent_title = get_expanded_title parent.frontmatter in
+          let parent_link = T.Link { href = parent_addr; content = parent_title } in
+          let chevron = T.Text " › " in
+          T.Content (parent_link :: chevron :: short_title)
+        | None -> T.Content short_title
+      end
+    | _ -> T.Content short_title
 
   let get_title_or_content_of_vertex ~modifier vertex =
-    let@ content =
+    let@ (Content content) =
       Option.map @~
         match vertex with
-        | T.Content_vertex content -> Some content
-        | T.Iri_vertex iri ->
+        | T.Vertex content -> Some content
+        | T.Iri iri ->
           let@ article = Option.map @~ get_article iri in
           article.frontmatter.title
     in
-    T.apply_modifier_to_content modifier content
+    T.Content (T.apply_modifier_to_content modifier content)
 
   let get_content_of_transclusion (transclusion : T.content T.transclusion) =
     let content =
@@ -168,7 +171,7 @@ module Make (Graphs: Forest_graphs.S) : S = struct
         T.Content [T.Section (T.article_to_section article ~flags ~overrides)]
       | Mainmatter ->
         let article = get_article_exn transclusion.href in
-        article.mainmatter
+        article.mainmatter 
       | Title ->
         begin
           match get_article transclusion.href with
@@ -180,13 +183,13 @@ module Make (Graphs: Forest_graphs.S) : S = struct
         let content_opt =
           let@ taxon = Option.bind article.frontmatter.taxon in
           match taxon with
-          | T.Content_vertex content -> Some content
-          | T.Iri_vertex iri ->
+          | T.Vertex content -> Some content
+          | T.Iri iri ->
             let@ taxon_article = Option.map @~ get_article iri in
             taxon_article.frontmatter.title
         in
         let default = T.Content [T.Text section_symbol] in
         Option.value ~default content_opt
     in
-    T.apply_modifier_to_content transclusion.modifier content
+    T.map_content (T.apply_modifier_to_content transclusion.modifier) content
 end

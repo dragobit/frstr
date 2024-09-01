@@ -18,7 +18,8 @@
   bwd
   algaeff
   base64
-  iri)
+  iri
+  unix)
  (public_name forester.compiler))
 
 (env

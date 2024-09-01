@@ -5,5 +5,5 @@ let compare = compare
 let equal = ( = )
 
 let iri_of_vertex : _ Xml_tree.vertex -> Iri.t option = function
-  | Iri_vertex iri -> Some iri
-  | Content_vertex _ -> None
+  | Iri iri -> Some iri
+  | Vertex _ -> None

@@ -10,6 +10,7 @@
   yojson
   algaeff
   pure-html
+  unix
   iri))
 
 (env

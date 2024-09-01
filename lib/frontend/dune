@@ -19,6 +19,8 @@
   yojson
   asai
   algaeff
+  iri
+  unix
   irmin
   irmin-fs.unix
   irmin-git.unix

@@ -103,7 +103,8 @@ let default_backmatter ~(iri : iri option) : T.content =
   | Some iri ->
     let a = Query.Vertex (T.Iri_vertex iri) in
     let module QLN = Query.Locally_nameless(Query.Global_name) in
-    let make_section title query =
+    let make_section : string -> T.content T.vertex QLN.lnexpr -> T.content T.content_node = fun
+      title query ->
       let query = QLN.distill query in
       let section =
         let frontmatter = { T.empty_frontmatter with title = T.Content [T.Text title] } in
@@ -113,14 +114,13 @@ let default_backmatter ~(iri : iri option) : T.content =
       in
       T.Section section
     in
-    T.Content
-      [
-        make_section "references" @@ Builtin_queries.references a;
-        make_section "context" @@ Builtin_queries.context a;
-        make_section "backlinks" @@ Builtin_queries.backlinks a;
-        make_section "related" @@ Builtin_queries.related a;
-        make_section "contributions" @@ Builtin_queries.contributions a
-      ]
+    T.Content [
+      make_section "references" @@ Builtin_queries.references a;
+      make_section "context" @@ Builtin_queries.context a;
+      make_section "backlinks" @@ Builtin_queries.backlinks a;
+      make_section "related" @@ Builtin_queries.related a;
+      make_section "contributions" @@ Builtin_queries.contributions a
+    ]
 
 type job = LaTeX_to_svg of { hash: string; source: string; content: svg: string -> T.content }
 type result = { main: T.content T.article; side: T.content T.article list; jobs: job list }
@@ -144,7 +144,7 @@ let get_frontmatter_overrides ~loc =
     let@ value = Option.map @~ Env.find_opt Expand.Builtins.Transclude.taxon_sym dynenv in
     match V.extract_text @@ Range.locate_opt loc value with
     | "" -> None
-    | txt -> Some (T.Content_vertex (T.Content [T.Text txt]))
+    | txt -> Some (T.Vertex (T.Content [T.Text txt]))
   in
   T.{ title; taxon }
 
@@ -179,7 +179,7 @@ let extract_iri (node : V.located) =
 let extract_vertex ~type_ (node : V.located) =
   match type_ with
   | `Content ->
-    Ok (T.Content_vertex (V.extract_content node))
+    Ok (T.Vertex (V.extract_content node))
   | `Iri ->
     let@ iri = Result.map @~ extract_iri node in
     T.Iri_vertex iri
@@ -231,12 +231,11 @@ and eval_node node : V.t =
     let host = Host_env.read () in
     let href = Iri.iri ~scheme: "forester" ?host ~path: (Iri.Absolute [pop_text_arg ~loc]) () in
     let content =
-      T.Content
-        [
-          T.Transclude { href; target = T.Taxon; modifier = Sentence_case };
-          T.Text " ";
-          T.Contextual_number href
-        ]
+      T.Content [
+        T.Transclude { href; target = T.Taxon; modifier = Sentence_case };
+        T.Text " ";
+        T.Contextual_number href
+      ]
     in
     emit_content_node ~loc @@ Link { href; content }
   | Link { title; dest } ->
@@ -401,7 +400,7 @@ and eval_node node : V.t =
       T.{ href; target; modifier = Identity }
     in
     emit_content_node ~loc @@ T.Transclude transclusion
-  | Object { self; methods } ->
+  | Object{ self; methods } ->
     let table =
       let env = Lex_env.read () in
       let add (name, body) =
@@ -413,7 +412,7 @@ and eval_node node : V.t =
     let sym = Symbol.named ["obj"] in
     Heap.modify @@ Env.add sym V.{ prototype = None; methods = table };
     focus ?loc: node.loc @@ V.Obj sym
-  | Patch { obj; self; super; methods } ->
+  | Patch{ obj; self; super; methods } ->
     let obj_ptr = { node with value = obj } |> Range.map eval_tape |> V.extract_obj_ptr in
     let table =
       let env = Lex_env.read () in
@@ -538,7 +537,7 @@ and eval_node node : V.t =
           | Contributor -> "\\contributor/content"
         in
         Reporter.emitf ?loc Type_warning "Expected valid RFC 3987 IRI in attribution. Use `%s` instead if you intend an unlinked attribution." corrected_attribution_code;
-        T.Content_vertex (V.extract_content arg)
+        T.Vertex (V.extract_content arg)
     in
     let attribution = T.{ role; vertex } in
     Frontmatter.modify (fun fm -> { fm with attributions = fm.attributions @ [attribution] });
@@ -551,7 +550,7 @@ and eval_node node : V.t =
       | Error _ ->
         let corrected = "\\tag/content" in
         Reporter.emitf ?loc Type_warning "Expected valid RFC 3987 IRI in tag. Use `%s` instead if you intend an unlinked attribution." corrected;
-        T.Content_vertex (V.extract_content arg)
+        T.Vertex (V.extract_content arg)
     in
     Frontmatter.modify (fun fm -> { fm with tags = fm.tags @ [vertex] });
     process_tape ()
@@ -577,7 +576,7 @@ and eval_node node : V.t =
       | Error _ ->
         let corrected_code = "\\taxon/content" in
         Reporter.emitf ?loc Type_warning "Expected valid RFC 3987 IRI in taxon. Use `%s` instead if you intend an unlinked taxon." corrected_code;
-        T.Content_vertex (V.extract_content arg)
+        T.Vertex (V.extract_content arg)
     in
     Frontmatter.modify (fun fm -> { fm with taxon = Some vertex });
     process_tape ()

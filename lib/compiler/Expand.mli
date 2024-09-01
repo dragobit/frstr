@@ -6,8 +6,7 @@ end
 val expand_tree : Env.t -> Code.tree -> Env.t * Syn.tree
 
 module Builtins:
-sig
-  module Transclude:
+sig module Transclude:
   sig
     val title_sym : Symbol.t
     val taxon_sym : Symbol.t

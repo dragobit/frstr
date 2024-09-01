@@ -4,7 +4,7 @@ open Locally_nameless(Global_name)
 
 let has_taxon taxon =
   let module T = Xml_tree in
-  rel Edges Incoming Rel.taxa (Vertex (T.Content_vertex (T.Content [T.Text taxon])))
+  rel Edges Incoming Rel.taxa (Vertex (T.Vertex (T.Content [T.Text taxon])))
 
 let context addr =
   rel Edges Incoming Rel.transclusion addr

@@ -117,7 +117,7 @@ module Make (Params: Params) (F: Forest.S) () : S = struct
   let get_expanded_title frontmatter =
     let scope = Scope.read () in
     let title = F.get_expanded_title ?scope frontmatter in
-    T.apply_modifier_to_content Sentence_case title
+    T.map_content (T.apply_modifier_to_content Sentence_case) title
 
   let render_xml_qname qname =
     let qname = Xmlns.normalise_qname qname in
@@ -132,7 +132,7 @@ module Make (Params: Params) (F: Forest.S) () : S = struct
     X.prim p []
 
   let render_img = function
-    | T.Inline { format; base64 } ->
+    | T.Inline{ format; base64 } ->
       X.img [X.src "data:image/%s;base64,%s" format base64]
     | T.Remote url ->
       X.img [X.src "%s" url]
@@ -310,7 +310,7 @@ module Make (Params: Params) (F: Forest.S) () : S = struct
     | Some scope ->
       let module QLN = Query.Locally_nameless(Query.Global_name) in
       let articles_below =
-        let query =
+        let query : (T.content T.vertex, _) Query.expr =
           Query.isect
             [
               Query.rel Query.Paths Query.Outgoing Query.Rel.transclusion (Query.Vertex (T.Iri_vertex scope));
@@ -342,10 +342,10 @@ module Make (Params: Params) (F: Forest.S) () : S = struct
     tag [] @@ render_attribution_vertex attrib.vertex
 
   and render_attribution_vertex = function
-    | T.Iri_vertex href ->
+    | T.Iri href ->
       let content = T.Content [T.Transclude { href; target = Title; modifier = Identity }] in
       render_link T.{ href; content }
-    | T.Content_vertex content ->
+    | T.Vertex content ->
       render_content content
 
   and render_dates dates =
