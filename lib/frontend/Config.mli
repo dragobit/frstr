@@ -7,6 +7,7 @@ module Forest_config: sig
     theme: string;
     stylesheet: string
   }
+  [@@deriving repr]
 end
 
 val default_forest_config : Forest_config.t
