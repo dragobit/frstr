@@ -1,6 +1,8 @@
 open Forester_core
 open Xml_tree
 
+(* let hash_t = Irmin.Hash.SHA512.t *)
+(* type hash = Digestif.SHA512.t *)
 type hash = Irmin.Hash.SHA512.t
 let hash_t = Irmin.Hash.SHA512.t
 
@@ -33,10 +35,13 @@ module Code: Irmin.Contents.S with type t = Forester_compiler.Code.tree = struct
   let merge = Irmin.Merge.(option (v t merge))
 end
 
-module Content_store = Irmin.Content_addressable.Make(Irmin_fs_unix.Append_only)(Irmin.Hash.SHA512)(Content)
-
-module Article_store = Irmin_fs_unix.KV.Make(Article)
+(* module Content_store = Irmin.Content_addressable.Make(Irmin_fs_unix.Append_only)(Irmin.Hash.SHA512)(Content) *)
+module Git_store = Irmin_git.Content_addressable(Git_unix.Make(Digestif.SHA512))
+module Content_store = Git_store.Make(Content)
+module Article_store = Irmin_git_unix.FS.KV(Article)
+module Article_sync = Irmin.Sync.Make(Article_store)
 module Code_store = Irmin_fs_unix.KV.Make(Code)
+(* module Sync = Irmin.Sync.Make(Content_store) *)
 
 let info message = Irmin_fs_unix.info "%s" message
 
@@ -493,3 +498,6 @@ let find_code
       addr
     ->
     Code_store.find store [Format.asprintf "%a" Addr.pp addr]
+
+(* let migrate ~env dir content articles = *)
+

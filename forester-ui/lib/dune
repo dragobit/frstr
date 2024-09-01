@@ -18,7 +18,11 @@
   forester.frontend
   irmin
   irmin-fs.unix
+  irmin-git
   irmin-git.unix
+  git
+  git-unix
+  digestif
   digestif.c
   eio
   eio.core

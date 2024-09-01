@@ -29,7 +29,7 @@ module Content_store: sig
 end
 
 module Article_store: sig
-  type t = Irmin_fs_unix.KV.Make (Article).t
+  type t = Irmin_git_unix.FS.KV (Article).t
   type write_error
   module Contents:
   sig
@@ -37,6 +37,9 @@ module Article_store: sig
     val t : t Repr.ty
     val merge : t option Irmin.Merge.t
   end
+end
+
+module Article_sync : sig 
 end
 
 module Code_store: sig

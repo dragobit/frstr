@@ -15,7 +15,8 @@ open Forester_frontend
 type route =
   | New of (string, Addr.t) Either.t
   | Build
-  | Tree of Addr.t
+  | Article of Addr.t
+  | Content of Cache.hash
   | Query
   | Config
 
@@ -24,7 +25,8 @@ let new_addr = Routes.((s "new" / str /? nil))
 let build = Routes.((s "build" /? nil))
 let query = Routes.((s "query" /? nil))
 let config = Routes.((s "config" /? nil))
-let tree = Routes.((s "trees" / str /? nil))
+let article = Routes.((s "trees" / str /? nil))
+let content = Routes.((s "content" / str /? nil))
 
 let routes =
   let open Routes in
@@ -33,7 +35,8 @@ let routes =
     route new_with_prefix (fun str -> New (Left str));
     route build Build;
     route query Query;
-    route tree (fun str -> Tree (Some (Addr.user_addr ~host:None str)));
+    route article (fun str -> Article (Some (Addr.user_addr ~host:None str)));
+    route content (fun str -> Content (Irmin.Hash.SHA512.unsafe_of_raw_string str));
     route config Config;
   ]
 
@@ -45,7 +48,8 @@ let documentation : route -> string = function
     Create a new tree. If the call is made to /new/prefix/:str, a tree with prefix str is created. If the call is made to /new/:str, a tree with address str is created.  TODO: handle randomized prefixes
   |}
   | Build -> "Build the forest. TODO: Implement. look at silviculture for reference"
-  | Tree _ -> "Get the tree at address str"
+  | Article _ -> "Get the tree at address :str"
+  | Content _ -> "Get content of hash"
   | Query -> "Post a JSON-encoded query, get the list of addresses that match"
   | Config -> "Get the config of the forester server"
 
@@ -116,7 +120,7 @@ module Make (F: Common.Params) = struct
           F.config
       in
       respond_with_json json
-    | `GET, (Tree addr) ->
+    | `GET, (Article addr) ->
       begin
         let tree = Cache.get_article addr F.article_store F.content_store in
         match tree with
