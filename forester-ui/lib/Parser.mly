@@ -25,7 +25,7 @@ let command :=
   | UPDATE; { Command.Update }
 
 let addr :=
-  | id = text; { User_addr id }
+  | id = text; { Some (Forester_core.Addr.user_addr ~host:None id) }
 
 let text :=
   | x = TEXT; { x }

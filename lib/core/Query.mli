@@ -1,5 +1,3 @@
-open Base
-
 (** {1 Unary relation symbols} *)
 
 module Pred: sig

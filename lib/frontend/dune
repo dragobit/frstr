@@ -2,7 +2,7 @@
  (name Forester_frontend)
  (public_name forester.frontend)
  (preprocess
-  (pps ppx_deriving.show ppx_repr ppx_deriving.ord))
+  (pps ppx_deriving.show ppx_repr))
  (libraries
   bwd
   forester.prelude
@@ -11,20 +11,15 @@
   forester.forest
   ocamlgraph
   toml
-  pure-html
-  yuujinchou
   eio
   eio.core
   eio.unix
   yojson
   asai
   algaeff
-  iri
+  str
   unix
-  irmin
-  irmin-fs.unix
-  irmin-git.unix
-  pretty_expressive))
+  iri))
 
 (env
  (dev

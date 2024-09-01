@@ -14,5 +14,7 @@ module type Params = sig
   include Forest.S
 
   val config : Forester_frontend.Config.Forest_config.t
-  val cache : Irmin_defs.Store.t
+  val article_store : Cache.Article_store.t
+  val content_store : Irmin__.Import.read Cache.Content_store.t
+  val code_store : Cache.Code_store.t
 end

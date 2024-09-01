@@ -13,9 +13,9 @@ open Forester_frontend
    of those. At the moment I am just ignoring most of these. For example, `New` should be a post request, and `Tree` could be a post, get, delete...
  *)
 type route =
-  | New of (string, addr) Either.t
+  | New of (string, Addr.t) Either.t
   | Build
-  | Tree of addr
+  | Tree of Addr.t
   | Query
   | Config
 
@@ -29,11 +29,11 @@ let tree = Routes.((s "trees" / str /? nil))
 let routes =
   let open Routes in
   [
-    route new_addr (fun str -> New (Right (Addr.user_addr str)));
+    route new_addr (fun str -> New (Right (Some (Addr.user_addr ~host:None str))));
     route new_with_prefix (fun str -> New (Left str));
     route build Build;
     route query Query;
-    route tree (fun str -> Tree (Addr.user_addr str));
+    route tree (fun str -> Tree (Some (Addr.user_addr ~host:None str)));
     route config Config;
   ]
 
@@ -97,13 +97,14 @@ module Make (F: Common.Params) = struct
       begin
         let res =
           Eio.Flow.read_all body
-          |> Repr.of_json_string (Query.expr_t Query.dbix_t)
+          |> Repr.of_json_string (Query.expr_t (Xml_tree.vertex_t Xml_tree.content_t) Query.dbix_t)
         in
         match res with
         | Ok expr ->
           F.run_query expr
-          |> Addr_set.to_list
-          |> Repr.to_json_string (Repr.list Addr.t)
+          |> Vertex_set.to_list
+          (* |> Repr.to_json_string (Repr.list Addr.t) *)
+          |> Repr.to_json_string (Repr.list Xml_tree.(vertex_t content_t)) 
           |> respond_with_json
         | Error _ -> respond_with_json "{}"
       end
@@ -117,7 +118,7 @@ module Make (F: Common.Params) = struct
       respond_with_json json
     | `GET, (Tree addr) ->
       begin
-        let tree = Cache.get_output_opt addr F.cache in
+        let tree = Cache.get_article addr F.article_store F.content_store in
         match tree with
         | Some t ->
           let json = Repr.to_json_string ~minify: true Xml_tree.(article_t content_t) t in

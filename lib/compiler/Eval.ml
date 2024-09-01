@@ -58,8 +58,8 @@ module V = struct
     loop Emp
 
   let extract_text (node : located) =
-    let content = extract_content node in
-    match coalesce_text (T.extract_content content) with
+    let (Content content) = extract_content node in
+    match coalesce_text content with
     | Some txt -> String.trim txt
     | None -> Reporter.fatalf ?loc: node.loc Type_error "Expected text but got: %a" pp node.value
 
@@ -103,8 +103,7 @@ let default_backmatter ~(iri : iri option) : T.content =
   | Some iri ->
     let a = Query.Vertex (T.Iri_vertex iri) in
     let module QLN = Query.Locally_nameless(Query.Global_name) in
-    let make_section : string -> T.content T.vertex QLN.lnexpr -> T.content T.content_node = fun
-      title query ->
+    let make_section title query =
       let query = QLN.distill query in
       let section =
         let frontmatter = { T.empty_frontmatter with title = T.Content [T.Text title] } in

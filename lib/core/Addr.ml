@@ -38,6 +38,6 @@ let compare = compare
 let hash = Hashtbl.hash
 let equal = ( = )
 
-let to_iri addr = addr
-
-let from_iri iri = Some iri
+(* let to_iri addr = addr *)
+(**)
+(* let from_iri iri = Some iri *)

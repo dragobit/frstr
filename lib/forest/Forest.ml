@@ -143,12 +143,12 @@ module Make (Graphs: Forest_graphs.S) : S = struct
     | Some parent_addr when not (scope = frontmatter.designated_parent) ->
       begin
         match get_article @@ parent_addr with
+        | None -> T.Content short_title
         | Some parent ->
           let parent_title = get_expanded_title parent.frontmatter in
           let parent_link = T.Link { href = parent_addr; content = parent_title } in
           let chevron = T.Text " › " in
           T.Content (parent_link :: chevron :: short_title)
-        | None -> T.Content short_title
       end
     | _ -> T.Content short_title
 

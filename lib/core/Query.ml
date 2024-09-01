@@ -1,5 +1,3 @@
-open Base
-
 module Pred = struct
   type t = string
   [@@deriving repr]
