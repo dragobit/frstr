@@ -8,7 +8,8 @@ module Forest_config = struct
     trees: string list;
     assets: string list;
     theme: string;
-    stylesheet: string
+    stylesheet: string;
+    remotes: string list;
   }
   [@@deriving show, repr]
 end
@@ -20,7 +21,8 @@ let default_forest_config : Forest_config.t =
     assets = [];
     theme = "theme";
     root = None;
-    stylesheet = "default.xsl"
+    stylesheet = "default.xsl";
+    remotes = [];
   }
 
 let parse_forest_config_file filename =
@@ -53,4 +55,8 @@ let parse_forest_config_file filename =
       Option.value ~default: default_forest_config.stylesheet @@
         get tbl (forest |-- key "stylesheet" |-- string)
     in
-    Forest_config.{ host; assets; trees; theme; root; stylesheet }
+    let remotes =
+      Option.value ~default: default_forest_config.remotes @@
+        get tbl (forest |-- key "stylesheet" |-- array |-- strings)
+    in
+    Forest_config.{ host; assets; trees; theme; root; stylesheet; remotes }

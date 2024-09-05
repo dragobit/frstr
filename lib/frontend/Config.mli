@@ -5,7 +5,8 @@ module Forest_config: sig
     trees: string list;
     assets: string list;
     theme: string;
-    stylesheet: string
+    stylesheet: string;
+    remotes: string list;
   }
   [@@deriving repr]
 end
