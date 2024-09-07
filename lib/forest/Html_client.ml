@@ -1,4 +1,4 @@
-(* open Forester_prelude
+open Forester_prelude
 open Forester_core
 
 module T = Xml_tree
@@ -6,7 +6,7 @@ module P = Pure_html
 module H = P.HTML
 
 module type S = sig
-  val route : addr -> string
+  val route : Addr.t -> string
   val render_article : T.content T.article -> P.node
 end
 
@@ -20,11 +20,11 @@ module Make (Params: Params) (F: Forest.S) () : S = struct
   module PT = Plain_text_client.Make(F)
   module Xmlns = Xmlns_effect.Make ()
 
-  let route addr =
-    if Some addr = (Option.map Addr.user_addr Params.root) then
-      "index.html"
-    else
-      Format.asprintf "%a.html" Addr.pp addr
+  let route (addr : Addr.t) =
+    match addr with
+    | Some iri when Some (Iri.to_string iri) = Params.root -> "index.html"
+    | Some iri -> iri |> Iri.to_string
+    | None -> "#"
 
   let render_xml_qname = function
     | { prefix = ""; uname; _ } -> uname
@@ -127,7 +127,7 @@ module Make (Params: Params) (F: Forest.S) () : S = struct
       in
       let num =
         match custom_number with
-        | None -> Format.asprintf "[%a]" pp_addr addr
+        | None -> Format.asprintf "[%a]" Addr.pp (Some addr)
         | Some num -> num
       in
       [P.txt "%s" num]
@@ -162,16 +162,16 @@ module Make (Params: Params) (F: Forest.S) () : S = struct
 
   (* TODO: links need to be flattened in order to produce valid HTML. *)
   and render_link (link : T.content T.link) : P.node list =
-    let article_opt = F.get_article @@ Addr.user_addr link.href in
+    let article_opt = F.get_article link.href in
     let attrs =
       match article_opt with
       | None ->
-        [H.href "%s" link.href]
+        [H.href "%s" (Iri.to_string link.href)]
       | Some article ->
         [
-          H.href "%s" @@ route article.frontmatter.addr;
+          H.href "%s" @@ route article.frontmatter.iri;
           H.title_ "%s" @@ PT.string_of_content article.frontmatter.title
         ]
     in
     [H.a attrs @@ render_content link.content]
-end *)
+end
