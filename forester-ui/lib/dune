@@ -9,13 +9,14 @@
  (name Forester_ui)
  (public_name forester.ui)
  (preprocess
-   (pps ppx_deriving.show ppx_deriving.ord))
+   (pps ppx_deriving.show ppx_deriving.ord ppx_irmin))
  (libraries
   forester.prelude
   forester.core
   forester.compiler
   forester.forest
   forester.frontend
+  pure-html
   irmin
   irmin-fs.unix
   irmin-git
@@ -39,5 +40,6 @@
   pretty_expressive
   cohttp-eio
   uri
+  iri
   linenoise
   routes))

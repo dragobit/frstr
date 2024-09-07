@@ -18,7 +18,12 @@
   eio
   eio.core
   eio.unix
+  lwt_eio
+  irmin
   irmin-fs.unix
+  irmin-git
+  irmin-git.unix
+  iri
   unix
   asai
   cohttp-eio
