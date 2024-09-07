@@ -5,7 +5,7 @@ open Forester_compiler
 
 module M = Iri_map
 module T = Xml_tree
-module F = Forest.Make(Forest_graphs.Make ())
+module F = Forest.Make(Forest.Hashtbl_storage) (Forest_graphs.Make ())
 module FU = Forest_util.Make(F)
 module PT = Plain_text_client.Make(F)
 module C = T.Comparators(PT)

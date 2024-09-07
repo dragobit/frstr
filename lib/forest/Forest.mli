@@ -2,6 +2,16 @@ open Forester_core
 
 module T = Xml_tree
 
+module type Storage = sig
+    type t
+    val handle: t
+    val mem: t -> Iri.t -> bool
+    val add: t -> Iri.t -> T.content T.article -> unit
+    val find_opt:  t -> Iri.t -> T.content T.article option
+end
+
+module Hashtbl_storage : Storage
+
 module type S = sig
   val plant_article : T.content T.article -> unit
   val get_article : Iri.t -> T.content T.article option
@@ -11,4 +21,4 @@ module type S = sig
   val run_query : T.query -> Vertex_set.t
 end
 
-module Make (_: Forest_graphs.S) : S
+module Make (_: Storage) (_: Forest_graphs.S) : S

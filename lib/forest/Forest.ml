@@ -14,10 +14,29 @@ module type S = sig
   val run_query : T.query -> Vertex_set.t
 end
 
-module Make (Graphs: Forest_graphs.S) : S = struct
+type article = T.content T.article
+
+module type Storage = sig
+    (* type ('a, 'b) t *)
+    type t
+    val handle: t
+    val mem: t -> Iri.t -> bool
+    val add: t -> Iri.t -> article -> unit
+    val find_opt:  t -> Iri.t -> article option
+end
+
+module Hashtbl_storage: Storage = struct
+  type t = (Iri.t, article) Hashtbl.t
+
+  let handle = Hashtbl.create 1000
+  let mem = Hashtbl.mem
+  let add = Hashtbl.add
+  let find_opt = Hashtbl.find_opt
+end
+
+module Make (Storage: Storage) (Graphs: Forest_graphs.S) : S = struct
   type article = T.content T.article
-  let articles : (Iri.t, article) Hashtbl.t =
-    Hashtbl.create 1000
+  let articles = Storage.handle
 
   let rec analyse_content_node (scope : Iri.t) (node : 'a T.content_node) : unit =
     match node with
@@ -117,14 +136,14 @@ module Make (Graphs: Forest_graphs.S) : S = struct
   let plant_article (article : article) : unit =
     analyse_article article;
     let@ iri = Option.iter @~ article.frontmatter.iri in
-    match Hashtbl.mem articles iri with
+    match Storage.mem articles iri with
     | false ->
-      Hashtbl.add articles iri article
+      Storage.add articles iri article
     | true ->
       Reporter.emitf Duplicate_tree "Already planted tree at address %a" pp_iri iri
 
   let get_article addr =
-    Hashtbl.find_opt articles addr
+    Storage.find_opt articles addr
 
   let get_article_exn addr =
     match get_article addr with
