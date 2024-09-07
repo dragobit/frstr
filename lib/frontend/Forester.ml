@@ -153,17 +153,17 @@ let json_manifest ~host ~root ~dev : string =
   let all_articles = FU.get_all_articles () in
   let module P = struct let host = host let root = root end in
   let module Client = Legacy_xml_client.Make(P)(F)() in
-  let module R = Json_client.Make(Client)(F) in
-  R.render_trees ~dev all_articles
+  let module R = Json_client.Make(F) in
+  R.print Repr.(list T.(article_t content_t)) all_articles
 
 let render_forest ~env ~dev ~host ~root ~stylesheet : unit =
   let module P = struct let host = host let root = root end in
   let module Client = Legacy_xml_client.Make(P)(F)() in
-  let module R = Json_client.Make(Client)(F) in
+  let module R = Json_client.Make(F) in
   let all_articles = FU.get_all_articles () in
   let perm = 0o755 in
   begin
-    let json_string = R.render_trees ~dev all_articles in
+    let json_string = R.print Repr.(list T.(article_t content_t)) all_articles in
     EP.save ~create: (`Or_truncate 0o644) EP.(cwd / output_dir_name / "forest.json") json_string
   end;
   begin

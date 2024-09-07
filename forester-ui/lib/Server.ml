@@ -1,74 +1,41 @@
+open Forester_prelude
 open Forester_core
+open Forester_forest
 open Forester_frontend
+
+module X = Xml_tree
 (* TODO: This code assumes that all trees in the cache are up to date,
    meaning that we still need to think about how to update after an API call
    modifies the forest.
 *)
 
-(* Maybe there should be a `command` type that is shared the CLI and the HTTP
-   server. Then this module and main.ml just implement a way to command forester via the http server and the command line respectively
+(* Once we start handling user assets, we need a way to serve a static directory.
+   For now, I am manually adding routes for fonts etc.
+   *)
 
-   Another thing to consider is if we want to encode the different http methods here.
-   If we have n commands and m http methods, there will be n * m combinations
-   of those. At the moment I am just ignoring most of these. For example, `New` should be a post request, and `Tree` could be a post, get, delete...
- *)
-type route =
+type api =
   | New of (string, Addr.t) Either.t
+  | Index
   | Build
-  | Article of Addr.t
-  | Content of Cache.hash
+  | Article of iri
   | Query
   | Config
+  | Stylesheet
 
-let new_with_prefix = Routes.((s "new" / s "prefix" / str /? nil))
-let new_addr = Routes.((s "new" / str /? nil))
-let build = Routes.((s "build" /? nil))
-let query = Routes.((s "query" /? nil))
-let config = Routes.((s "config" /? nil))
-let article = Routes.((s "trees" / str /? nil))
-let content = Routes.((s "content" / str /? nil))
+module Content_type = struct
+  type t = Json | Html | Forester
+  let of_string = fun str ->
+      match str with
+      | "text/html" -> Ok (Html)
+      | "application/json" -> Ok (Json)
+      | "application/forester" -> Ok (Forester)
+      | _ -> Error "unknown content type"
 
-let routes =
-  let open Routes in
-  [
-    route new_addr (fun str -> New (Right (Some (Addr.user_addr ~host:None str))));
-    route new_with_prefix (fun str -> New (Left str));
-    route build Build;
-    route query Query;
-    route article (fun str -> Article (Some (Addr.user_addr ~host:None str)));
-    route content (fun str -> Content (Irmin.Hash.SHA512.unsafe_of_raw_string str));
-    route config Config;
-  ]
-
-let router = Routes.one_of routes
-
-let documentation : route -> string = function
-  | New _ ->
-    {|
-    Create a new tree. If the call is made to /new/prefix/:str, a tree with prefix str is created. If the call is made to /new/:str, a tree with address str is created.  TODO: handle randomized prefixes
-  |}
-  | Build -> "Build the forest. TODO: Implement. look at silviculture for reference"
-  | Article _ -> "Get the tree at address :str"
-  | Content _ -> "Get content of hash"
-  | Query -> "Post a JSON-encoded query, get the list of addresses that match"
-  | Config -> "Get the config of the forester server"
-
-(* TODO: Print it pretty *)
-let render_docs =
-  List.map
-    (
-      fun route ->
-        let target = Format.asprintf "%a" Routes.pp_route route in
-        let res = Routes.match' ~target router in
-        let doc =
-          match res with
-          | Routes.FullMatch r -> documentation r
-          | Routes.MatchWithTrailingSlash r -> documentation r
-          | Routes.NoMatch -> ""
-        in
-        Format.asprintf "%a   %s " Routes.pp_route route doc
-    )
-    routes
+  let get (header : Http.Header.t) =
+    match Http.Header.get header "Content-Type" with
+    | Some str -> of_string str
+    | None -> Error "no Content-Type header set"
+end
 
 let make_response = Http.Response.make
 let server_error = make_response ~status: `Internal_server_error ()
@@ -81,34 +48,117 @@ let respond_with_json json =
         Http.Header.of_list
           [
             ("content-type", "application/json");
-            ("Access-Control-Allow-Origin", "*");
+            ("Access-Control-Allow-Origin", "*"); (* HACK: remove this*)
           ]
       )
       (),
     Cohttp_eio.Body.of_string json
   )
 
-module Make (F: Common.Params) = struct
+module type S = sig
+  val run : env: Forester.env -> port: int -> 'a
+
+  val docs : X.content X.article
+end
+
+module Make
+  (F: sig
+    include Forest.S
+    val config : Forester_frontend.Config.Forest_config.t
+  end) :
+  S
+= struct
   (* NOTE: https://fetch.spec.whatwg.org/ *)
 
-  (* TODO: idiomatic handling of errors. I am returning empty bodies when I
-     should be returning error codes, etc. Making calls to non-existent
-     endpoints makes the browser complain with CORS errors, which should not
-     happen.*)
+  let new_with_prefix = Routes.((s "new" / s "prefix" / str /? nil))
+  let new_addr = Routes.((s "new" / str /? nil))
+  let build = Routes.((s "build" /? nil))
+  let query = Routes.((s "query" /? nil))
+  let config = Routes.((s "config" /? nil))
+  let article = Routes.((s "trees" / str /? nil))
+  let style = Routes.((s "style.css" /? nil))
+
+  let routes =
+    let open Routes in
+    [
+      route Routes.nil Index;
+      route new_addr (fun str -> New (Right (Some (Addr.user_addr ~host: None str))));
+      route new_with_prefix (fun str -> New (Left str));
+      route build Build;
+      route query Query;
+      (* TODO: remotes*)
+      route article (fun str -> Article (Addr.user_addr ~host: None str));
+      route config Config;
+      route style Stylesheet;
+    ]
+
+  let router = Routes.one_of routes
+
+  let docs =
+    let open DSL in
+    let route_docs =
+      routes
+      |> List.map
+        (
+          fun route ->
+            let doc : api -> _ X.content_node = function
+              | New (Right _addr) ->
+                text
+                  (
+                    Format.asprintf
+                      {| Create a new tree with address %a. |}
+                      Addr.pp
+                      _addr
+                  )
+              | New (Left pfx) ->
+                text
+                  (Format.asprintf "Create the next tree with prefix %s" pfx)
+              | Build ->
+                text
+                  "Build the forest. TODO: Implement. look at silviculture for reference"
+              | Article _ ->
+                text
+                  "Get the tree at address :str"
+              | Query ->
+                text
+                  "Post a JSON-encoded query, get the list of addresses that match"
+              | Config ->
+                text
+                  "Get the config of the forester server"
+              | _ ->
+                text
+                  ""
+            in
+            let target = Format.asprintf "%a" Routes.pp_route route in
+            match Routes.match' ~target router with
+            | Routes.FullMatch r -> li [doc r]
+            | Routes.MatchWithTrailingSlash r -> li [doc r]
+            | Routes.NoMatch -> text "Could not match"
+        )
+      |> ul
+    in
+    X.{
+      frontmatter = empty_frontmatter;
+      mainmatter = content @@ [p [route_docs]];
+      backmatter = Content []
+    }
+
+  module Html_client = Html_client.Make(struct let root = Some "index" end)(F)()
+
+  (*  WARNING: very ad-hoc *)
   let api ~env method_ route body =
     match method_, route with
     | `POST, Query ->
       begin
         let res =
           Eio.Flow.read_all body
-          |> Repr.of_json_string (Query.expr_t (Xml_tree.vertex_t Xml_tree.content_t) Query.dbix_t)
+          |> Repr.of_json_string (Query.expr_t (Xml_tree.(vertex_t content_t)) Query.dbix_t)
         in
         match res with
         | Ok expr ->
           F.run_query expr
           |> Vertex_set.to_list
-          (* |> Repr.to_json_string (Repr.list Addr.t) *)
-          |> Repr.to_json_string (Repr.list Xml_tree.(vertex_t content_t)) 
+          |> Repr.to_json_string (Repr.list Xml_tree.(vertex_t content_t))
           |> respond_with_json
         | Error _ -> respond_with_json "{}"
       end
@@ -116,14 +166,44 @@ module Make (F: Common.Params) = struct
       let json =
         Repr.to_json_string
           ~minify: true
-          Forester_frontend.Config.Forest_config.t
+          Config.Forest_config.t
           F.config
       in
       respond_with_json json
-    | `GET, (Article addr) ->
+    | `GET, Stylesheet ->
+      let contents = Eio.Path.(load (env#cwd / "assets/style.css")) in
+      Cohttp_eio.Server.respond ~status: `OK ~body: (Eio.Flow.string_source contents) ()
+    | `GET, Index ->
+      let open Pure_html in
+      let open HTML in
+      let tree =
+        match F.get_article (Iri.of_string "aw-0001") with
+        | Some article -> div [] [txt "hello"; Html_client.render_article article]
+        | None -> div [] [txt "not found"]
+      in
+      let page =
+        html
+          [lang "en"]
+          [
+            head
+              []
+              [
+                meta [charset "UTF-8"];
+                meta [name "viewport"; content "width=device-width, initial-scale=1.0"];
+                title [] "Dream-html";
+                script [src "https://unpkg.com/htmx.org@2.0.2"] "";
+                link [rel "stylesheet"; href "style.css"]
+              ];
+            body
+              []
+              [tree]
+          ]
+        |> to_string
+      in
+      Cohttp_eio.Server.respond ~status: `OK ~body: (Eio.Flow.string_source @@ page) ()
+    | `GET, (Article iri) ->
       begin
-        let tree = Cache.get_article addr F.article_store F.content_store in
-        match tree with
+        match F.get_article iri with
         | Some t ->
           let json = Repr.to_json_string ~minify: true Xml_tree.(article_t content_t) t in
           respond_with_json json
@@ -139,7 +219,7 @@ module Make (F: Common.Params) = struct
           let res =
             Forester.create_tree
               ~env
-              ~dest: (Common.path_of_dir ~env (List.nth F.config.trees 1))
+              ~dest: (Eio.Path.(Eio.Stdenv.fs env / (List.nth F.config.trees 1)))
               ~prefix
               ~template: None
               ~mode: `Sequential
@@ -162,27 +242,26 @@ module Make (F: Common.Params) = struct
 
   let handler = fun ~env _socket request body ->
       let path = Http.Request.resource request in
-      let route = Routes.match' router ~target: path in
-      let method_ = Http.Request.(request.meth) in
-      match route with
+      let matched_route = Routes.match' router ~target: path in
+      let methd = Http.Request.(request.meth) in
+      match matched_route with
       | Routes.FullMatch r
       | Routes.MatchWithTrailingSlash r ->
-        api ~env method_ r body
+        api ~env methd r body
       | Routes.NoMatch -> (server_error, body_of_string "")
 
   let log_warning ex = Logs.warn (fun f -> f "%a" Eio.Exn.pp ex)
 
   let run ~env ~port =
-    Eio.Switch.run @@
-      fun sw ->
-        let socket =
-          Eio.Net.listen
-            env#net
-            ~sw
-            ~backlog: 128
-            ~reuse_addr: true
-            (`Tcp (Eio.Net.Ipaddr.V4.loopback, port))
-        and server = Cohttp_eio.Server.make ~callback: (handler ~env) ()
-        in
-        Cohttp_eio.Server.run socket server ~on_error: log_warning
+    let@ sw = Eio.Switch.run ?name: None in
+    let socket =
+      Eio.Net.listen
+        env#net
+        ~sw
+        ~backlog: 128
+        ~reuse_addr: true
+        (`Tcp (Eio.Net.Ipaddr.V4.loopback, port))
+    and server = Cohttp_eio.Server.make ~callback: (handler ~env) ()
+    in
+    Cohttp_eio.Server.run socket server ~on_error: log_warning
 end
