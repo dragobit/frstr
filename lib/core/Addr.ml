@@ -1,29 +1,43 @@
-type t =
-  | User_addr of string
-  (** The address of a tree that can be referenced from user text. *)
-  | Machine_addr of int
-  (** The address of an tree with unstable address.*)
-  | Hash_addr of string
-  (** The address of a content-addressed tree. *)
-  | Anon
-[@@deriving repr]
+type t = Iri.t option
 
-let pp fmt = function
-  | User_addr str -> Format.pp_print_string fmt str
-  | Machine_addr ix -> Format.fprintf fmt "#%i" ix
-  | Anon -> Format.fprintf fmt "<anon>"
-  | Hash_addr hash -> Format.fprintf fmt "<hash:%s>" hash
+let t = Repr.option @@ Repr.map Repr.string Iri.of_string Iri.to_string
 
-let user_addr str = User_addr str
-let hash_addr str = Hash_addr str
-let fresh () = Machine_addr (Oo.id object end)
+let pp fmt iri_opt =
+  match iri_opt with
+  | None -> Format.fprintf fmt "<anon>"
+  | Some x -> Iri.pp fmt x
 
-let anon = Anon
+let user_addr ~host str =
+  Iri.iri
+    ?host
+    ~scheme: "forester"
+    ~path: (Absolute [str])
+    ()
 
-let is_user_addr = function
-  | User_addr _ -> true
+let hash_addr ~host str =
+  Iri.iri
+    ?host
+    ~scheme: "forester"
+    ~path: (Absolute ["hash"; str])
+    ()
+
+let fresh ~host =
+  Iri.iri
+    ?host
+    ~scheme: "forester"
+    ~path: (Absolute ["unstable"; string_of_int (Oo.id object end)])
+    ()
+
+let anon = None
+
+let is_anon = function
+  | None -> true
   | _ -> false
 
 let compare = compare
 let hash = Hashtbl.hash
 let equal = ( = )
+
+let to_iri addr = addr
+
+let from_iri iri = Some iri

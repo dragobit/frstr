@@ -1,8 +1,21 @@
-type addr = Addr.t
-let pp_addr = Addr.pp
+type iri = Iri.t
 
-module Addr_map = Map.Make(Addr)
-module Addr_set = Set.Make(Addr)
+let iri_t = Repr.map Repr.string Iri.of_string Iri.to_string
+
+let pp_iri = Iri.pp
+
+module Iri_ord = struct
+  type t = Iri.t
+  let compare = Iri.compare ~normalize: true
+end
+
+module Iri_hash = struct
+  include Iri_ord
+  let equal = Iri.equal ~normalize: true
+  let hash = Hashtbl.hash
+end
+
+module Iri_map = Map.Make(Iri_ord)
 module String_map = Map.Make(String)
 
 type delim =

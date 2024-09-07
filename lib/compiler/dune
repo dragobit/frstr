@@ -17,7 +17,8 @@
   menhirLib
   bwd
   algaeff
-  base64)
+  base64
+  iri)
  (public_name forester.compiler))
 
 (env

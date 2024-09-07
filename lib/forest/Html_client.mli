@@ -1,4 +1,4 @@
-open Forester_core
+(* open Forester_core
 
 module T := Xml_tree
 module P := Pure_html
@@ -12,4 +12,4 @@ module type Params = sig
   val root : string option
 end
 
-module Make (_: Params) (_: Forest.S) () : S
+module Make (_: Params) (_: Forest.S) () : S *)

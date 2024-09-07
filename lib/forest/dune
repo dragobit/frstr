@@ -9,7 +9,8 @@
   ocamlgraph
   yojson
   algaeff
-  pure-html))
+  pure-html
+  iri))
 
 (env
  (dev

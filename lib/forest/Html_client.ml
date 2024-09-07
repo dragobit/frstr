@@ -1,4 +1,4 @@
-open Forester_prelude
+(* open Forester_prelude
 open Forester_core
 
 module T = Xml_tree
@@ -174,4 +174,4 @@ module Make (Params: Params) (F: Forest.S) () : S = struct
         ]
     in
     [H.a attrs @@ render_content link.content]
-end
+end *)
