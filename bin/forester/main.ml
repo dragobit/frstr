@@ -253,6 +253,6 @@ let cmd ~env =
 let () =
   Random.self_init ();
   Printexc.record_backtrace true;
-  let@ env = Eio_main.run in
   let@ () = Forester_core.Reporter.easy_run in
+  let@ env = Eio_main.run in
   exit @@ Cmd.eval ~catch: false @@ cmd ~env

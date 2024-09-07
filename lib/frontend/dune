@@ -23,6 +23,7 @@
   digestif
   irmin
   irmin-git.unix
+  irmin-git
   ))
 
 (env

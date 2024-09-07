@@ -5,7 +5,25 @@ open Forester_compiler
 
 module M = Iri_map
 module T = Xml_tree
-module F = Forest.Make(Forest.Hashtbl_storage) (Forest_graphs.Make ())
+module G = Forest_graphs.Make ()
+module I = struct
+  let config = Irmin_git.config "/tmp/test-remote"
+end
+(* FIXME: Uncommenting this results in an error:
+
+  Fatal error: exception Stdlib.Effect.Unhandled(Eio__core__Cancel.Get_context)
+  Raised by primitive operation at Eio__core__Fiber.check in file "lib_eio/core/fiber.ml" (inlined), line 172, characters 12-45
+  Called from Lwt_eio.run_lwt in file "lib/lwt_eio.ml", line 267, characters 2-16
+  Called from Irmin_git__Backend.Make.Repo.v in file "src/irmin-git/backend.ml", line 105, characters 14-59
+  Called from Forester_frontend__Cache.Make.handle in file "lib/frontend/Cache.ml", line 78, characters 15-36
+  Called from Forester_frontend__Forester.Store in file "lib/frontend/Forester.ml", line 12, characters 15-31
+*)
+
+(* module Store = Cache.Make(I)(G)     *)
+
+(* I would like to pass the store here *)
+(*                                 |   *)
+module F = Forest.Make(Forest.Hashtbl_storage) (G)
 module FU = Forest_util.Make(F)
 module PT = Plain_text_client.Make(F)
 module C = T.Comparators(PT)

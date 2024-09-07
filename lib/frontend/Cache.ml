@@ -71,6 +71,7 @@ let store_article t (article : X.content X.article) =
   | None -> ()
 
 open Forester_forest
+
 module Make (I: sig val config : Irmin.config end) (Graphs: Forest_graphs.S) : Forest.Storage = struct
   type t = Store.t
   let handle =

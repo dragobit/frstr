@@ -17,7 +17,6 @@ end
 type article = T.content T.article
 
 module type Storage = sig
-    (* type ('a, 'b) t *)
     type t
     val handle: t
     val mem: t -> Iri.t -> bool
