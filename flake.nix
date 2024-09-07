@@ -45,7 +45,7 @@
             forester-packages.forester
             forester-packages.forester-ui-experiments
           ];
-          buildInputs = devPackages;
+          buildInputs = devPackages ++ [ pkgs.topiary ];
         };
       }
     );
