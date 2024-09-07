@@ -70,6 +70,7 @@
    (>= 3.5.1))
 ))
 
+;;  TODO: check if libs are in correct package. e.g irmin should now be a part of forester
 (package
  (name forester-ui-experiments)
  (synopsis "A tool for tending mathematical forests")
@@ -99,4 +100,6 @@
     (>= 3.9.0))
   (routes
     (>= 2.0.0))
+  (mirage-crypto-rng-eio
+    (>= 1.1.0))
   ))

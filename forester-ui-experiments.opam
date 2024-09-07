@@ -22,6 +22,7 @@ depends: [
   "irmin-fs" {>= "3.9.0"}
   "irmin-git" {>= "3.9.0"}
   "routes" {>= "2.0.0"}
+  "mirage-crypto-rng-eio" {>= "1.1.0"}
   "odoc" {with-doc}
 ]
 build: [

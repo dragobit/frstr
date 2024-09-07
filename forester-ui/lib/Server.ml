@@ -4,14 +4,6 @@ open Forester_forest
 open Forester_frontend
 
 module X = Xml_tree
-(* TODO: This code assumes that all trees in the cache are up to date,
-   meaning that we still need to think about how to update after an API call
-   modifies the forest.
-*)
-
-(* Once we start handling user assets, we need a way to serve a static directory.
-   For now, I am manually adding routes for fonts etc.
-   *)
 
 type api =
   | New of (string, Addr.t) Either.t
@@ -24,6 +16,7 @@ type api =
 
 module Content_type = struct
   type t = Json | Html | Forester
+
   let of_string = fun str ->
       match str with
       | "text/html" -> Ok (Html)
@@ -144,15 +137,16 @@ module Make
     }
 
   module Html_client = Html_client.Make(struct let root = Some "index" end)(F)()
+  module Json_client = Json_client.Make(F)
 
   (*  WARNING: very ad-hoc *)
-  let api ~env method_ route body =
-    match method_, route with
+  let api ~env methd route body =
+    match methd, route with
     | `POST, Query ->
       begin
         let res =
           Eio.Flow.read_all body
-          |> Repr.of_json_string (Query.expr_t (Xml_tree.(vertex_t content_t)) Query.dbix_t)
+          |> Json_client.parse (Query.expr_t (Xml_tree.(vertex_t content_t)) Query.dbix_t)
         in
         match res with
         | Ok expr ->

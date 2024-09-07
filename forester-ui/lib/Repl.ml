@@ -1,5 +1,6 @@
 open Forester_core
 open Forester_forest
+module X = Xml_tree
 
 let parse str : (Command.t, Command.error) Result.t =
   let lexbuf = Lexing.from_string str in
@@ -21,7 +22,7 @@ let parse str : (Command.t, Command.error) Result.t =
       Reporter.emitf ~loc: (Range.of_lexbuf lexbuf) Parse_error "failed to parse";
       Error (Unknown_command str)
 
-module Make (F: Common.Params) = struct
+module Make (F: Forest.S) (S: Server.S) = struct
   module Client = Plain_text_client.Make(F)
 
   let handle ~input ~env ~renderer =
@@ -31,29 +32,32 @@ module Make (F: Common.Params) = struct
     | Ok cmd ->
       (
         match cmd with
-        | Edit addr ->
+        | Edit _addr ->
           (
-            let tree = Cache.find_code F.code_store addr  in
-            match tree with
-            | Some tree ->
-              Formatter.P.pretty_format @@ Formatter.format_code tree.code
-            | None ->
-              let err = Command.Tree_not_found addr |> Command.show_error in
-              Format.sprintf "%s" err
+            (* TODO: Add a way to reconstruct code from an article.
+               It's possible that there is a sleek solution for this, but may
+               also be very diffficult
+             *)
+
+            (* match F.get_article addr with *)
+            (* | Some tree -> *)
+            (*   Formatter.P.pretty_format @@ Formatter.format_code tree.code *)
+            (* | None -> *)
+            (*   let err = Command.Tree_not_found addr |> Command.show_error in *)
+            (*   Format.sprintf "%s" err *)
+            "TODO"
           )
         | View addr ->
           (
-            let tree = Cache.get_article addr F.article_store F.content_store in
-            match tree with
-            | Some{ mainmatter; _ } ->
-              Format.sprintf "%s" (renderer mainmatter)
+            match F.get_article addr with
+            | Some article ->
+              renderer article.mainmatter
             | None ->
-              let err = Command.Tree_not_found addr |> Command.show_error in
-              Format.sprintf "%s" err
+              "Tree not found!"
           )
         | Json addr ->
           (
-            let tree = Cache.get_article addr F.article_store F.content_store in
+            let tree = F.get_article addr in
             match tree with
             | Some{ mainmatter; _ } ->
               Format.sprintf "%s" @@
@@ -66,36 +70,12 @@ module Make (F: Common.Params) = struct
               Format.sprintf "%s" err
           )
         | Ui -> "For now, you need to clone https://github.com/kentookura/forester-elm-client and run npm run dev"
-        | Help -> String.concat "\n" Server.render_docs
+        | Help -> renderer S.docs.mainmatter
         | Update ->
           (* TODO: port to new architecture *)
-          (* let dirs = Common.paths_of_dirs ~env F.config.trees in *)
-          (* let updated = Cache.update_outputs dirs F.cache ~env in *)
-          (* if Addr_map.cardinal updated = 0 then "all trees are up to date." *)
-          (* else *)
-          (*   Format.asprintf *)
-          (*     "The following trees were updated:\n%a" *)
-          (*     (Format.pp_print_list Format.pp_print_string) *)
-          (*     ( *)
-          (*       updated |> Addr_map.to_list *)
-          (*       |> List.map (fun (addr, _) -> Format.asprintf "%a" pp_addr addr) *)
-          (*     ) *)
-          "todo"
+          "TODO"
         | Ls ->
-          (* let map = Cache.get_outputs F.cache in *)
-          (* let trees = *)
-          (*   Addr_map.fold (fun _ content acc -> content :: acc) map [] *)
-          (* in *)
-          (* let o = *)
-          (*   trees *)
-          (*   |> List.map *)
-          (*     ( *)
-          (*       fun Xml_tree.{ frontmatter = { addr; title; _ }; _ } -> *)
-          (*         Format.asprintf "[%a] %s" pp_addr addr (renderer title) *)
-          (*     ) *)
-          (* in *)
-          (* Format.asprintf "%a" (Format.pp_print_list Format.pp_print_string) o *)
-          "todo"
+          "TODO"
         | New _ -> "TODO"
         | Nop -> ""
         | Quit -> exit 0

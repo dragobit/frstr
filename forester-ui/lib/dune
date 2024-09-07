@@ -18,23 +18,13 @@
   forester.frontend
   pure-html
   irmin
-  irmin-fs.unix
-  irmin-git
-  irmin-git.unix
-  git
-  git-unix
-  digestif
-  digestif.c
   eio
   eio.core
   eio.unix
   menhirLib
-  algaeff
   asai
-  ocamlgraph
   http
   logs
-  bwd
   unix
   fmt
   pretty_expressive
