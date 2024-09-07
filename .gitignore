@@ -133,3 +133,8 @@ _opam/
 
 # for Nix
 result/
+.foresterHistory
+.ocamlformat
+forest.toml
+.unisonHistory
+.direnv
