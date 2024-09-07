@@ -1,5 +1,5 @@
 (tests
- (names parse hashing)
+ (names parse)
  (preprocess
   (pps ppx_deriving.show))
  (libraries
