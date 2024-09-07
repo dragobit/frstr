@@ -102,7 +102,8 @@ type modifier =
 type 'content transclusion = {
   href: iri;
   target: 'content content_target;
-  modifier: modifier
+  modifier: modifier;
+  hash: string option
 }
 [@@deriving show, repr]
 

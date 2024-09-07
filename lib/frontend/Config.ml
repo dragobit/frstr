@@ -57,6 +57,6 @@ let parse_forest_config_file filename =
     in
     let remotes =
       Option.value ~default: default_forest_config.remotes @@
-        get tbl (forest |-- key "stylesheet" |-- array |-- strings)
+        get tbl (forest |-- key "remotes" |-- array |-- strings)
     in
     Forest_config.{ host; assets; trees; theme; root; stylesheet; remotes }

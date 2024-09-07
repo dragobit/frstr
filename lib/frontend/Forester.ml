@@ -135,22 +135,18 @@ let json_manifest ~host ~root ~dev : string =
   let all_articles = FU.get_all_articles () in
   let module P = struct let host = host let root = root end in
   let module Client = Legacy_xml_client.Make(P)(F)() in
-  let module R = Render_json.Make(Client)(F) in
-  Yojson.Basic.to_string @@ R.render_trees ~dev all_articles
+  let module R = Json_client.Make(Client)(F) in
+  R.render_trees ~dev all_articles
 
 let render_forest ~env ~dev ~host ~root ~stylesheet : unit =
   let module P = struct let host = host let root = root end in
   let module Client = Legacy_xml_client.Make(P)(F)() in
-  let module R = Render_json.Make(Client)(F) in
-  let@ () = Reporter.profile "Render forest" in
-  let cwd = Eio.Stdenv.cwd env in
+  let module R = Json_client.Make(Client)(F) in
   let all_articles = FU.get_all_articles () in
   let perm = 0o755 in
   begin
-    let json_string = Yojson.Basic.to_string @@ R.render_trees ~dev all_articles in
-    let json_path = EP.(cwd / output_dir_name / "forest.json") in
-    Eio_util.ensure_context_of_path ~perm json_path;
-    EP.save ~create: (`Or_truncate perm) json_path json_string
+    let json_string = R.render_trees ~dev all_articles in
+    EP.save ~create: (`Or_truncate 0o644) EP.(cwd / output_dir_name / "forest.json") json_string
   end;
   begin
     let@ article = Eio.Fiber.List.iter ~max_fibers: 20 @~ all_articles in

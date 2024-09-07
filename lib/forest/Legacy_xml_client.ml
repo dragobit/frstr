@@ -343,7 +343,7 @@ module Make (Params: Params) (F: Forest.S) () : S = struct
 
   and render_attribution_vertex = function
     | T.Iri href ->
-      let content = T.Content [T.Transclude { href; target = Title; modifier = Identity }] in
+      let content = T.Content [T.Transclude { href; target = Title; modifier = Identity; hash = None; }] in
       render_link T.{ href; content }
     | T.Vertex content ->
       render_content content

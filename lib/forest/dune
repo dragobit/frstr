@@ -11,7 +11,8 @@
   algaeff
   pure-html
   unix
-  iri))
+  iri
+  repr))
 
 (env
  (dev

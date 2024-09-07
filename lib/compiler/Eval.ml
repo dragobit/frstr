@@ -231,7 +231,7 @@ and eval_node node : V.t =
     let href = Iri.iri ~scheme: "forester" ?host ~path: (Iri.Absolute [pop_text_arg ~loc]) () in
     let content =
       T.Content [
-        T.Transclude { href; target = T.Taxon; modifier = Sentence_case };
+        T.Transclude { href; target = T.Taxon; modifier = Sentence_case; hash = None };
         T.Text " ";
         T.Contextual_number href
       ]
@@ -247,7 +247,7 @@ and eval_node node : V.t =
     in
     let content =
       match title with
-      | None -> T.Content [T.Transclude { href; target = T.Title; modifier = Identity }]
+      | None -> T.Content [T.Transclude { href; target = T.Title; modifier = Identity; hash = None }]
       | Some title -> { node with value = eval_tape title } |> V.extract_content
     in
     emit_content_node ~loc @@ Link { href; content }
@@ -349,7 +349,7 @@ and eval_node node : V.t =
       | Error _ ->
         Reporter.fatalf ?loc Type_error "Expected valid RFC 3987 IRI in transclusion"
     in
-    emit_content_node ~loc @@ T.Transclude { href; target = Full (flags, overrides); modifier = Identity }
+    emit_content_node ~loc @@ T.Transclude { href; target = Full (flags, overrides); modifier = Identity; hash = None }
   | Subtree (addr_opt, nodes) ->
     let flags = get_transclusion_flags ~loc in
     let overrides = get_frontmatter_overrides ~loc in
@@ -363,7 +363,7 @@ and eval_node node : V.t =
     let frontmatter = Frontmatter.get () in
     let subtree = { subtree with frontmatter = { subtree.frontmatter with iri = Some iri; designated_parent = frontmatter.iri } } in
     Emitted_trees.modify @@ List.cons subtree;
-    let transclusion = T.{ href = iri; target = Full (flags, overrides); modifier = Identity } in
+    let transclusion = T.{ href = iri; target = Full (flags, overrides); modifier = Identity; hash = None } in
     emit_content_node ~loc @@ Transclude transclusion
   | Results_of_query ->
     let query =
@@ -396,7 +396,7 @@ and eval_node node : V.t =
       let host = Host_env.read () in
       let href = Addr.hash_addr ~host hash in
       let target = T.Mainmatter in
-      T.{ href; target; modifier = Identity }
+      T.{ href; target; modifier = Identity; hash = None }
     in
     emit_content_node ~loc @@ T.Transclude transclusion
   | Object{ self; methods } ->
