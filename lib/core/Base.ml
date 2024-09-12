@@ -6,6 +6,12 @@ let pp_iri (fmt : Format.formatter) (iri : Iri.t) =
   Format.fprintf fmt "%s" @@
     Iri.to_string ~pctencode: false iri
 
+let () =
+  Printexc.register_printer @@
+    function
+    | Iri.Error err -> Some (Iri.string_of_error err)
+    | _ -> None
+
 module Iri_ord = struct
   type t = Iri.t
   let compare = Iri.compare ~normalize: true

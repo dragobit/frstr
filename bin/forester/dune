@@ -1,8 +1,27 @@
 (executable
  (public_name forester)
+ (package forester)
  (name main)
  (flags (-g))
  (link_flags (-g))
  (preprocess
   (pps ppx_deriving.show))
- (libraries forester.prelude forester.core forester.frontend cmdliner dune-build-info asai eio eio.unix bwd eio_main))
+ (libraries
+   unix
+   forester.prelude
+   forester.core
+   forester.frontend
+   forester.forest
+   cmdliner
+   dune-build-info
+   asai
+   eio
+   eio.unix
+   bwd
+   eio_main
+   lwt_eio
+   irmin
+   irmin-git
+   irmin-git.unix
+   irmin-fs.unix
+   irmin-fs))

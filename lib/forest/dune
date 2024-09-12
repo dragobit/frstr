@@ -2,11 +2,16 @@
  (name Forester_forest)
  (public_name forester.forest)
  (preprocess
-  (pps ppx_deriving.show))
+  (pps ppx_deriving.show ppx_irmin))
  (libraries
+  repr
   forester.prelude
   forester.xml_names
   forester.core
+  digestif
+  irmin
+  irmin-git.unix
+  unix
   ocamlgraph
   yojson
   algaeff

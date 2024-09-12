@@ -14,10 +14,12 @@ module type S = sig
   val run_query : T.query -> Vertex_set.t
 end
 
-module Make (Graphs: Forest_graphs.S) : S = struct
+module Make (S: sig val db : Database.repo end) (Graphs: Forest_graphs.S) : S = struct
   type article = T.content T.article
   let articles : (Iri.t, article) Hashtbl.t =
     Hashtbl.create 1000
+
+  let main_branch = Database.Store.main S.db
 
   let rec analyse_content_node (scope : Iri.t) (node : 'a T.content_node) : unit =
     match node with
@@ -109,15 +111,16 @@ module Make (Graphs: Forest_graphs.S) : S = struct
 
   let plant_article (article : article) : unit =
     analyse_article article;
-    let@ iri = Option.iter @~ article.frontmatter.iri in
-    match Hashtbl.mem articles iri with
-    | false ->
-      Hashtbl.add articles iri article
-    | true ->
-      Reporter.emitf Duplicate_tree "Already planted tree at address %a" pp_iri iri
+    match article.frontmatter.iri with
+    | Some iri ->
+      let message = "update" in
+      let info () = Database.Store.Info.v ~author: "kentookura" ~message (Database.date ()) in
+      let _ = Database.Store.set ~info: info main_branch [Format.asprintf "%a" pp_iri iri] article in
+      ()
+    | None -> ()
 
   let get_article addr =
-    Hashtbl.find_opt articles addr
+    Database.Store.find main_branch [Format.asprintf "%a" pp_iri addr]
 
   let get_article_exn addr =
     match get_article addr with

@@ -67,4 +67,15 @@
   (pure-html
    (>= 3.6.1))
   (base64
-   (>= 3.5.1))))
+   (>= 3.5.1))
+  digestif
+  (irmin
+    (>= 3.9.0))
+  (irmin-fs
+    (>= 3.9.0))
+  (irmin-git
+    (>= 3.9.0))
+  (routes
+    (>= 2.0.0))
+  (mirage-crypto-rng-eio
+    (>= 1.1.0))))

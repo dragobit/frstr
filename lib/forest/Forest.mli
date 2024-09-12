@@ -11,4 +11,4 @@ module type S = sig
   val run_query : T.query -> Vertex_set.t
 end
 
-module Make (_: Forest_graphs.S) : S
+module Make (_: sig val db : Database.repo end) (_: Forest_graphs.S) : S

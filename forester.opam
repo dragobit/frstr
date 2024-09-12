@@ -30,6 +30,12 @@ depends: [
   "uri" {>= "4.4.0"}
   "pure-html" {>= "3.6.1"}
   "base64" {>= "3.5.1"}
+  "digestif"
+  "irmin" {>= "3.9.0"}
+  "irmin-fs" {>= "3.9.0"}
+  "irmin-git" {>= "3.9.0"}
+  "routes" {>= "2.0.0"}
+  "mirage-crypto-rng-eio" {>= "1.1.0"}
   "odoc" {with-doc}
 ]
 build: [
@@ -47,3 +53,10 @@ build: [
   ]
 ]
 dev-repo: "git+https://git.sr.ht/~jonsterling/ocaml-forester"
+pin-depends: [
+  ["irmin.dev" "git+https://github.com/mirage/irmin#9d606d78375abcd4c961331a1e8ee8f9be9212cb"]
+  ["irmin-git.dev" "git+https://github.com/mirage/irmin#9d606d78375abcd4c961331a1e8ee8f9be9212cb"]
+  ["irmin-watcher.dev" "git+https://github.com/mirage/irmin-watcher#834fc4903209b1516b010cbc7e134ebe115299c9"]
+  ["irmin-fs.dev" "git+https://github.com/mirage/irmin#9d606d78375abcd4c961331a1e8ee8f9be9212cb"]
+  ["ppx_irmin.dev" "git+https://github.com/mirage/irmin#9d606d78375abcd4c961331a1e8ee8f9be9212cb"]
+]
