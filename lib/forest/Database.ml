@@ -55,12 +55,12 @@ module Make
     Store.main repo
 
   let mem (iri : Iri.t) : bool =
-    match Store.find handle [Format.asprintf "%a" Iri.pp iri] with
+    match Store.find handle [Format.asprintf "%a" pp_iri iri] with
     | None -> false
     | Some _ -> true
 
   let add content = store_article handle content
-  let find_opt iri = Store.find handle [Format.asprintf "%a" Iri.pp iri]
+  let find_opt iri = Store.find handle [Format.asprintf "%a" pp_iri iri]
   let fold
       : (v -> 'acc -> 'acc) ->
       'acc ->

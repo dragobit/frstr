@@ -25,7 +25,7 @@ module Make (Params: Params) (F: Forest.S) () : S = struct
     if Some addr = (Option.map (Iri_scheme.user_iri ~host: None) Params.root) then
       "index.html"
     else
-      Format.asprintf "%a.html" Iri.pp addr
+      Format.asprintf "%a.html" pp_iri addr
 
   let render_xml_qname = function
     | { prefix = ""; uname; _ } -> uname
@@ -128,7 +128,7 @@ module Make (Params: Params) (F: Forest.S) () : S = struct
       in
       let num =
         match custom_number with
-        | None -> Format.asprintf "[%a]" Iri.pp addr
+        | None -> Format.asprintf "[%a]" pp_iri addr
         | Some num -> num
       in
       [P.txt "%s" num]
@@ -167,7 +167,7 @@ module Make (Params: Params) (F: Forest.S) () : S = struct
     let attrs =
       match article_opt with
       | None ->
-        [H.href "%s" (Format.asprintf "%a" Iri.pp link.href)]
+        [H.href "%s" (Format.asprintf "%a" pp_iri link.href)]
       | Some article ->
         [
           (
