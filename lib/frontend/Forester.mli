@@ -17,7 +17,9 @@ module type S = sig
     host: string option ->
     dev: bool ->
     dir list ->
-    unit
+    (unit, [`Conflict of string
+    | `Test_was of Database.Store.tree option
+    | `Too_many_retries of int]) result
 
   val render_forest :
     env: env ->

@@ -5,7 +5,8 @@ module T = Xml_tree
 module Q = Query
 
 module type S = sig
-  val plant_article : T.content T.article -> unit
+  val plant_article : T.content T.article -> (unit, Database.Store.write_error) result
+
   val get_article : Iri.t -> T.content T.article option
 
   val get_expanded_title : ?scope: iri -> T.content T.frontmatter -> T.content
@@ -109,18 +110,22 @@ module Make (S: sig val db : Database.repo end) (Graphs: Forest_graphs.S) : S = 
     analyse_content scope article.mainmatter;
     analyse_content scope article.backmatter
 
-  let plant_article (article : article) : unit =
+  let plant_article (article : article) : (unit, Database.Store.write_error) result =
     analyse_article article;
     match article.frontmatter.iri with
     | Some iri ->
       let message = "update" in
       let info () = Database.Store.Info.v ~author: "kentookura" ~message (Database.date ()) in
-      let _ = Database.Store.set ~info: info main_branch [Format.asprintf "%a" pp_iri iri] article in
-      ()
-    | None -> ()
+      Database.Store.set
+        ~info: info
+        main_branch
+        (Database.path_of_iri iri)
+        article
+    | None -> Ok ()
 
   let get_article addr =
-    Database.Store.find main_branch [Format.asprintf "%a" pp_iri addr]
+    let path = Database.path_of_iri addr in
+    Database.Store.find main_branch path
 
   let get_article_exn addr =
     match get_article addr with

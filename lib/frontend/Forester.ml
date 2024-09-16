@@ -26,7 +26,9 @@ module type S = sig
     host: string option ->
     dev: bool ->
     dir list ->
-    unit
+    (unit, [`Conflict of string
+    | `Test_was of Database.Store.tree option
+    | `Too_many_retries of int]) result
 
   val render_forest :
     env: env ->
@@ -62,6 +64,8 @@ module type S = sig
 end
 
 module Make (S: sig val db : Database.repo end) : S = struct
+
+  let main_branch = Database.Store.main S.db
 
   module F = Forest.Make(S)(G)
   module FU = Forest_util.Make(F)
@@ -140,21 +144,21 @@ module Make (S: sig val db : Database.repo end) : S = struct
     EP.save ~create path @@ body ^ template_content;
     next
 
-let complete ~host prefix =
-  let@ article = Seq.filter_map @~ List.to_seq @@ get_all_articles () in
-  let@ iri = Option.bind article.frontmatter.iri in
-  let@ iri = Option.bind @@ Option_util.guard Iri_scheme.is_stable_iri iri in
-  let iri = Iri_scheme.relativise_iri ~host iri in
-  let title =
-    Format.asprintf
-      "%a"
-      PT.pp_content
-      article.frontmatter.title
-  in
-  if String.starts_with ~prefix title then
-    Some (iri, title)
-  else
-    None
+  let complete ~host prefix =
+    let@ article = Seq.filter_map @~ List.to_seq @@ get_all_articles () in
+    let@ iri = Option.bind article.frontmatter.iri in
+    let@ iri = Option.bind @@ Option_util.guard Iri_scheme.is_stable_iri iri in
+    let iri = Iri_scheme.relativise_iri ~host iri in
+    let title =
+      Format.asprintf
+        "%a"
+        PT.pp_content
+        article.frontmatter.title
+    in
+    if String.starts_with ~prefix title then
+      Some (iri, title)
+    else
+      None
   let is_hidden_file fname =
     String.starts_with ~prefix: "." fname
 
@@ -180,11 +184,24 @@ let complete ~host prefix =
       if ignore_malformed then None else raise exn
 
   let plant_forest_from_dirs ~env ~host ~dev tree_dirs =
+    let module Store = Database.Store in
+    let module Tree = Database.Store.Tree in
     let parsed_trees = parse_trees_in_dirs ~dev tree_dirs in
+    let message = "plant_forest_from_dirs" in
+    let info () = Database.Store.Info.v ~author: "kentookura" ~message (Database.date ()) in
     let@ () = Reporter.profile "Expand, evaluate, and analyse forest" in
     Forest_reader.read_trees ~host ~env parsed_trees
     |> Iri_map.to_list
-    |> List.iter (fun (_, article) -> F.plant_article article)
+    |> List.fold_left
+      (
+        fun acc (iri, article) ->
+          Tree.add acc (Database.path_of_iri iri) article
+      )
+      (Database.Store.Tree.empty ())
+    |> Store.set_tree
+      ~info: info
+      main_branch
+      []
 
   let json_manifest ~host ~home ~dev : string =
     let all_articles = FU.get_all_articles () in
@@ -211,7 +228,7 @@ let complete ~host prefix =
         fun () ->
           let@ route = Option.iter @~ Option.map Client.route article.frontmatter.iri in
           let path = EP.(cwd / output_dir_name / route) in
-          Eio_util.ensure_context_of_path ~perm:0o755 path;
+          Eio_util.ensure_context_of_path ~perm: 0o755 path;
           let@ flow = EP.with_open_out ~create: (`Or_truncate 0o644) path in
           let@ writer = Eio.Buf_write.with_flow flow in
           Client.pp_xml ~stylesheet (Eio.Buf_write.make_formatter writer) article
