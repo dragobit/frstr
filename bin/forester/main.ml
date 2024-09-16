@@ -26,9 +26,7 @@ let () =
   let@ env = Eio_main.run in
   let@ () = Lwt_eio.with_event_loop ~clock: env#clock ~debug: false in
   let irmin_config =
-    let path = Eio.Path.(env#cwd / ".forester/build") in
-    let clock = Eio.Stdenv.clock env in
-    Irmin_fs_unix.conf ~path: path ~clock
+    Irmin_git.Conf.init ".forester/build"
   in
   let db = Database.Store.Repo.v irmin_config in
   let module Forester = Forester.Make(struct let db = db end) in
