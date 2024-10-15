@@ -200,7 +200,7 @@ let rec expand : Code.t -> Syn.t = function
     { value = Syn.Dx_query (var, List.map expand positives, List.map expand negatives); loc } :: expand rest
   | { value = Fun (xs, body); loc } :: rest ->
     expand_lambda loc (xs, body) :: expand rest
-  | { value = Object { self; methods }; loc } :: rest ->
+  | { value = Object{ self; methods }; loc } :: rest ->
     let self, methods =
       let@ () = Sc.section [] in
       let sym = Symbol.fresh () in
@@ -212,7 +212,7 @@ let rec expand : Code.t -> Syn.t = function
       sym, List.map expand_method methods
     in
     { value = Syn.Object { self; methods }; loc } :: expand rest
-  | { value = Patch { obj; self; methods }; loc } :: rest ->
+  | { value = Patch{ obj; self; methods }; loc } :: rest ->
     let self, super, methods =
       let@ () = Sc.section [] in
       let self_sym = Symbol.fresh () in
@@ -306,52 +306,56 @@ and expand_ident loc path =
       match TeX_cs.parse name with
       | None ->
         let extra_remarks = create_suggestions path in
-        Reporter.fatalf
+        Reporter.emitf
           ?loc
           ~extra_remarks
           Resolution_error
           "path %a could not be resolved"
           Sc.pp_path
-          path
+          path;
+        []
       | Some (cs, rest) ->
         let rest = match rest with "" -> [] | _ -> [Range.{ value = Syn.Text rest; loc }] in
         Range.{ value = Syn.TeX_cs cs; loc } :: rest
     end
   | None, _ ->
     let extra_remarks = create_suggestions path in
-    Reporter.fatalf
+    Reporter.emitf
       ?loc
       ~extra_remarks
       Resolution_error
       "path %a could not be resolved"
       Sc.pp_path
-      path
+      path;
+    []
   | Some (Term x, ()), _ ->
     let relocate Range.{ value; _ } = Range.{ value; loc } in
     List.map relocate x
-  | Some (Xmlns { xmlns; prefix }, ()), _ ->
-    Reporter.fatalf
+  | Some (Xmlns{ xmlns; prefix }, ()), _ ->
+    Reporter.emitf
       ?loc
       Resolution_error
       "path %a resolved to xmlns:%s=\"%s\" instead of term"
       Sc.pp_path
       path
       xmlns
-      prefix
+      prefix;
+    []
 
 and expand_xml_ident loc (prefix, uname) =
   match prefix with
   | None -> { xmlns = None; prefix = ""; uname }
   | Some prefix ->
     match Sc.resolve ["xmlns"; prefix] with
-    | Some (Xmlns { xmlns; prefix }, ()) ->
+    | Some (Xmlns{ xmlns; prefix }, ()) ->
       { xmlns = Some xmlns; prefix = prefix; uname }
     | _ ->
-      Reporter.fatalf
+      Reporter.emitf
         ?loc
         Resolution_error
         "expected path `%s` to resolve to xmlns"
-        prefix
+        prefix;
+      { xmlns = None; prefix = ""; uname = "" }
 
 and expand_tree_inner (tree : Code.tree) : Syn.tree =
   let trace f =
