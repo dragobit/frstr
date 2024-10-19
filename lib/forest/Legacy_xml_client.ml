@@ -65,9 +65,9 @@ module Make (Params: Params) (F: Forest.S) () : S = struct
 
   let iri_type iri =
     match Iri.path iri with
-    | Absolute ["unstable"; _] -> "machine"
-    | Absolute ["hash"; _] -> "hash"
-    | Absolute [_] -> "user"
+    | Absolute["unstable"; _] -> "machine"
+    | Absolute["hash"; _] -> "hash"
+    | Absolute[_] -> "user"
     | _ -> failwith "addr_type"
 
   let home_iri =
@@ -134,7 +134,7 @@ module Make (Params: Params) (F: Forest.S) () : S = struct
     X.prim p []
 
   let render_img = function
-    | T.Inline { format; base64 } ->
+    | T.Inline{ format; base64 } ->
       X.img [X.src "data:image/%s;base64,%s" format base64]
     | T.Remote url ->
       X.img [X.src "%s" url]
@@ -400,6 +400,7 @@ module Make (Params: Params) (F: Forest.S) () : S = struct
       ]
 
   let render_article (article : T.content T.article) : P.node =
+    let@ () = Reporter.tracef "when rendering article %a" Format.(pp_print_option Iri.pp) article.frontmatter.iri in
     let xmlns_prefix = Xmlns.{ prefix = X.reserved_prefix; xmlns = X.forester_xmlns } in
     let@ () = Scope.run ~env: article.frontmatter.iri in
     let@ () = Xmlns.run in
