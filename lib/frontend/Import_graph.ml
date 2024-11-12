@@ -10,8 +10,15 @@ open Forester_compiler
 
 module Gph = Graph.Imperative.Digraph.Concrete(String)
 module Op = Graph.Oper.I(Gph)
+
 include Gph
 include Op
+
+let safe_succ g x =
+  if mem_vertex g x then succ g x else []
+
+let safe_pred g x =
+  if mem_vertex g x then pred g x else []
 
 module Topo = Graph.Topological.Make(Gph)
 let topo_fold = Topo.fold

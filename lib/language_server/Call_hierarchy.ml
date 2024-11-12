@@ -9,6 +9,7 @@ open Forester_core
 open Forester_compiler
 open Forester_forest
 
+module State = Analysis.State
 module T = Types
 module L = Lsp.Types
 module F = Analysis.F
@@ -64,7 +65,7 @@ let compute (params : L.CallHierarchyPrepareParams.t) =
   let server = State.get () in
   match params with
   | { position; textDocument; _ } ->
-    match Hashtbl.find_opt server.index.codes { uri = textDocument.uri } with
+    match Analysis.get textDocument.uri server.parsed with
     | None -> None
     | Some tree ->
       let item =

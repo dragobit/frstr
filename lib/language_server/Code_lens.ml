@@ -5,6 +5,7 @@
  *
  *)
 
+module State = Analysis.State
 module L = Lsp.Types
 module F = Analysis.F
 module PT = Analysis.PT

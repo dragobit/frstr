@@ -1,0 +1,20 @@
+(*
+ * SPDX-FileCopyrightText: 2024 The Forester Project Contributors AND The RedPRL Development Team
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later OR Apache-2.0 WITH LLVM-exception
+ *
+ *)
+
+module State = Analysis.State
+module L = Lsp.Types
+
+let compute ~host (document : Lsp.Text_document.t) =
+  let server = State.get () in
+  let uri = Lsp.Text_document.documentUri document in
+  let reparsed = Analysis.reparse ~host document server.parsed in
+  let parsing_diagnostics = Analysis.get_diagnostics uri reparsed in
+  let expn = Analysis.expand ~uri ~host reparsed in
+  let expn_diagnostics = Analysis.get_diagnostics uri expn in
+  let eval_diagnostics, _result = Analysis.eval ~host uri expn in
+  State.set { server with parsed = reparsed; expanded = expn };
+  Publish.publish uri (parsing_diagnostics @ expn_diagnostics @ eval_diagnostics)

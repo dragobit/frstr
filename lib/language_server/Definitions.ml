@@ -7,6 +7,7 @@
 
 open Forester_core
 
+module State = Analysis.State
 module L = Lsp.Types
 
 let (let*) = Option.bind
@@ -22,11 +23,12 @@ let compute
     _;
   } ->
     let server = State.get () in
-    let codes = server.index.codes in
-    let* { code; _ } = Hashtbl.find_opt codes { uri = textDocument.uri } in
+    let codes = server.parsed in
+    let resolver = Analysis.make_resolver ~host: server.config.host codes in
+    let* { code; _ } = Analysis.get textDocument.uri codes in
     let* addr = Analysis.addr_at ~position code in
     let iri = Iri_scheme.user_iri ~host: server.config.host addr in
-    let* uri = Hashtbl.find_opt server.index.resolver iri in
+    let* uri = Hashtbl.find_opt resolver iri in
     let range = L.Range.create ~start: { character = 1; line = 0 } ~end_: { character = 1; line = 0 } in
     Some
-      (`Location [L.Location.{ uri = uri.uri; range }])
+      (`Location [L.Location.{ uri = uri; range }])

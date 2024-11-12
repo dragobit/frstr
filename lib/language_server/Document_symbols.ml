@@ -7,6 +7,7 @@
 
 open Forester_compiler
 
+module State = Analysis.State
 module L = Lsp.Types
 module F = Analysis.F
 module PT = Analysis.PT
@@ -17,7 +18,7 @@ let compute (params : L.DocumentSymbolParams.t) =
   match params with
   | { textDocument; _ } ->
     let server = State.get () in
-    match Hashtbl.find_opt server.index.codes textDocument with
+    match Analysis.get textDocument.uri server.parsed with
     | None -> None
     | Some { code; _ } ->
       let symbols =

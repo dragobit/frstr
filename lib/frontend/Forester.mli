@@ -36,6 +36,12 @@ val copy_contents_of_dir :
   dir ->
   unit
 
+val next_addr :
+  prefix:string ->
+  mode:[< `Random | `Sequential ] ->
+  string list ->
+  string
+
 val create_tree :
   env: env ->
   dest: dir ->

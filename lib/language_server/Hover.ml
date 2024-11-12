@@ -7,10 +7,12 @@
 
 open Forester_core
 
+module State = Analysis.State
 module L = Lsp.Types
 module F = Analysis.F
 module PT = Analysis.PT
 module T = Types
+
 let compute
     ({
       position;
@@ -22,7 +24,7 @@ let compute
   let server = State.get () in
   let host = server.config.host in
   let content =
-    match Hashtbl.find_opt server.index.codes { uri = textDocument.uri } with
+    match Analysis.get textDocument.uri server.parsed with
     | None -> "code of current tree is not stored. this is a bug"
     | Some tree ->
       (* TODO: use node_at and provide hover for things other than links.*)

@@ -7,29 +7,24 @@
 
 open Forester_core
 
+module State = Analysis.State
 module L = Lsp.Types
 module F = Analysis.F
 module PT = Analysis.PT
 
-let compute (_params : L.WorkspaceSymbolParams.t) =
+let compute
+    ({ query = _; _ }: L.WorkspaceSymbolParams.t)
+  =
   let server = State.get () in
   let symbols =
-    server.index.codes
-    |> Hashtbl.to_seq
+    let forest = Analysis.to_table server.parsed in
+    forest
+    |> Hashtbl.to_seq_keys
     |> Seq.map
       (
-        fun ((ident : L.TextDocumentIdentifier.t), _) ->
-          let location =
-            L.Location.{
-              range = L.Range.{
-                end_ = { character = 0; line = 0; };
-                start = { character = 0; line = 0; };
-              };
-              uri = ident.uri
-            }
-          in
+        fun uri ->
           let iri =
-            ident.uri
+            uri
             |> Lsp.Uri.to_path
             |> String.split_on_char '/'
             |> List.rev
@@ -47,6 +42,15 @@ let compute (_params : L.WorkspaceSymbolParams.t) =
                 | Some content ->
                   PT.string_of_content content
               end
+          in
+          let location =
+            L.Location.{
+              range = L.Range.{
+                end_ = { character = 0; line = 0; };
+                start = { character = 0; line = 0; };
+              };
+              uri;
+            }
           in
           L.SymbolInformation.create ~kind: File ~location ~name: title ()
       )

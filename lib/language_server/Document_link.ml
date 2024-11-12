@@ -8,6 +8,7 @@
 open Forester_core
 open Forester_compiler
 
+module State = Analysis.State
 module L = Lsp.Types
 module F = Analysis.F
 module PT = Analysis.PT
@@ -19,8 +20,9 @@ let compute (params : L.DocumentLinkParams.t) =
   match params with
   | { textDocument; _ } ->
     let server = State.get () in
+    let resolver = Analysis.make_resolver ~host: server.config.host server.parsed in
     let links =
-      match Hashtbl.find_opt server.index.codes textDocument with
+      match Analysis.get textDocument.uri server.parsed with
       | Some tree ->
         begin
           tree.code
@@ -34,13 +36,13 @@ let compute (params : L.DocumentLinkParams.t) =
                   (* TODO: Need to analyse syn *)
                   let range = (Lsp_shims.Loc.lsp_range_of_range node.loc) in
                   let iri = (Iri_scheme.user_iri ~host: server.config.host addr) in
-                  let* target = Hashtbl.find_opt server.index.resolver iri in
+                  let* target = Hashtbl.find_opt resolver iri in
                   let* { frontmatter; _ } = F.get_article iri in
                   let* tooltip = Option.map PT.string_of_content frontmatter.title in
                   let link =
                     L.DocumentLink.create
                       ~range
-                      ~target: target.uri
+                      ~target
                       ~tooltip
                       ()
                   in
