@@ -36,18 +36,12 @@ val copy_contents_of_dir :
   dir ->
   unit
 
-val next_addr :
-  prefix:string ->
-  mode:[< `Random | `Sequential ] ->
-  string list ->
-  string
-
 val create_tree :
   env: env ->
-  dest: dir ->
   prefix: string ->
   template: string option ->
   mode: [`Sequential | `Random] ->
+  config: Config.Forest_config.t ->
   string
 
 val json_manifest :

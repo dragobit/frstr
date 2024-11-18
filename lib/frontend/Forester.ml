@@ -20,56 +20,22 @@ module EP = Eio.Path
 type env = Eio_unix.Stdenv.base
 type dir = Eio.Fs.dir_ty EP.t
 
+let (let*) = Option.bind
+
 let output_dir_name = "output"
 
-let rec random_not_in keys =
-  let attempt = Random.int (36 * 36 * 36 * 36 - 1) in
-  if List.fold_left (fun x y -> x || y) false (List.map (fun k -> k = attempt) keys) then
-    random_not_in keys
-  else
-    attempt
-
-let split_addr addr =
-  (* primitively check for address of form YYYY-MM-DD *)
-  let date_regex = Str.regexp {|^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$|} in
-  if Str.string_match date_regex addr 0 then
-    (addr, None)
-  else
-    match String.rindex_opt addr '-' with
-    | Some i ->
-      let prefix = String.sub addr 0 i
-      and suffix = String.sub addr (i + 1) (String.length addr - i - 1)
-      in
-      begin
-        match BaseN.Base36.int_of_string suffix with
-        | Some key -> prefix, Some key
-        | None -> addr, None
-      end
-    | _ -> addr, None
-
-let next_addr ~prefix ~mode (addrs : string list) =
-  let keys =
-    let@ addr = List.filter_map @~ addrs in
-    let prefix', key = split_addr addr in
-    if prefix = prefix' then key else None
-  in
-  let next =
-    match mode with
-    | `Sequential -> 1 + List.fold_left max 0 keys
-    | `Random -> random_not_in keys
-  in
-  prefix ^ "-" ^ BaseN.Base36.string_of_int next
-
-let create_tree ~env ~dest ~prefix ~template ~mode =
+let create_tree ~env ~prefix ~template ~mode ~config =
   let addrs =
     let@ article = List.filter_map @~ FU.get_all_articles () in
     let@ iri = Option.bind article.frontmatter.iri in
     let (Absolute path | Relative path) = Iri.path iri in
     match List.rev path with
-    | name :: _ -> Some name
+    | name :: _ ->
+      let* path = article.frontmatter.source_path in
+      Some (name, path)
     | _ -> None
   in
-  let next = next_addr addrs ~prefix ~mode in
+  let next, next_dir = Iri_util.next_addr addrs ~prefix ~mode ~config in
   let fname = next ^ ".tree" in
   let now = Human_datetime.now () in
   let template_content =
@@ -79,9 +45,9 @@ let create_tree ~env ~dest ~prefix ~template ~mode =
   in
   let body = Format.asprintf "\\date{%a}\n" Human_datetime.pp now in
   let create = `Exclusive 0o644 in
-  let path = EP.(dest / fname) in
+  let path = EP.(env#fs / next_dir / fname) in
   EP.save ~create path @@ body ^ template_content;
-  next
+  EP.native_exn path
 
 let complete ~host prefix =
   let@ article = Seq.filter_map @~ List.to_seq @@ FU.get_all_articles () in
