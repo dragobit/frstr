@@ -420,7 +420,7 @@ and eval_node node : V.t =
     emit_content_node ~loc @@ T.Transclude transclusion
   | Route_asset ->
     let source_path = pop_text_arg ~loc in
-    let iri = Asset_router.iri_of_asset ~source_path in
+    let iri = Asset_router.iri_of_asset ?loc ~source_path () in
     let sequents =
       Option.value ~default: [] @@
         let fm = Frontmatter.get () in
