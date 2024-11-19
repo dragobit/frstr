@@ -15,7 +15,7 @@ val add_edge : t -> string -> string -> unit
 val transitive_reduction : ?reflexive: bool -> t -> t
 val build : Code.tree list -> t
 val topo_fold : (string -> 'a -> 'a) -> t -> 'a -> 'a
-val safe_succ : t -> string -> string list
-val safe_pred : t -> string -> string list
+val dependents : t -> string -> string list
+val dependencies : t -> string -> string list
 val iter_edges : (string -> string -> unit) -> t -> unit
 val nb_vertex : t -> int

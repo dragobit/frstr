@@ -415,7 +415,7 @@ let reparse
     in
     let addr = Util.uri_to_addr uri in
     let dependents =
-      Import_graph.safe_succ
+      Import_graph.dependents
         import_graph_orig
         addr
     in
