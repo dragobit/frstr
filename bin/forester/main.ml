@@ -20,9 +20,9 @@ let version =
 
 let build ~env config_filename dev no_theme =
   let config = Forester_frontend.Config.parse_forest_config_file config_filename in
-  let tree_dirs = paths_of_dirs ~env config.trees in
-  let asset_dirs = paths_of_dirs ~env config.assets in
-  let foreign_paths = paths_of_dirs ~env config.foreign in
+  let tree_dirs = Eio_util.paths_of_dirs ~env config.trees in
+  let asset_dirs = Eio_util.paths_of_dirs ~env config.assets in
+  let foreign_paths = Eio_util.paths_of_dirs ~env config.foreign in
   Forester.plant_raw_forest_from_dirs ~env ~host: config.host ~dev ~tree_dirs ~asset_dirs ~foreign_paths;
   Forester.render_forest ~env ~dev ~host: config.host ~home: config.home;
   let dirs_to_copy =
@@ -30,14 +30,14 @@ let build ~env config_filename dev no_theme =
       []
   in
   let@ dir_to_copy = List.iter @~ dirs_to_copy in
-  Forester.copy_contents_of_dir ~env @@ path_of_dir ~env dir_to_copy
+  Forester.copy_contents_of_dir ~env @@ Eio_util.path_of_dir ~env dir_to_copy
 
 let new_tree ~env config_filename prefix template random =
   let@ () = Reporter.silence in
   let config = Forester_frontend.Config.parse_forest_config_file config_filename in
-  let tree_dirs = paths_of_dirs ~env config.trees in
-  let asset_dirs = paths_of_dirs ~env config.assets in
-  let foreign_paths = paths_of_dirs ~env config.foreign in
+  let tree_dirs = Eio_util.paths_of_dirs ~env config.trees in
+  let asset_dirs = Eio_util.paths_of_dirs ~env config.assets in
+  let foreign_paths = Eio_util.paths_of_dirs ~env config.foreign in
   Forester.plant_raw_forest_from_dirs ~env ~host: config.host ~dev: true ~tree_dirs ~asset_dirs ~foreign_paths;
   let mode = if random then `Random else `Sequential in
   let new_tree = Forester.create_tree ~env ~prefix ~template ~mode ~config in
@@ -46,9 +46,9 @@ let new_tree ~env config_filename prefix template random =
 let complete ~env config_filename title =
   let@ () = Reporter.silence in
   let config = Forester_frontend.Config.parse_forest_config_file config_filename in
-  let tree_dirs = paths_of_dirs ~env config.trees in
-  let asset_dirs = paths_of_dirs ~env config.assets in
-  let foreign_paths = paths_of_dirs ~env config.foreign in
+  let tree_dirs = Eio_util.paths_of_dirs ~env config.trees in
+  let asset_dirs = Eio_util.paths_of_dirs ~env config.assets in
+  let foreign_paths = Eio_util.paths_of_dirs ~env config.foreign in
   Forester.plant_raw_forest_from_dirs ~env ~host: config.host ~dev: true ~tree_dirs ~asset_dirs ~foreign_paths;
   let@ iri, title = Seq.iter @~ Forester.complete ~host: config.host title in
   Format.printf "%a, %s\n" pp_iri iri title
@@ -56,9 +56,9 @@ let complete ~env config_filename title =
 let query_all ~env config_filename =
   let@ () = Reporter.silence in
   let config = Forester_frontend.Config.parse_forest_config_file config_filename in
-  let tree_dirs = paths_of_dirs ~env config.trees in
-  let asset_dirs = paths_of_dirs ~env config.assets in
-  let foreign_paths = paths_of_dirs ~env config.foreign in
+  let tree_dirs = Eio_util.paths_of_dirs ~env config.trees in
+  let asset_dirs = Eio_util.paths_of_dirs ~env config.assets in
+  let foreign_paths = Eio_util.paths_of_dirs ~env config.foreign in
   Forester.plant_raw_forest_from_dirs ~env ~host: config.host ~dev: true ~tree_dirs ~asset_dirs ~foreign_paths;
   Forester.json_manifest ~host: config.host ~home: config.home ~dev: true |> Format.printf "%s"
 
