@@ -12,12 +12,6 @@ open Cmdliner
 
 module EP = Eio.Path
 
-let path_of_dir ~env dir =
-  EP.(Eio.Stdenv.fs env / dir)
-
-let paths_of_dirs ~env =
-  List.map (path_of_dir ~env)
-
 let version =
   Format.asprintf "%s" @@
     match Build_info.V1.version () with
