@@ -31,7 +31,7 @@ let lexer =
   | Ident_fragments -> Lexer.ident_fragments lexbuf
   | Verbatim (herald, buffer) -> Lexer.verbatim herald buffer lexbuf
 
-let get_parse_error env =
+let _get_parse_error env =
   let open Asai in
   match I.stack env with
   | lazy(Nil) -> Diagnostic.loctext "Did not expect text here."
@@ -43,7 +43,7 @@ let get_parse_error env =
     with
       | Not_found -> Diagnostic.loctext ~loc "invalid syntax (no specific message for this eror)"
 
-let get_range
+let _get_range
     : I.element option -> (position * position) option
   = fun el ->
     match el with
@@ -117,7 +117,7 @@ let parse
         | I.AboutToReduce (_, _) ->
           let checkpoint = I.resume checkpoint ~strategy: `Simplified in
           run checkpoint supplier
-        | I.HandlingError env ->
+        | I.HandlingError _ ->
           if not stop_on_err then
             (* TODO: Don't error out here *)
             Error

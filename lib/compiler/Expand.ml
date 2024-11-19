@@ -74,22 +74,18 @@ let create_suggestions path =
   in
   let extra_remarks =
     if List.length suggestions > 0 then
-      let (path, data, distance) = List.hd suggestions in
+      let (path, data, _) = List.hd suggestions in
       let location_hint =
         match data with
         | R.P.Term ({ loc = Some loc; _ } :: _) ->
           begin
             match Range.view loc with
-            | `End_of_file pos -> []
-            | `Range (pos, _) ->
-              match pos with
-              | { source; offset; start_of_line; line_num } ->
-                begin
-                  match Range.title source with
-                  | Some string ->
-                    [Asai.Diagnostic.loctextf "defined in %s" string]
-                  | _ -> []
-                end
+            | `End_of_file { source; _ }
+            | `Range ({ source; _ }, _) ->
+              match Range.title source with
+              | Some string ->
+                [Asai.Diagnostic.loctextf "defined in %s" string]
+              | _ -> []
           end
         | _ -> []
       in
@@ -268,9 +264,10 @@ let rec expand : Code.t -> Syn.t = function
     let symbol = Symbol.named path in
     Sc.include_singleton path @@ Term [Range.locate_opt loc (Syn.Sym symbol)];
     expand rest
-  | { value = Comment _; loc } :: rest ->
+  | { value = Comment _; _ } :: rest ->
     expand rest
   | { value = Error _; loc } :: rest ->
+    Reporter.emitf ?loc Parse_error "";
     expand rest
 
 and expand_method (key, body) =
@@ -288,14 +285,14 @@ and expand_lambda loc (xs, body) =
   Range.{ value = Syn.Fun (syms, expand body); loc }
 
 and get_xml_attrs acc = function
-  | { value = Group (Squares, [{ value = Text key; loc = loc1 }]); _ } :: { value = Group (Braces, value); loc = loc2 } :: rest ->
+  | { value = Group (Squares, [{ value = Text key; loc = loc1 }]); _ } :: { value = Group (Braces, value); _ } :: rest ->
     let qname = expand_xml_ident loc1 @@ Forester_xml_names.split_xml_qname key in
     let value = expand value in
     get_xml_attrs (acc @ [qname, value]) rest
   | rest -> acc, rest
 
 and get_arg_opt : Code.t -> _ = function
-  | { value = Group (Braces, arg); loc } :: rest ->
+  | { value = Group (Braces, arg); _ } :: rest ->
     Some (expand arg), rest
   | rest -> None, rest
 

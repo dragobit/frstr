@@ -154,7 +154,7 @@ let get_transclusion_flags ~loc =
     metadata_shown = override (get_bool S.show_metadata_sym) flags.metadata_shown;
   }
 
-let resolve_iri ~loc str =
+let resolve_iri ~loc: _ str =
   let base = let host = Host_env.read () in Iri_scheme.base_iri ~host in
   match Iri.of_string str with
   | iri -> Ok (Iri.resolve ~base iri)
@@ -188,7 +188,7 @@ let extract_vertex ~type_ (node : V.located) =
     let@ iri = Result.map @~ extract_iri node in
     T.Iri_vertex iri
 
-let extract_query_vertex_expr ~host ~type_ (node : V.located) =
+let extract_query_vertex_expr ~host: _ ~type_ (node : V.located) =
   match node.value with
   | Sym sym -> Query.Var (Query.F sym)
   | _ ->
@@ -248,7 +248,7 @@ and eval_node node : V.t =
         Reporter.fatalf ?loc Type_error "Expected valid RFC 3987 IRI in ref"
     end
   | Link { title; dest } ->
-    let host = Host_env.read () in
+    let _host = Host_env.read () in
     let dest = { node with value = dest } |> Range.map eval_tape in
     let href =
       match extract_iri dest with
@@ -531,7 +531,7 @@ and eval_node node : V.t =
     Frontmatter.modify (fun fm -> { fm with title = Some title });
     process_tape ()
   | Parent ->
-    let host = Host_env.read () in
+    let _host = Host_env.read () in
     let parent_arg = eval_pop_arg ~loc in
     let parent =
       match extract_iri parent_arg with
