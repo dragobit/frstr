@@ -3,10 +3,10 @@
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *)
-open Forester_prelude
+
 open Forester_core
 
-module Unit_map: Map.S
+module Unit_map: Map.S with type key = string
 
 type exports = Resolver.P.data Trie.Untagged.t
 
@@ -16,7 +16,6 @@ module Env: sig
 end
 
 val builtins : (string list * Syn.node) list
-val expand_tree : Env.t -> Code.tree -> Env.t * Syn.tree
 
 module Builtins:
 sig
@@ -30,7 +29,7 @@ sig
   end
 end
 
-val expand_dg :
+val expand_tree :
   Env.t ->
   Code.tree ->
-  Reporter.Message.t Asai.Diagnostic.t list * (exports Unit_map.t * Syn.t)
+  Reporter.Message.t Asai.Diagnostic.t list * exports Unit_map.t * Syn.t

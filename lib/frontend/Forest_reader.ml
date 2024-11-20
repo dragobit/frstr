@@ -23,7 +23,7 @@ let organise_trees ~host (trees : Code.tree list) : Code.tree String_map.t =
 
 module Job_runner = struct
   type env = { env: Eio_unix.Stdenv.base; host: string }
-  type input = Job.job
+  type input = Job.job Range.located
   type output = { articles: T.content T.article list; publications: Job.publication list }
 
   let nil = { articles = []; publications = [] }
@@ -31,9 +31,9 @@ module Job_runner = struct
 
   let eval { env; host } job =
     let@ () = Reporter.easy_run in
-    match job with
+    match Range.(job.value) with
     | Job.LaTeX_to_svg { hash; source; content } ->
-      let svg = Build_latex.latex_to_svg ~env source in
+      let svg = Build_latex.latex_to_svg ~env ?loc: job.loc source in
       let frontmatter = T.default_frontmatter ~iri: (Iri_scheme.hash_iri ~host hash) () in
       let mainmatter = content ~svg in
       let backmatter = T.Content [] in
@@ -46,7 +46,7 @@ end
 module Eval_runner = struct
   type env = { host: string }
   type input = string * string option * Syn.t
-  type output = { articles: T.content T.article list; jobs: Job.job list }
+  type output = { articles: T.content T.article list; jobs: Job.job Range.located list }
 
   let nil = { articles = []; jobs = [] }
   let plus o1 o2 = { articles = o1.articles @ o2.articles; jobs = o1.jobs @ o2.jobs }
@@ -54,8 +54,8 @@ module Eval_runner = struct
   let eval { host } (addr, source_path, syn) =
     let@ () = Reporter.easy_run in
     let iri = Iri_scheme.user_iri ~host addr in
-    let result = Eval.eval_tree ~host ~iri ~source_path syn in
-    { articles = result.main :: result.side; jobs = result.jobs }
+    let _diagnostics, result = Eval.eval_tree ~host ~iri ~source_path syn in
+    { articles = result.articles; jobs = result.jobs }
 end
 
 module Job_map_reduce = Map_reduce.Make(Job_runner)
@@ -67,7 +67,7 @@ let expand ~host trees =
     match String_map.find_opt addr unexpanded_trees with
     | None -> units, trees
     | Some tree ->
-      let units, syn = Expand.expand_tree units tree in
+      let diagnostics, units, syn = Expand.expand_tree units tree in
       units, (addr, tree.source_path, syn) :: trees
   in
   Import_graph.topo_fold task (Import_graph.build trees) (Expand.Env.empty, [])

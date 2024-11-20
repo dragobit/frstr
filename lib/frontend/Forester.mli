@@ -15,6 +15,15 @@ val parse_trees_in_dirs :
   Eio.Fs.dir_ty Eio.Path.t list ->
   Forester_compiler.Code.tree list
 
+val plant_assets :
+  env:
+  < cwd: [> Eio.Fs.dir_ty] Eio.Path.t;
+  fs: Eio.Fs.dir_ty Eio.Path.t;
+  .. > ->
+  host: string ->
+  asset_dirs: Eio.Fs.dir_ty Eio.Path.t list ->
+  unit
+
 val plant_raw_forest_from_dirs :
   env: env ->
   host: string ->

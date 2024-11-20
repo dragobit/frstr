@@ -115,6 +115,15 @@ let export_publication ~env (publication : Job.publication) : unit =
       Eio.Path.(dir / filename)
       blob
 
+let plant_assets ~env ~host ~asset_dirs =
+  let@ () = Reporter.profile "Read assets" in
+  let@ source_path = Seq.iter @~ Dir_scanner.scan_directories asset_dirs in
+  let source_path = String.concat "/" source_path in
+  let cwd = Eio.Stdenv.cwd env in
+  let content = EP.load EP.(cwd / source_path) in
+  let iri = Forester_compiler.Asset_router.install ~host ~source_path ~content in
+  F.plant_resource @@ T.Asset { iri; host; content }
+
 let plant_raw_forest_from_dirs ~env ~host ~dev ~tree_dirs ~asset_dirs ~foreign_paths : unit =
   begin
     let@ path = List.iter @~ foreign_paths in
@@ -132,15 +141,7 @@ let plant_raw_forest_from_dirs ~env ~host ~dev ~tree_dirs ~asset_dirs ~foreign_p
       Reporter.fatalf Parse_error "Encountered unknown error while decoding foreign forest blob: %s" (Printexc.to_string exn)
   end;
   let parsed_trees = parse_trees_in_dirs ~dev tree_dirs in
-  begin
-    let@ () = Reporter.profile "Read assets" in
-    let@ source_path = Seq.iter @~ Dir_scanner.scan_directories asset_dirs in
-    let source_path = String.concat "/" source_path in
-    let cwd = Eio.Stdenv.cwd env in
-    let content = EP.load EP.(cwd / source_path) in
-    let iri = Forester_compiler.Asset_router.install ~host ~source_path ~content in
-    F.plant_resource @@ T.Asset { iri; host; content }
-  end;
+  plant_assets ~env ~host ~asset_dirs;
   begin
     let@ () = Reporter.profile "Expand, evaluate, and analyse forest" in
     let articles, publications = Forest_reader.read_trees ~host ~env parsed_trees in

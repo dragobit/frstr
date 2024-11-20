@@ -294,14 +294,7 @@ let plant_articles
     forest
     |> to_table
     |> Hashtbl.iter
-      (
-        fun
-            _
-            Eval.{ main; side; _ }
-          ->
-          F.plant_resource @@ T.Article main;
-          List.iter (fun a -> F.plant_resource @@ T.Article a) side
-      )
+      (fun _ Eval.{ articles; _ } -> List.iter (fun a -> F.plant_resource @@ T.Article a) articles)
 
 let parse_path path =
   let content = EP.load path in
@@ -474,7 +467,7 @@ let expand
           match tree with
           | None -> units, trees
           | Some tree ->
-            let new_dgs, (units, syn) = Expand.expand_dg units tree in
+            let new_dgs, units, syn = Expand.expand_tree units tree in
             units, (dgs @ new_dgs, uri, syn) :: trees
     in
     let env, expanded_trees =
@@ -501,7 +494,7 @@ let eval_all
         fun uri syn ->
           let source_path = Option.Some (Lsp.Uri.to_path uri) in
           let iri = Util.path_to_iri ~host (Lsp.Uri.to_path uri) in
-          let diangostics, result = Eval.eval_dg ~host ~source_path ~iri syn in
+          let diangostics, result = Eval.eval_tree ~host ~source_path ~iri syn in
           Hashtbl.add tbl uri (Some result, diangostics)
       )
       f;
@@ -515,7 +508,7 @@ let eval
     | Some syn ->
       let source_path = Option.Some (Lsp.Uri.to_path uri) in
       let iri = Util.path_to_iri ~host (Lsp.Uri.to_path uri) in
-      let a, b = Eval.eval_dg ~host ~source_path ~iri syn in
+      let a, b = Eval.eval_tree ~host ~source_path ~iri syn in
       a, Some b
 
 let extract_addr (node : Code.node Range.located) : string option =

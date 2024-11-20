@@ -125,7 +125,7 @@ let default_backmatter ~(iri : iri) : T.content =
       make_section "contributions" @@ Builtin_queries.contributions_datalog vtx
     ]
 
-type result = { main: T.content T.article; side: T.content T.article list; jobs: Job.job list }
+type result = { articles: T.content T.article list; jobs: Job.job Range.located list }
 
 module Tape = Tape_effect.Make ()
 module Lex_env = Algaeff.Reader.Make(struct type t = V.t Env.t end)
@@ -133,7 +133,7 @@ module Dyn_env = Algaeff.Reader.Make(struct type t = V.t Env.t end)
 module Host_env = Algaeff.Reader.Make(struct type t = string end)
 module Heap = Algaeff.State.Make(struct type t = V.obj Env.t end)
 module Emitted_trees = Algaeff.State.Make(struct type t = T.content T.article list end)
-module Jobs = Algaeff.State.Make(struct type t = Job.job list end)
+module Jobs = Algaeff.State.Make(struct type t = Job.job Range.located list end)
 module Frontmatter = Algaeff.State.Make(struct type t = T.content T.frontmatter end)
 
 let get_transclusion_flags ~loc =
@@ -387,7 +387,7 @@ and eval_node node : V.t =
       match query_arg.value with
       | V.Dx_query query ->
         let job = Job.Publish { name; query; format = Json_blob } in
-        Jobs.modify (List.cons job);
+        Jobs.modify (List.cons (Range.locate_opt loc job));
         process_tape ()
       | _ -> Reporter.fatalf ?loc: query_arg.loc Type_error "Expected datalog query expression"
     end
@@ -410,7 +410,7 @@ and eval_node node : V.t =
       T.Content [T.Artefact artefact]
     in
     let job = Job.LaTeX_to_svg { hash; source; content } in
-    Jobs.modify (List.cons job);
+    Jobs.modify (List.cons (Range.locate_opt loc job));
     let transclusion =
       let host = Host_env.read () in
       let href = Iri_scheme.hash_iri ~host hash in
@@ -630,7 +630,7 @@ and eval_node node : V.t =
           match extract_iri arg with
           | Ok iri -> T.Iri_vertex iri
           | Error err ->
-            Reporter.fatalf ?loc: node.loc Type_error "Expected valid RFC 3987 IRI in datalog constant expression"
+            Reporter.fatalf ?loc: node.loc Type_error "Expected valid RFC 3987 IRI in datalog constant expression. %s" (Iri.string_of_error err)
         end
     in
     focus ?loc: node.loc @@ V.Dx_const const
@@ -716,22 +716,13 @@ and eval_tree_inner ~(iri : iri) (tree : Syn.tree) : T.content T.article =
   let backmatter = default_backmatter ~iri in
   T.{ frontmatter; mainmatter; backmatter }
 
-let eval_tree ~host ~iri ~source_path (tree : Syn.tree) : result =
-  let fm = T.default_frontmatter ~iri ?source_path () in
-  let@ () = Frontmatter.run ~init: fm in
-  let@ () = Emitted_trees.run ~init: [] in
-  let@ () = Jobs.run ~init: [] in
-  let@ () = Heap.run ~init: Env.empty in
-  let@ () = Lex_env.run ~env: Env.empty in
-  let@ () = Dyn_env.run ~env: Env.empty in
-  let@ () = Host_env.run ~env: host in
-  let main = eval_tree_inner ~iri tree in
-  let side = Emitted_trees.get () in
-  let jobs = Jobs.get () in
-  { main; side; jobs }
+let empty_result =
+  {
+    articles = [];
+    jobs = []
+  }
 
-(* TODO: Handle multiple evaluation errors *)
-let eval_dg ~host ~iri ~source_path (tree : Syn.tree) =
+let eval_tree ~host ~iri ~source_path (tree : Syn.tree) =
   let diagnostics = ref [] in
   let push d = diagnostics := d :: !diagnostics in
   let res =
@@ -740,18 +731,20 @@ let eval_dg ~host ~iri ~source_path (tree : Syn.tree) =
       ~fatal: (
         fun d ->
           push d;
-          {
-            main =
-            {
-              frontmatter = T.default_frontmatter ();
-              mainmatter = T.Content [];
-              backmatter = T.Content [];
-            };
-            side = [];
-            jobs = []
-          }
+          empty_result
       ) @@
       fun () ->
-        eval_tree ~host ~iri ~source_path tree
+        let fm = T.default_frontmatter ~iri ?source_path () in
+        let@ () = Frontmatter.run ~init: fm in
+        let@ () = Emitted_trees.run ~init: [] in
+        let@ () = Jobs.run ~init: [] in
+        let@ () = Heap.run ~init: Env.empty in
+        let@ () = Lex_env.run ~env: Env.empty in
+        let@ () = Dyn_env.run ~env: Env.empty in
+        let@ () = Host_env.run ~env: host in
+        let main = eval_tree_inner ~iri tree in
+        let side = Emitted_trees.get () in
+        let jobs = Jobs.get () in
+        { articles = main :: side; jobs }
   in
   !diagnostics, res

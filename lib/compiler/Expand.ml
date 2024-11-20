@@ -432,30 +432,33 @@ let builtins =
     ["publish-query"], Syn.Publish_results_of_query
   ]
 
-let expand_tree (units : exports Unit_map.t) (tree : Code.tree) =
-  let@ () = U.run ~init: units in
-  let@ () = Sc.easy_run in
-  Builtins.register_builtins builtins;
-  Builtins.Transclude.alloc_expanded ();
-  Builtins.Transclude.alloc_show_heading ();
-  Builtins.Transclude.alloc_toc ();
-  Builtins.Transclude.alloc_numbered ();
-  Builtins.Transclude.alloc_show_metadata ();
-  let tree = expand_tree_inner tree in
-  let units = U.get () in
-  units, tree
-
-(* TODO: Handle multiple expansion errors *)
-let expand_dg
-    units
-    tree
-  =
-  let diagnostics = ref [] in
-  let push d = diagnostics := d :: !diagnostics in
-  let res =
-    Reporter.run
-      ~emit: push
-      ~fatal: (fun d -> push d; Unit_map.empty, []) @@
-      fun () -> expand_tree units tree
-  in
-  !diagnostics, res
+let expand_tree
+    : Env.t ->
+    Code.tree ->
+    Reporter.Message.t Asai.Diagnostic.t list
+    * exports Unit_map.t
+    * Syn.tree
+  = fun
+      units
+      tree
+    ->
+    let diagnostics = ref [] in
+    let push d = diagnostics := d :: !diagnostics in
+    let units, syn =
+      Reporter.run
+        ~emit: push
+        ~fatal: (fun d -> push d; Unit_map.empty, []) @@
+        fun () ->
+          let@ () = U.run ~init: units in
+          let@ () = Sc.easy_run in
+          Builtins.register_builtins builtins;
+          Builtins.Transclude.alloc_expanded ();
+          Builtins.Transclude.alloc_show_heading ();
+          Builtins.Transclude.alloc_toc ();
+          Builtins.Transclude.alloc_numbered ();
+          Builtins.Transclude.alloc_show_metadata ();
+          let tree = expand_tree_inner tree in
+          let units = U.get () in
+          units, tree
+    in
+    !diagnostics, units, syn
