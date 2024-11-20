@@ -17,4 +17,4 @@ val eval_tree :
   iri: iri ->
   source_path: string option ->
   Syn.tree ->
-  Reporter.Message.t Asai.Diagnostic.t list * result
+  Reporter.diagnostic list * result

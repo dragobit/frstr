@@ -81,14 +81,14 @@ let parse
     : ?stop_on_err: bool ->
     ?source: [`File of string | `String of Range.string_source] ->
     lexbuf ->
-    (Code.t, Reporter.Message.t Asai.Diagnostic.t) Result.t
+    (Code.t, Reporter.diagnostic) Result.t
   = fun ?(stop_on_err = true) ?source lexbuf ->
     let initial_checkpoint = (Grammar.Incremental.main lexbuf.lex_curr_p) in
     let delim_stack = Stack.create () in
     let rec run
         : _ I.checkpoint ->
         _ ->
-        (Code.t, Reporter.Message.t Asai.Diagnostic.t) Result.t
+        (Code.t, Reporter.diagnostic) Result.t
       = fun checkpoint supplier ->
         match checkpoint with
         | I.InputNeeded _env ->

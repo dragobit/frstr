@@ -29,8 +29,6 @@
         devPackagesQuery = {
           ocaml-base-compiler = "5.2.0";
           ocaml-lsp-server = "*";
-          ocamlformat = "*";
-          memtrace = "*";
         };
         query = devPackagesQuery // { };
         scope = on.buildOpamProject' { repos = [ "${opam-repository}" ]; } ./. query;

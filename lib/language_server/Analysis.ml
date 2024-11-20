@@ -21,7 +21,7 @@ module PT = Forester_forest.Plain_text_client.Make(F)(struct let route _ = "todo
 exception Impossible
 
 type uri = Lsp.Uri.t
-type diagnostic = Reporter.Message.t Asai.Diagnostic.t
+type diagnostic = Reporter.diagnostic
 
 type _ forest =
   | Raw : (Lsp.Uri.t, Lsp.Text_document.t) Hashtbl.t -> Lsp.Text_document.t forest

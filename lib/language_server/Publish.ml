@@ -14,7 +14,7 @@ module Lsp_Diagnostic = Lsp.Types.Diagnostic
 module Broadcast = Lsp.Server_notification
 module RPC = Jsonrpc
 
-type diagnostic = Reporter.Message.t Asai.Diagnostic.t
+type diagnostic = Reporter.diagnostic
 
 type table = (Lsp.Uri.t, diagnostic list) Hashtbl.t
 

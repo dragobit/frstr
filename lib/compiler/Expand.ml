@@ -435,7 +435,7 @@ let builtins =
 let expand_tree
     : Env.t ->
     Code.tree ->
-    Reporter.Message.t Asai.Diagnostic.t list
+    Reporter.diagnostic list
     * exports Unit_map.t
     * Syn.tree
   = fun

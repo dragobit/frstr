@@ -8,7 +8,7 @@ open Forester_core
 module L = Lsp.Types
 
 (* Reporting diagnostics requires a document URI to publish *)
-let guess_uri (d : Reporter.Message.t Asai.Diagnostic.t) =
+let guess_uri (d : Reporter.diagnostic) =
   match d with
   | { explanation; _ } ->
     match explanation.loc with

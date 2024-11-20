@@ -102,12 +102,12 @@ val get : Lsp.Uri.t -> 'a forest -> 'a option
 val get_result :
   Lsp.Uri.t ->
   'a forest ->
-  ('a option * Reporter.Message.t Asai.Diagnostic.t list) option
+  ('a option * Reporter.diagnostic list) option
 
 val get_diagnostics :
   Lsp.Uri.t ->
   'a forest ->
-  Reporter.Message.t Asai.Diagnostic.t list
+  Reporter.diagnostic list
 
 (** [plant uri tree forest] sets the tree at [uri] to [tree].
 *)
@@ -189,7 +189,7 @@ val parse_from :
   | `Text_document of Lsp.Text_document.t
   | `String of string
   | `Uri of Lsp.Uri.t] ->
-  (Code.t, Reporter.Message.t Asai.Diagnostic.t) result
+  (Code.t, Reporter.diagnostic) result
 
 
 (**/**)

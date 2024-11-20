@@ -32,4 +32,4 @@ end
 val expand_tree :
   Env.t ->
   Code.tree ->
-  Reporter.Message.t Asai.Diagnostic.t list * exports Unit_map.t * Syn.t
+  Reporter.diagnostic list * exports Unit_map.t * Syn.t

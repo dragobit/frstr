@@ -154,22 +154,20 @@ let plant_raw_forest_from_dirs ~env ~host ~dev ~tree_dirs ~asset_dirs ~foreign_p
       export_publication ~env publication
     end;
     begin
-      let errors =
+      let non_fatal =
         List.filter_map
           (
             fun
                 (Asai.Diagnostic.{ severity; _; } as d)
               ->
               match severity with
-              | Error -> Some d
-              | _ -> None
+              | Error -> Reporter.Tty.display d; exit 1
+              | _ -> Some d
           )
           diagnostics
       in
-      match errors with
-      | [] -> List.iter Reporter.Tty.display diagnostics
-      | _ -> List.iter Reporter.Tty.display errors
-    end;
+      List.iter Reporter.Tty.display non_fatal
+    end
   end
 
 let json_manifest ~host ~home ~dev : string =

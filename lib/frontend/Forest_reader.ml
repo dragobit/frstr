@@ -50,7 +50,7 @@ end
 module Eval_runner = struct
   type env = { host: string }
   type input = Reporter.diagnostic list * string * string option * Syn.t
-  type output = { articles: T.content T.article list; jobs: Job.job Range.located list; diagnostics: Reporter.Message.t Asai.Diagnostic.t list }
+  type output = { articles: T.content T.article list; jobs: Job.job Range.located list; diagnostics: Reporter.diagnostic list }
 
   let nil = { articles = []; jobs = []; diagnostics = [] }
   let plus o1 o2 = { articles = o1.articles @ o2.articles; jobs = o1.jobs @ o2.jobs; diagnostics = o1.diagnostics @ o2.diagnostics }
