@@ -5,7 +5,6 @@
  *)
 
 open Forester_prelude
-open Forester_core
 open Forester_compiler
 
 module Gph = Graph.Imperative.Digraph.Concrete(String)

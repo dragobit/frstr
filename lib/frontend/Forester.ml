@@ -144,7 +144,7 @@ let plant_raw_forest_from_dirs ~env ~host ~dev ~tree_dirs ~asset_dirs ~foreign_p
   plant_assets ~env ~host ~asset_dirs;
   begin
     let@ () = Reporter.profile "Expand, evaluate, and analyse forest" in
-    let articles, publications = Forest_reader.read_trees ~host ~env parsed_trees in
+    let articles, publications, diagnostics = Forest_reader.read_trees ~host ~env parsed_trees in
     begin
       let@ article = List.iter @~ articles in
       F.plant_resource @@ T.Article article
@@ -198,7 +198,7 @@ let render_forest ~env ~dev ~host ~home : unit =
         end
   end
 
-let export ~env ~host : unit =
+let _export ~env ~host : unit =
   let@ () = Reporter.profile "Export forest" in
   let local_resources =
     let@ resource = Seq.filter @~ F.get_all_resources () in
