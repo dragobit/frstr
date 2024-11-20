@@ -132,14 +132,7 @@ let parse
             let range_of_last_unclosed =
               Option.map snd @@ Stack.top_opt delim_stack
             in
-            let loc =
-              match Option.map Range.view range_of_last_unclosed with
-              | Some (`Range (start_pos, _)) ->
-                Range.make
-                  (start_pos, Range.of_lex_position @@ Lexing.lexeme_start_p lexbuf)
-              | Some (`End_of_file _) -> Range.of_lexbuf ?source lexbuf
-              | None -> Range.of_lexbuf ?source lexbuf
-            in
+            let loc = Range.of_lexbuf ?source lexbuf in
             let extra_remarks =
               if Option.is_some range_of_last_unclosed then
                 [
