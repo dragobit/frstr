@@ -152,7 +152,24 @@ let plant_raw_forest_from_dirs ~env ~host ~dev ~tree_dirs ~asset_dirs ~foreign_p
     begin
       let@ publication = List.iter @~ publications in
       export_publication ~env publication
-    end
+    end;
+    begin
+      let errors =
+        List.filter_map
+          (
+            fun
+                (Asai.Diagnostic.{ severity; _; } as d)
+              ->
+              match severity with
+              | Error -> Some d
+              | _ -> None
+          )
+          diagnostics
+      in
+      match errors with
+      | [] -> List.iter Reporter.Tty.display diagnostics
+      | _ -> List.iter Reporter.Tty.display errors
+    end;
   end
 
 let json_manifest ~host ~home ~dev : string =

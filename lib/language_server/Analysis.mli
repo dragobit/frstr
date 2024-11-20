@@ -91,7 +91,7 @@ val eval :
   host: string ->
   Lsp.Uri.t ->
   Syn.tree forest ->
-  Reporter.Message.t Asai.Diagnostic.t list * Eval.result option
+  Reporter.diagnostic list * Eval.result option
 
 (** {2 Using {{!type:forest}forests}}*)
 
