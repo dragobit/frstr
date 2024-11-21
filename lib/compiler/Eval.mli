@@ -13,6 +13,7 @@ type result = {
 }
 
 val eval_tree :
+  ?quit_on_failure: bool ->
   host: string ->
   iri: iri ->
   source_path: string option ->

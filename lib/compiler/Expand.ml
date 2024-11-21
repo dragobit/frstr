@@ -433,12 +433,14 @@ let builtins =
   ]
 
 let expand_tree
-    : Env.t ->
+    : ?quit_on_failure: bool ->
+    Env.t ->
     Code.tree ->
     Reporter.diagnostic list
     * exports Unit_map.t
     * Syn.tree
   = fun
+      ?(quit_on_failure = true)
       units
       tree
     ->
@@ -447,7 +449,18 @@ let expand_tree
     let units, syn =
       Reporter.run
         ~emit: push
-        ~fatal: (fun d -> push d; Unit_map.empty, []) @@
+        ~fatal: (
+          fun d ->
+            push d;
+            if quit_on_failure then
+              begin
+                Reporter.Tty.display d;
+                exit 1
+              end
+            else
+              Unit_map.empty,
+              []
+        ) @@
         fun () ->
           let@ () = U.run ~init: units in
           let@ () = Sc.easy_run in

@@ -86,13 +86,24 @@ let parse_trees_in_dirs ~dev ?(ignore_malformed = false) dirs =
       if ignore_malformed then None
       else
         begin
-          (* FIXME: This assumes we are running the function inside the tty reporter! *)
+          (* This assumes we are running the function inside the tty reporter. *)
           Reporter.Tty.display diagnostic;
-          None
+          exit 1
         end
   with
     | exn ->
-      if ignore_malformed then None else raise exn
+      if ignore_malformed then None
+      else
+        begin
+          Reporter.Tty.display @@
+            Asai.Diagnostic.(
+              of_text
+                Error
+                Reporter.Message.Parse_error @@
+                textf "%a" Eio.Exn.pp exn
+            );
+          exit 1
+        end
 
 let export_publication ~env (publication : Job.publication) : unit =
   let vertices = F.run_datalog_query publication.query in

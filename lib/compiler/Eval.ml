@@ -722,29 +722,48 @@ let empty_result =
     jobs = []
   }
 
-let eval_tree ~host ~iri ~source_path (tree : Syn.tree) =
-  let diagnostics = ref [] in
-  let push d = diagnostics := d :: !diagnostics in
-  let res =
-    Reporter.run
-      ~emit: push
-      ~fatal: (
-        fun d ->
-          push d;
-          empty_result
-      ) @@
-      fun () ->
-        let fm = T.default_frontmatter ~iri ?source_path () in
-        let@ () = Frontmatter.run ~init: fm in
-        let@ () = Emitted_trees.run ~init: [] in
-        let@ () = Jobs.run ~init: [] in
-        let@ () = Heap.run ~init: Env.empty in
-        let@ () = Lex_env.run ~env: Env.empty in
-        let@ () = Dyn_env.run ~env: Env.empty in
-        let@ () = Host_env.run ~env: host in
-        let main = eval_tree_inner ~iri tree in
-        let side = Emitted_trees.get () in
-        let jobs = Jobs.get () in
-        { articles = main :: side; jobs }
-  in
-  !diagnostics, res
+let eval_tree
+    : ?quit_on_failure: bool ->
+    host: string ->
+    iri: iri ->
+    source_path: string option ->
+    Syn.t ->
+    Reporter.Message.t Asai.Diagnostic.t list * result
+  = fun
+      ?(quit_on_failure = true)
+      ~host
+      ~iri
+      ~source_path
+      (tree : Syn.tree)
+    ->
+    let diagnostics = ref [] in
+    let push d = diagnostics := d :: !diagnostics in
+    let res =
+      Reporter.run
+        ~emit: push
+        ~fatal: (
+          fun d ->
+            push d;
+            if quit_on_failure then
+              begin
+                Reporter.Tty.display d;
+                exit 1
+              end
+            else
+              empty_result
+        ) @@
+        fun () ->
+          let fm = T.default_frontmatter ~iri ?source_path () in
+          let@ () = Frontmatter.run ~init: fm in
+          let@ () = Emitted_trees.run ~init: [] in
+          let@ () = Jobs.run ~init: [] in
+          let@ () = Heap.run ~init: Env.empty in
+          let@ () = Lex_env.run ~env: Env.empty in
+          let@ () = Dyn_env.run ~env: Env.empty in
+          let@ () = Host_env.run ~env: host in
+          let main = eval_tree_inner ~iri tree in
+          let side = Emitted_trees.get () in
+          let jobs = Jobs.get () in
+          { articles = main :: side; jobs }
+    in
+    !diagnostics, res
