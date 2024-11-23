@@ -8,7 +8,7 @@ open Forester_core
 
 module Unit_map: Map.S with type key = string
 
-type exports = Resolver.P.data Trie.Untagged.t
+type exports = (Resolver.P.data, Asai.Range.t option) Trie.t
 
 module Env: sig
   type t = exports Unit_map.t

@@ -11,7 +11,7 @@ module Unit_map = Map.Make(String)
 module R = Resolver
 module Sc = R.Scope
 
-type exports = R.P.data Trie.Untagged.t
+type exports = (R.P.data, Asai.Range.t option) Trie.t
 
 module Env = struct
   type t = exports Unit_map.t
@@ -101,13 +101,13 @@ module Builtins = struct
     sym,
     fun () ->
       Sc.include_singleton path @@
-        Term [Range.locate_opt None (Syn.Sym sym)]
+        (Term [Range.locate_opt None (Syn.Sym sym)], None)
 
   let register_builtins builtins =
     Sc.include_subtree [] @@
     Yuujinchou.Trie.of_seq @@
     let@ path, node = Seq.map @~ List.to_seq builtins in
-    path, (R.P.Term [Range.locate_opt None node], ())
+    path, (R.P.Term [Range.locate_opt None node], None)
 
   module Transclude = struct
     let expanded_sym, alloc_expanded = create_sym ["transclude"; "expanded"]
@@ -203,7 +203,7 @@ let rec expand : Code.t -> Syn.t = function
       let var = Range.{ value = Syn.Var sym; loc } in
       begin
         let@ self = Option.iter @~ self in
-        Sc.import_singleton self @@ R.P.Term [var]
+        Sc.import_singleton self @@ (R.P.Term [var], loc)
       end;
       sym, List.map expand_method methods
     in
@@ -217,8 +217,8 @@ let rec expand : Code.t -> Syn.t = function
       let super_var = Range.locate_opt None @@ Syn.Var super_sym in
       begin
         let@ self = Option.iter @~ self in
-        Sc.import_singleton self @@ Term [self_var];
-        Sc.import_singleton (self @ ["super"]) @@ Term [super_var]
+        Sc.import_singleton self @@ (Term [self_var], loc);
+        Sc.import_singleton (self @ ["super"]) @@ (Term [super_var], loc)
       end;
       self_sym, super_sym, List.map expand_method methods
     in
@@ -250,19 +250,19 @@ let rec expand : Code.t -> Syn.t = function
   | { value = Let (a, bs, def); loc } :: rest ->
     let lam = expand_lambda loc (bs, def) in
     let@ () = Sc.section [] in
-    Sc.import_singleton a @@ Term [lam];
+    Sc.import_singleton a @@ (Term [lam], loc);
     expand rest
   | { value = Def (path, xs, body); loc } :: rest ->
     let lam = expand_lambda loc (xs, body) in
-    Sc.include_singleton path @@ Term [lam];
+    Sc.include_singleton path @@ (Term [lam], loc);
     expand rest
-  | { value = Decl_xmlns (prefix, xmlns); _ } :: rest ->
+  | { value = Decl_xmlns (prefix, xmlns); loc } :: rest ->
     let path = ["xmlns"; prefix] in
-    Sc.include_singleton path @@ Xmlns { prefix; xmlns };
+    Sc.include_singleton path @@ (Xmlns { prefix; xmlns }, loc);
     expand rest
   | { value = Alloc path; loc } :: rest ->
     let symbol = Symbol.named path in
-    Sc.include_singleton path @@ Term [Range.locate_opt loc (Syn.Sym symbol)];
+    Sc.include_singleton path @@ (Term [Range.locate_opt loc (Syn.Sym symbol)], loc);
     expand rest
   | { value = Comment _; _ } :: rest ->
     expand rest
@@ -279,7 +279,7 @@ and expand_lambda loc (xs, body) =
     let@ strategy, x = List.map @~ xs in
     let sym = Symbol.named x in
     let var = Range.locate_opt None @@ Syn.Var sym in
-    Sc.import_singleton x @@ Term [var];
+    Sc.import_singleton x @@ (Term [var], loc);
     strategy, sym
   in
   Range.{ value = Syn.Fun (syms, expand body); loc }
@@ -323,10 +323,10 @@ and expand_ident loc path =
       "path %a could not be resolved"
       Sc.pp_path
       path
-  | Some (Term x, ()), _ ->
+  | Some (Term x, _), _ ->
     let relocate Range.{ value; _ } = Range.{ value; loc } in
     List.map relocate x
-  | Some (Xmlns { xmlns; prefix }, ()), _ ->
+  | Some (Xmlns { xmlns; prefix }, _), _ ->
     Reporter.fatalf
       ?loc
       Resolution_error
@@ -341,7 +341,7 @@ and expand_xml_ident loc (prefix, uname) =
   | None -> { xmlns = None; prefix = ""; uname }
   | Some prefix ->
     match Sc.resolve ["xmlns"; prefix] with
-    | Some (Xmlns { xmlns; prefix }, ()) ->
+    | Some (Xmlns { xmlns; prefix }, loc) ->
       { xmlns = Some xmlns; prefix = prefix; uname }
     | _ ->
       Reporter.fatalf

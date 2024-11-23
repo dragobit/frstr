@@ -11,14 +11,15 @@ module State = Analysis.State
 module L = Lsp.Types
 module F = Analysis.F
 module PT = Analysis.PT
+module Unit_map = Forester_compiler.Expand.Unit_map
 
 let compute
     ({ query = _; _ }: L.WorkspaceSymbolParams.t)
   =
   let server = State.get () in
-  let symbols =
-    let forest = Analysis.to_table server.parsed in
-    forest
+  let trees =
+    server.parsed
+    |> Analysis.to_table
     |> Hashtbl.to_seq_keys
     |> Seq.map
       (
@@ -56,4 +57,102 @@ let compute
       )
     |> List.of_seq
   in
-  Some symbols
+  let symbols =
+    let open Forester_compiler in
+    let resolver = Analysis.make_resolver ~host: server.config.host server.expanded in
+    server.expanded
+    |> Analysis.units
+    |> Unit_map.to_seq
+    |> Seq.concat_map
+      (
+        fun ((addr, exports): string * _) ->
+          exports
+          |> Trie.to_seq
+          |> Seq.filter_map
+            (
+              fun (path, data) ->
+                let location =
+                  let range =
+                    snd data
+                    |> Lsp_shims.Loc.lsp_range_of_range
+                  in
+                  let iri = Iri_scheme.user_iri ~host: server.config.host addr in
+                  match Hashtbl.find_opt resolver iri with
+                  | Some uri ->
+                    Some (L.Location.{ range; uri })
+                  | None -> None
+                in
+                let kind =
+                  match data with
+                  | (Resolver.P.Xmlns _, _loc) ->
+                    L.SymbolKind.File
+                  | (Resolver.P.Term syn, _loc) ->
+                    match (List.hd syn).value with
+                    | Syn.Fun (_, _) -> Function
+                    | Syn.Text _ -> String
+                    | Syn.Verbatim _ -> String
+                    | Syn.Var _ -> Variable
+                    | Syn.Title
+                    | Syn.Taxon
+                    | Syn.Meta
+                    | Syn.Attribution (_, _)
+                    | Syn.Tag _
+                    | Syn.Date
+                    | Syn.Number ->
+                      Field
+                    | Syn.Object _ -> Object
+                    | Syn.Group (_, _)
+                    | Syn.Math (_, _)
+                    | Syn.Link _
+                    | Syn.Subtree (_, _)
+                    | Syn.Sym _
+                    | Syn.Put (_, _, _)
+                    | Syn.Default (_, _, _)
+                    | Syn.Get _
+                    | Syn.Xml_tag (_, _, _)
+                    | Syn.TeX_cs _
+                    | Syn.Prim _
+                    | Syn.Patch _
+                    | Syn.Call (_, _)
+                    | Syn.Query_polarity _
+                    | Syn.Query_mode _
+                    | Syn.Results_of_query
+                    | Syn.Query_rel _
+                    | Syn.Query_isect
+                    | Syn.Query_union
+                    | Syn.Query_compl
+                    | Syn.Query_isect_fam
+                    | Syn.Query_union_fam
+                    | Syn.Query_isect_fam_rel
+                    | Syn.Query_union_fam_rel
+                    | Syn.Query_builtin (_, _)
+                    | Syn.Transclude
+                    | Syn.Embed_tex
+                    | Syn.Ref
+                    | Syn.Parent
+                    | Syn.Dx_sequent (_, _)
+                    | Syn.Dx_query (_, _, _)
+                    | Syn.Dx_prop (_, _)
+                    | Syn.Dx_var _
+                    | Syn.Dx_const (_, _)
+                    | Syn.Dx_execute
+                    | Syn.Route_asset
+                    | Syn.Publish_results_of_query ->
+                      L.SymbolKind.File
+                in
+                match location with
+                | None -> None
+                | Some location ->
+                  Some
+                    (
+                      L.SymbolInformation.create
+                        ~kind
+                        ~location
+                        ~name: (Format.asprintf "%a" Resolver.Scope.pp_path path)
+                        ()
+                    )
+            )
+      )
+    |> List.of_seq
+  in
+  Some (trees @ symbols)

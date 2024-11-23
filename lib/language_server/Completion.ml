@@ -73,7 +73,7 @@ let insert_text path = String.concat "/" path
 
 let make
     : Yuujinchou.Trie.path
-    * (Resolver.P.data * unit) ->
+    * (Resolver.P.data * Asai.Range.t option) ->
     L.CompletionItem.t option
   = fun (path, (data, _)) ->
     match data with
@@ -163,7 +163,7 @@ let compute
       |> List.append
         (
           Expand.builtins
-          |> List.map (fun (a, b) -> (a, (Resolver.P.Term [Range.locate_opt None b], ())))
+          |> List.map (fun (a, b) -> (a, (Resolver.P.Term [Range.locate_opt None b], None)))
           |> List.filter_map make
         )
     in
