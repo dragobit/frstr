@@ -15,6 +15,7 @@ module Forest_config = struct
     assets: string list;
     foreign: string list;
     theme: string;
+    identifications : (string * string) list
   }
   [@@deriving show, repr]
 end
@@ -27,6 +28,7 @@ let default_forest_config : Forest_config.t =
     foreign = [];
     theme = "theme";
     home = None;
+    identifications = []
   }
 
 let parse_forest_config_file filename =
@@ -75,4 +77,13 @@ let parse_forest_config_file filename =
       Option.value ~default: default_forest_config.theme @@
         get tbl (forest |-- key "theme" |-- string)
     in
-    Forest_config.{ host; assets; trees; foreign; theme; home }
+    let identifications = 
+      Option.value ~default: default_forest_config.identifications @@ 
+      let@ identifications_table = Option.map @~ get tbl (forest |-- key "identifications" |-- table) in
+      let@ key, value = List.filter_map @~ Toml.Types.Table.bindings identifications_table in
+      let key_string = Toml.Types.Table.Key.to_string key in
+      let sanitised_key_string = Str.(global_replace (regexp "\"") "" key_string) in
+      let@ value_string = Option.map @~ get value string in
+      sanitised_key_string, value_string
+    in
+    Forest_config.{ host; assets; trees; foreign; theme; home; identifications }

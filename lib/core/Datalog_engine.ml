@@ -6,7 +6,6 @@
 
 module T = Types
 module D = Datalog.Default
-(* BottomUp.Make(struct include Vertex let to_string = show end) *)
 
 type relation = string
 type vertex = Vertex.t
@@ -17,19 +16,20 @@ type var = int
 
 let symbol_of_string str = D.StringSymbol.make str
 
-let vertex_tbl = Hashtbl.create 1000
+let identify_vertices source target = Union_find.identify source target
+
+let vertex_encoding_table = Hashtbl.create 1000
 
 let pack_vertex vtx : D.symbol =
-  let encoding = symbol_of_string @@ string_of_int @@ Vertex.hash vtx in
+  let encoding = symbol_of_string @@ string_of_int @@ Vertex.hash @@ Union_find.find vtx in
   begin
-    match Hashtbl.find_opt vertex_tbl encoding with
+    match Hashtbl.find_opt vertex_encoding_table encoding with
     | Some _ -> ()
-    | None ->
-      Hashtbl.add vertex_tbl encoding vtx
+    | None -> Hashtbl.add vertex_encoding_table encoding vtx
   end;
   encoding
 
-let unpack_vertex str = Hashtbl.find_opt vertex_tbl str
+let unpack_vertex str = Hashtbl.find_opt vertex_encoding_table str
 
 let var_of_string = String.hash
 

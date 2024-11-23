@@ -149,7 +149,14 @@ let export_publication ~env (publication : Job.publication) : unit =
       Eio.Path.(dir / filename)
       blob
 
-let plant_raw_forest_from_dirs ~env ~host ~dev ~tree_dirs ~asset_dirs ~foreign_paths : unit =
+let plant_raw_forest_from_dirs ~env ~host ~dev ~tree_dirs ~asset_dirs ~foreign_paths ~identifications : unit =
+  begin 
+    let@ source, target = List.iter @~ identifications in
+    let base = Iri_scheme.base_iri ~host in
+    let source_iri = Iri.resolve ~normalize:true ~base @@ Iri.of_string source in
+    let target_iri = Iri.resolve ~normalize:true ~base @@ Iri.of_string target in
+    F.install_identification source_iri target_iri
+  end;
   begin
     let@ path = List.iter @~ foreign_paths in
     let path_str = EP.native_exn path in

@@ -12,6 +12,7 @@ module Forest_config: sig
     assets: string list;
     foreign: string list;
     theme: string;
+    identifications: (string * string) list
   }
   [@@deriving show]
 end

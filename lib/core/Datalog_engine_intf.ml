@@ -10,6 +10,8 @@ module type S = sig
   type term
   type literal
   type clause
+  
+  val identify_vertices : vertex -> vertex -> unit
 
   type var
   val var_of_string : string -> var
