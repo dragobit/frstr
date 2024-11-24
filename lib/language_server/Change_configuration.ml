@@ -5,7 +5,6 @@
  *
  *)
 
-module State = Analysis.State
 module L = Lsp.Types
 module RPC = Jsonrpc
 

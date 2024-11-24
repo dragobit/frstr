@@ -7,8 +7,8 @@
 
 open Forester_core
 open Forester_compiler
+open Forester_frontend
 
-module State = Analysis.State
 module L = Lsp.Types
 module F = Analysis.F
 module PT = Analysis.PT
@@ -20,9 +20,9 @@ let compute (params : L.DocumentLinkParams.t) =
   match params with
   | { textDocument; _ } ->
     let server = State.get () in
-    let resolver = Analysis.make_resolver ~host: server.config.host server.parsed in
+    let resolver = Compiler.make_resolver ~host: server.config.host server.parsed in
     let links =
-      match Analysis.get textDocument.uri server.parsed with
+      match Compiler.get textDocument.uri server.parsed with
       | Some tree ->
         begin
           tree.code

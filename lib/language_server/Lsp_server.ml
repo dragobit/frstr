@@ -7,8 +7,6 @@
 
 open Lsp_error
 
-module State = Analysis.State
-
 module L = Lsp.Types
 module RPC = Jsonrpc
 module Lsp_Request = Lsp.Client_request
@@ -32,6 +30,8 @@ module Handlers = struct
   module Semantic_tokens = Semantic_tokens
   module Workspace_symbols = Workspace_symbols
 end
+
+module Semantic_tokens = Semantic_tokens
 
 let () =
   Printexc.register_printer @@
@@ -95,6 +95,8 @@ module Request = struct
       | CallHierarchyIncomingCalls params -> Call_hierarchy.incoming params
       | CallHierarchyOutgoingCalls params -> Call_hierarchy.outgoing params
       | TextDocumentCodeLens params -> Code_lens.compute params
+      | SemanticTokensFull params -> Semantic_tokens.on_full_request params
+      | SemanticTokensDelta params -> Semantic_tokens.on_delta_request params
       | _ ->
         raise @@ Lsp_error (Unknown_request mthd)
 

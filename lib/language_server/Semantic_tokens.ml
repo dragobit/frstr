@@ -7,9 +7,9 @@
 
 open Forester_core
 open Forester_compiler
+open Forester_frontend
 
 module L = Lsp.Types
-module State = Analysis.State
 
 module Token_type = struct
   type t = L.SemanticTokenTypes.t
@@ -236,7 +236,7 @@ let semantic_tokens code =
 
 let tokenize_document (textDocument : L.TextDocumentIdentifier.t) =
   let server = State.get () in
-  let doc = Analysis.get textDocument.uri server.parsed in
+  let doc = Compiler.get textDocument.uri server.parsed in
   match doc with
   | None -> None
   | Some tree ->

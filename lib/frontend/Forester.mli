@@ -27,7 +27,6 @@ val plant_assets :
 val plant_raw_forest_from_dirs :
   env: env ->
   host: string ->
-  dev: bool ->
   tree_dirs: dir list ->
   asset_dirs: dir list ->
   foreign_paths: dir list ->

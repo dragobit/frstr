@@ -1,0 +1,21 @@
+(*
+ * SPDX-FileCopyrightText: 2024 The Forester Project Contributors
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ *)
+
+open Forester_frontend
+open Forester_compiler
+
+type server = {
+  env: Eio_unix.Stdenv.base;
+  config: Forester_frontend.Config.Forest_config.t;
+  lsp_io: LspEio.io;
+  should_shutdown: bool;
+  documents: Lsp.Text_document.t Compiler.forest;
+  parsed: Code.tree Compiler.forest;
+  expanded: Syn.t Compiler.forest;
+}
+
+include Algaeff.State.Make(struct type t = server end)

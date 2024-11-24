@@ -5,7 +5,8 @@
  *
  *)
 
-module State = Analysis.State
+open Forester_frontend
+
 module L = Lsp.Types
 
 let compute
@@ -18,13 +19,5 @@ let compute
       ~position_encoding: `UTF16
       params
   in
-  Analysis.plant uri document server.documents;
+  Compiler.plant uri document server.documents;
   Diagnostics.compute ~host document
-
-(* let reparsed = Analysis.reparse ~host document server.parsed in *)
-(* let parsing_diagnostics = Analysis.get_diagnostics uri server.parsed in *)
-(* let expn = Analysis.expand ~uri ~host server.parsed in *)
-(* let expn_diagnostics = Analysis.get_diagnostics uri expn in *)
-(* let eval_diagnostics, _result = Analysis.eval ~host: server.config.host uri expn in *)
-(* State.set { server with parsed = reparsed; expanded = expn }; *)
-(* Publish.publish uri (parsing_diagnostics @ expn_diagnostics @ eval_diagnostics) *)

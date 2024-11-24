@@ -7,7 +7,6 @@
 
 open Lsp_error
 
-module State = Analysis.State
 module L = Lsp.Types
 
 (* This function is mainly decodes the arguments to the command*)

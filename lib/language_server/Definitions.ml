@@ -6,8 +6,8 @@
  *)
 
 open Forester_core
+open Forester_frontend
 
-module State = Analysis.State
 module L = Lsp.Types
 
 let (let*) = Option.bind
@@ -24,8 +24,8 @@ let compute
   } ->
     let server = State.get () in
     let codes = server.parsed in
-    let resolver = Analysis.make_resolver ~host: server.config.host codes in
-    let* { code; _ } = Analysis.get textDocument.uri codes in
+    let resolver = Compiler.make_resolver ~host: server.config.host codes in
+    let* { code; _ } = Compiler.get textDocument.uri codes in
     let* addr = Analysis.addr_at ~position code in
     let iri = Iri_scheme.user_iri ~host: server.config.host addr in
     let* uri = Hashtbl.find_opt resolver iri in

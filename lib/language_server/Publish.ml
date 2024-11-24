@@ -7,8 +7,8 @@
 
 open Forester_prelude
 open Forester_core
+open Forester_frontend
 
-module State = Analysis.State
 module L = Lsp.Types
 module Lsp_Diagnostic = Lsp.Types.Diagnostic
 module Broadcast = Lsp.Server_notification
@@ -33,7 +33,7 @@ let render_lsp_diagnostic (uri : L.DocumentUri.t) (diag : diagnostic) : Lsp_Diag
   let severity = Lsp_shims.Diagnostic.lsp_severity_of_severity @@ diag.severity in
   let code = `String (Reporter.Message.short_code diag.message) in
   let source =
-    match Analysis.get uri (State.get ()).documents with
+    match Compiler.get uri (State.get ()).documents with
     | None -> None
     | Some doc ->
       Some (Lsp.Text_document.text doc)

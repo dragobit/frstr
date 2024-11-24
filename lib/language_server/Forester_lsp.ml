@@ -5,12 +5,12 @@
  *
  *)
 
-module State = Analysis.State
-module Analysis = Analysis
 module L = Lsp.Types
 module RPC = Jsonrpc
 module Server = Lsp_server
-module EP = Eio.Path
+module Analysis = Analysis
+
+open Forester_frontend
 
 open Server
 open Lsp_error
@@ -111,8 +111,6 @@ let supports_utf8_encoding (init_params : L.InitializeParams.t) =
   in
   List.mem L.PositionEncodingKind.UTF8 position_encodings
 
-module R = Lsp.Client_request
-
 (** Perform the LSP initialization handshake.
     https://microsoft.github.io/language-server-protocol/specifications/specification-current/#initialize *)
 let initialize () =
@@ -183,14 +181,15 @@ let rec event_loop () =
 let start ~env ~(config : Forester_frontend.Config.Forest_config.t) =
   let lsp_io = LspEio.init env in
   let host = config.host in
-  let documents = Analysis.load ~env config in
-  let parsed = Analysis.parse ~host documents in
-  let resolver = Analysis.make_resolver ~host parsed in
-  let expanded = Analysis.expand ~host ~resolver parsed in
-  let evaluated = Analysis.eval_all ~host expanded in
-  Analysis.plant_articles evaluated;
+  let tree_dirs = Eio_util.paths_of_dirs ~env config.trees in
+  let documents = Compiler.load tree_dirs in
+  let parsed = Compiler.parse ~host documents in
+  let resolver = Compiler.make_resolver ~host parsed in
+  let expanded = Compiler.expand ~host ~resolver parsed in
+  let evaluated = Compiler.eval_all ~host expanded in
+  Compiler.plant_articles evaluated;
   let init =
-    Analysis.{
+    State.{
       env;
       lsp_io;
       config;

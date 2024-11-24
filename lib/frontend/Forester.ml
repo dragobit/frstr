@@ -135,7 +135,7 @@ let plant_assets ~env ~host ~asset_dirs =
   let iri = Forester_compiler.Asset_router.install ~host ~source_path ~content in
   F.plant_resource @@ T.Asset { iri; host; content }
 
-let plant_raw_forest_from_dirs ~env ~host ~dev ~tree_dirs ~asset_dirs ~foreign_paths : unit =
+let plant_raw_forest_from_dirs ~env ~host ~tree_dirs ~asset_dirs ~foreign_paths : unit =
   begin
     let@ path = List.iter @~ foreign_paths in
     let path_str = EP.native_exn path in
@@ -151,18 +151,40 @@ let plant_raw_forest_from_dirs ~env ~host ~dev ~tree_dirs ~asset_dirs ~foreign_p
     | exception exn ->
       Reporter.fatalf Parse_error "Encountered unknown error while decoding foreign forest blob: %s" (Printexc.to_string exn)
   end;
-  let parsed_trees = parse_trees_in_dirs ~dev tree_dirs in
   plant_assets ~env ~host ~asset_dirs;
   begin
     let@ () = Reporter.profile "Expand, evaluate, and analyse forest" in
-    let articles, publications, diagnostics = Forest_reader.read_trees ~host ~env parsed_trees in
+    let@ result, diagnostics
+      =
+      List.iter @~
+        (
+          tree_dirs
+          |> Compiler.load
+          |> Compiler.parse ~host
+          |> Compiler.expand ~host
+          |> Compiler.eval_all ~host
+          |> Compiler.get_results
+          |> Hashtbl.to_seq_values
+          |> List.of_seq
+        )
+    in
+    let@ { articles; jobs } = Option.iter @~ result in
+    begin
+      let@ job = List.iter @~ jobs in
+      match Range.(job.value) with
+      | Job.LaTeX_to_svg { hash; source; content } ->
+        let svg = Build_latex.latex_to_svg ~env ?loc: job.loc source in
+        let frontmatter = T.default_frontmatter ~iri: (Iri_scheme.hash_iri ~host hash) () in
+        let mainmatter = content ~svg in
+        let backmatter = T.Content [] in
+        let article = T.{ frontmatter; mainmatter; backmatter } in
+        F.plant_resource @@ T.Article article
+      | Job.Publish publication ->
+        export_publication ~env publication
+    end;
     begin
       let@ article = List.iter @~ articles in
       F.plant_resource @@ T.Article article
-    end;
-    begin
-      let@ publication = List.iter @~ publications in
-      export_publication ~env publication
     end;
     begin
       let non_fatal =

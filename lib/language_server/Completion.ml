@@ -7,8 +7,8 @@
 
 open Forester_core
 open Forester_compiler
+open Forester_frontend
 
-module State = Analysis.State
 module L = Lsp.Types
 module F = Analysis.F
 module PT = Analysis.PT
@@ -110,7 +110,7 @@ let compute
     let server = State.get () in
     let addr_items () =
       server.parsed
-      |> Analysis.to_table
+      |> Compiler.to_table
       |> Hashtbl.to_seq_values
       |> Seq.filter_map
         (
@@ -147,7 +147,7 @@ let compute
       (* TODO: If the selected item is not in scope in the current tree, auto-import it.
          reference: https://github.com/rust-lang/rust-analyzer/blob/fc98e0657abf3ce07eed513e38274c89bbb2f8ad/crates/ide-assists/src/handlers/auto_import.rs#L15
          *)
-      let units = Analysis.units server.expanded in
+      let units = Compiler.units server.expanded in
       units
       |> Expand.Unit_map.to_list
       |> List.map snd

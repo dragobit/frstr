@@ -5,6 +5,8 @@
  *
  *)
 
+module Semantic_tokens = Semantic_tokens
+
 (** The portion of the protocol that is currently supported by the forester language server.
 *)
 module Handlers: sig
@@ -111,7 +113,7 @@ val send : Jsonrpc.Packet.t -> unit
 val should_shutdown : unit -> bool
 val initiate_shutdown : unit -> unit
 
-val run : init: Analysis.server -> (unit -> 'a) -> 'a
+val run : init: State.server -> (unit -> 'a) -> 'a
 
 module Request: sig
   type packed = Lsp.Client_request.packed

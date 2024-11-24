@@ -7,8 +7,8 @@
 
 open Forester_core
 open Forester_compiler
+open Forester_frontend
 
-module State = Analysis.State
 module L = Lsp.Types
 module T = Types
 
@@ -16,7 +16,7 @@ let compute (params : L.DocumentHighlightParams.t) =
   match params with
   | { textDocument; _ } ->
     let server = State.get () in
-    match Analysis.get textDocument.uri server.parsed with
+    match Compiler.get textDocument.uri server.parsed with
     | None -> None
     | Some tree ->
       let highlights =

@@ -6,8 +6,9 @@
  *)
 
 open Forester_core
+open Forester_frontend
 
-module State = Analysis.State
+(* module State = Analysis.State *)
 module L = Lsp.Types
 module F = Analysis.F
 module PT = Analysis.PT
@@ -19,7 +20,7 @@ let compute
   let server = State.get () in
   let trees =
     server.parsed
-    |> Analysis.to_table
+    |> Compiler.to_table
     |> Hashtbl.to_seq_keys
     |> Seq.map
       (
@@ -59,9 +60,9 @@ let compute
   in
   let symbols =
     let open Forester_compiler in
-    let resolver = Analysis.make_resolver ~host: server.config.host server.expanded in
+    let resolver = Compiler.make_resolver ~host: server.config.host server.expanded in
     server.expanded
-    |> Analysis.units
+    |> Compiler.units
     |> Unit_map.to_seq
     |> Seq.concat_map
       (

@@ -6,8 +6,8 @@
  *)
 
 open Forester_core
+open Forester_frontend
 
-module State = Analysis.State
 module L = Lsp.Types
 module F = Analysis.F
 module PT = Analysis.PT
@@ -21,7 +21,7 @@ let compute (params : L.InlayHintParams.t) : L.InlayHint.t list option =
     _;
   } ->
     let server = State.get () in
-    match Analysis.get textDocument.uri server.parsed with
+    match Compiler.get textDocument.uri server.parsed with
     | None ->
       (* Eio.traceln "none"; *)
       None
