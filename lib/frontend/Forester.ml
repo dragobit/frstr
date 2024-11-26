@@ -11,14 +11,17 @@ open Forester_compiler
 
 module M = Iri_map
 module T = Types
-module F = Forest.Make(Forest_graphs.Make ())
+module F = Forest.Make(Forest_graphs.Make ())(struct let resources = None end)
 module FU = Forest_util.Make(F)
 module PT = Plain_text_client.Make(F)(Plain_text_client.Default_params)
+
 module C = T.Comparators(PT)
 module EP = Eio.Path
 
 type env = Eio_unix.Stdenv.base
 type dir = Eio.Fs.dir_ty EP.t
+
+type format = JSON | HTML | XML
 
 let (let*) = Option.bind
 
@@ -134,6 +137,76 @@ let plant_assets ~env ~host ~asset_dirs =
   let content = EP.load EP.(cwd / source_path) in
   let iri = Forester_compiler.Asset_router.install ~host ~source_path ~content in
   F.plant_resource @@ T.Asset { iri; host; content }
+
+let render_tree ~env ~host ~tree_dirs ~asset_dirs ~addr ~format : unit =
+  let@ () = Reporter.silence in
+  let tree_dirs = Eio_util.paths_of_dirs ~env tree_dirs in
+  let asset_dirs = Eio_util.paths_of_dirs ~env asset_dirs in
+  plant_assets ~env ~host ~asset_dirs;
+  let resolver = Compiler.resolver_of_tree_dirs ~host tree_dirs in
+  let iri = Iri_scheme.user_iri ~host addr in
+  match Compiler.resolve_tree resolver iri with
+  | None ->
+    let d =
+      Asai.Diagnostic.makef
+        Error
+        (Reporter.Message.Tree_not_found iri)
+        "Could not find tree %s."
+        addr
+    in
+    Reporter.Tty.display d
+  | Some tree ->
+    let analysis =
+      Compiler.analyse
+        ~host
+        ~follow: (`Deep iri)
+        resolver
+    in
+    match analysis with
+    | Either.Left graph ->
+      Format.printf "%i\n" (Import_graph.nb_vertex graph)
+    | Either.Right forest ->
+      let expanded = Compiler.expand ~host forest in
+      let evaluated = Compiler.eval_all ~host expanded in
+      (* Compiler.plant_articles evaluated; *)
+      match Option.map Lsp.Uri.of_path tree.source_path with
+      | None -> ()
+      | Some uri ->
+        match Compiler.get uri evaluated with
+        | None -> Format.printf "could not find %a" pp_iri iri
+        | Some { articles; _ } ->
+          let module P = struct let host = host let home = None end in
+          let module FF = (val Compiler.to_legacy_forest evaluated) in
+          let article =
+            List.find
+              (
+                fun T.{ frontmatter = { iri = iri'; _; }; _; } -> iri' = Some iri
+              )
+              articles
+          in
+          match format with
+          | XML ->
+            let module X = Legacy_xml_client.Make(P)(FF)() in
+            let xml = X.render_article article in
+            Format.printf
+              "%a"
+              (Pure_html.pp_xml ~header: false)
+              xml
+          | JSON
+          | HTML ->
+            let module H = Htmx_client.Make(struct
+              let host = host
+              let home = None
+            end)(FF)() in
+            let html =
+              try
+                H.render_article article
+              with
+                | _exn ->
+                  Eio.traceln "%a\n" Eio.Exn.pp _exn;
+                  Pure_html.HTML.html [] []
+            in
+            Format.printf "%a\n" Pure_html.pp html
 
 let plant_raw_forest_from_dirs ~env ~host ~tree_dirs ~asset_dirs ~foreign_paths : unit =
   begin

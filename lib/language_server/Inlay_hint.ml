@@ -9,8 +9,6 @@ open Forester_core
 open Forester_frontend
 
 module L = Lsp.Types
-module F = Analysis.F
-module PT = Analysis.PT
 
 let (let*) = Option.bind
 
@@ -21,9 +19,10 @@ let compute (params : L.InlayHintParams.t) : L.InlayHint.t list option =
     _;
   } ->
     let server = State.get () in
+    let module F = (val server.forest) in
+    let module PT = Forester_forest.Plain_text_client.Make(F)(Forester_forest.Plain_text_client.Default_params) in
     match Compiler.get textDocument.uri server.parsed with
     | None ->
-      (* Eio.traceln "none"; *)
       None
     | Some { code; _ } ->
       F.get_all_resources ()

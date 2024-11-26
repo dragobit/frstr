@@ -12,12 +12,23 @@ open Forester_compiler
 module T = Types
 module EP = Eio.Path
 module G = Forester_forest.Forest_graphs.Make ()
-module F = Forester_forest.Forest.Make(G)
 
 exception Impossible
 
 type uri = Lsp.Uri.t
 type diagnostic = Reporter.diagnostic
+
+let parse_path path =
+  let content = EP.load path in
+  let path = EP.native_exn path |> Unix.realpath in
+  Parse.parse ~source: (`File path) (Lexing.from_string content)
+
+let parse_from = function
+  | `String s -> Parse.parse_string ?source: None s
+  | `Eio_path p -> parse_path p
+  | `Text_document d ->
+    let source = Lsp.Text_document.documentUri d |> Lsp.Uri.to_string in
+    Parse.parse_string ~source: (`File source) (Lsp.Text_document.text d)
 
 type _ forest =
   | Raw : (Lsp.Uri.t, Lsp.Text_document.t) Hashtbl.t -> Lsp.Text_document.t forest
@@ -27,6 +38,45 @@ type _ forest =
     * (Lsp.Uri.t, Syn.t option * diagnostic list) Hashtbl.t ->
       Syn.t forest
   | Final : (Lsp.Uri.t, Eval.result option * diagnostic list) Hashtbl.t -> Eval.result forest
+
+type _ resolver =
+  | Code : (iri, Code.tree) Hashtbl.t -> Code.tree resolver
+  | Path : (iri, Eio.Fs.dir_ty Eio.Path.t) Hashtbl.t -> Eio.Fs.dir_ty Eio.Path.t resolver
+
+let resolver_of_tree_dirs ~host tree_dirs =
+  let tbl =
+    tree_dirs
+    |> Forest_scanner.scan_directories
+    |> Seq.map
+      (
+        fun path ->
+          let iri =
+            Eio.Path.native_exn path
+            |> Util.path_to_iri ~host
+          in
+          (iri, path)
+      )
+    |> Hashtbl.of_seq
+  in
+  Path tbl
+
+let resolve_tree
+    : type a. a resolver -> iri -> Code.tree option
+  = fun resolver iri ->
+    match resolver with
+    | Code tbl -> Hashtbl.find_opt tbl iri
+    | Path tbl ->
+      match Hashtbl.find_opt tbl iri with
+      | None -> None
+      | Some path ->
+        match parse_from (`Eio_path path) with
+        | Error _ ->
+          None
+        | Ok code ->
+          let@ _, basename = Option.bind @@ EP.split path in
+          let source_path = path |> EP.native_exn |> Unix.realpath |> Option.some in
+          let addr = Some (Filename.chop_extension basename) in
+          Some Code.{ code; source_path; addr }
 
 let get
     : type a. Lsp.Uri.t -> a forest -> a option
@@ -97,6 +147,34 @@ let to_table : type a. a forest -> (_, a) Hashtbl.t = fun forest ->
         f;
       t
 
+let to_legacy_forest
+    : Eval.result forest ->
+    (module Forester_forest.Forest.S)
+  = fun forest ->
+    let resources =
+      forest
+      |> to_table
+      |> Hashtbl.to_seq
+      |> Seq.concat_map
+        (
+          fun (_, result) ->
+            Eval.(result.articles)
+            |> List.filter_map
+              (
+                fun article ->
+                  match T.(article.frontmatter.iri) with
+                  | Some iri ->
+                    Some (iri, T.Article article)
+                  | None -> None
+              )
+            |> List.to_seq
+        )
+      |> Hashtbl.of_seq
+    in
+    let module P = struct let resources = Some resources end in
+    let module Graphs = Forester_forest.Forest_graphs.Make () in
+    (module Forester_forest.Forest.Make(Graphs)(P))
+
 let host
     : Code.tree forest -> string
   = fun forest ->
@@ -116,20 +194,22 @@ let tbl_to_resolver ~host uris =
   |> Hashtbl.of_seq
 
 let make_resolver
-    : type a. host: string -> a forest -> (iri, Lsp.Uri.t) Hashtbl.t
+    : type a b. host: string ->
+    a forest ->
+    (iri, Lsp.Uri.t) Hashtbl.t
   = fun ~host forest ->
     forest
     |> to_table
     |> tbl_to_resolver ~host
 
 let analyse
-    : host: string ->
-    ?follow: [`Shallow of uri | `Deep of uri] ->
-    Code.tree forest ->
-    Import_graph.t
-  = fun ~host ?follow forest ->
+    : type a. host: string ->
+    ?follow: [`Shallow of iri | `Deep of iri] ->
+    a resolver ->
+    (Import_graph.t, Code.tree forest) Either.t
+  = fun ~host ?follow resolver ->
     let gph = Import_graph.create () in
-    let resolver = if Option.is_some follow then Some (make_resolver ~host forest) else None in
+    let parsed_trees = Hashtbl.create 1000 in
     let rec analyse_tree roots addr code =
       let roots =
         Option.fold
@@ -151,28 +231,23 @@ let analyse
           match follow with
           | None | Some (`Shallow _) -> ()
           | Some (`Deep _) ->
-            let dep_iri = Iri_scheme.user_iri ~host addr in
-            begin
-              match resolver with
-              | None -> ()
-              | Some resolver ->
-                (* If [analyse] receives the optional [uri] argument, we only want to
-                   analyse the dependencies of that tree, rather than iterating over
-                   the entire hash table. This is checked again below, I should think
-                   about the redundancy...
-                 *)
-                match Hashtbl.find_opt resolver dep_iri with
+            let dep_iri = Iri_scheme.user_iri ~host dep in
+            match resolve_tree resolver dep_iri with
+            | None ->
+              Eio.traceln "failed to resolve %a" pp_iri dep_iri;
+              ()
+            | Some tree ->
+              begin
+                match tree.source_path with
+                | Some path ->
+                  let uri = path |> Unix.realpath |> Lsp.Uri.of_path in
+                  Hashtbl.add
+                    parsed_trees
+                    uri
+                    (Some tree, []);
                 | None -> ()
-                | Some dep_uri ->
-                  let dep_code = get dep_uri forest in
-                  begin
-                    match dep_code with
-                    | Some { code; _ } ->
-                      Import_graph.add_edge gph dep addr;
-                      analyse_code [addr] code
-                    | _ -> ()
-                  end;
-            end
+              end;
+              analyse_tree [] tree.addr tree.code
         end
       | Subtree (addr, code) -> analyse_tree roots addr code
       | Scope code | Namespace (_, code) | Group (_, code) | Math (_, code) | Let (_, _, code) | Fun (_, code) | Def (_, _, code) ->
@@ -195,29 +270,60 @@ let analyse
     in
     begin
       match follow with
-      (* No specific uri to analyse. Just analyse the whole forest then.*)
       | None ->
-        Hashtbl.iter
-          (
-            fun
-                _
-                Code.{ code; addr; _ }
-              ->
-              analyse_tree [] addr code
-          )
-          (forest |> to_table);
-        gph
-      | Some (`Deep uri)
-      | Some (`Shallow uri) ->
         begin
-          match get uri forest with
-          | Some tree ->
+          match resolver with
+          | Code tbl ->
+            Hashtbl.iter
+              (
+                fun _ (tree : Code.tree) ->
+                  analyse_tree [] tree.addr tree.code
+              )
+              tbl
+          | Path tbl ->
+            Hashtbl.iter
+              (
+                fun _ path ->
+                  match parse_from (`Eio_path path) with
+                  | Ok code ->
+                    begin
+                      match EP.split path with
+                      | None -> ()
+                      | Some (_, basename) ->
+                        let source_path = EP.native_exn path in
+                        let uri = Lsp.Uri.of_path source_path in
+                        let addr = Some (Filename.chop_extension basename) in
+                        Hashtbl.add
+                          parsed_trees
+                          uri
+                          (Some Code.{ code; source_path = Some source_path; addr }, []);
+                        analyse_tree [] addr code
+                    end
+                  | Error _ ->
+                    ()
+              )
+              tbl
+        end
+      | Some (`Deep iri)
+      | Some (`Shallow iri) ->
+        match resolve_tree resolver iri with
+        | None -> ()
+        | Some tree ->
+          match tree.source_path with
+          | None -> ()
+          | Some path ->
+            let uri = Unix.realpath path |> Lsp.Uri.of_path in
+            Hashtbl.add
+              parsed_trees
+              uri
+              (Some tree, []);
             analyse_tree [] tree.addr tree.code
-          | None ->
-            ()
-        end;
-        gph
-    end
+    end;
+    match follow with
+    | None ->
+      Left gph
+    | Some _ ->
+      Right (Parsed (host, gph, parsed_trees))
 
 let units
     : Syn.tree forest -> Expand.exports Expand.Unit_map.t
@@ -279,32 +385,23 @@ let plant_diagnostics
     | Expanded (_, tbl) ->
       Hashtbl.add tbl uri (res, diags)
 
-let plant_articles
-    : Eval.result forest -> unit
-  = fun forest ->
-    forest
-    |> to_table
-    |> Hashtbl.iter
-      (fun _ Eval.{ articles; _ } -> List.iter (fun a -> F.plant_resource @@ T.Article a) articles)
-
-let parse_path path =
-  let content = EP.load path in
-  let path = EP.native_exn path |> Unix.realpath in
-  Parse.parse ~source: (`File path) (Lexing.from_string content)
-
-let parse_from = function
-  | `String s -> Parse.parse_string ?source: None s
-  | `Eio_path p -> parse_path p
-  | `Text_document d ->
-    let source = Lsp.Text_document.documentUri d |> Lsp.Uri.to_string in
-    Parse.parse_string ~source: (`File source) (Lsp.Text_document.text d)
-  | `Iri (env, iri) ->
-    match F.get_article iri with
-    | Some { frontmatter = { source_path = Some str; _ }; _ } ->
-      let p = EP.(env#fs / str) in
-      parse_path p
-    | _ ->
-      Result.error @@ Reporter.diagnosticf (Tree_not_found iri) "could not find tree %a." pp_iri iri
+(* let plant_articles *)
+(*     : Eval.result forest -> unit *)
+(*   = fun forest -> *)
+(*     forest *)
+(*     |> to_table *)
+(*     |> Hashtbl.iter *)
+(*       ( *)
+(*         fun _ Eval.{ articles; _ } -> *)
+(*           List.iter *)
+(*             ( *)
+(*               fun a -> *)
+(*                 Eio.traceln "planting %a" (Format.pp_print_option pp_iri) T.(a.frontmatter.iri); *)
+(*                 (*TODO:*) *)
+(*                 F.plant_resource @@ T.Article a *)
+(*             ) *)
+(*             articles *)
+(*       ) *)
 
 let load
     : Eio.Fs.dir_ty EP.t list ->
@@ -373,8 +470,30 @@ let parse
           end;
       )
       raw;
-    let import_graph = analyse ~host @@ Parsed (host, Import_graph.create (), parsed) in
-    Parsed (host, import_graph, parsed)
+    let resolver =
+      let tbl =
+        parsed
+        |> Hashtbl.to_seq
+        |> Seq.filter_map
+          (
+            fun (uri, (tree, _)) ->
+              match tree with
+              | None -> None
+              | Some tree -> Some (Util.uri_to_iri ~host uri, tree)
+          )
+        |> Hashtbl.of_seq
+      in
+      Code tbl
+    in
+    let analysis =
+      analyse ~host @@
+        resolver
+    (* Parsed (host, Import_graph.create (), parsed) *)
+    in
+    match analysis with
+    | Either.Left graph ->
+      Parsed (host, graph, parsed)
+    | Either.Right forest -> forest
 
 let reparse
     : host: string ->
@@ -386,6 +505,7 @@ let reparse
     let uri =
       Lsp.Text_document.documentUri doc
     in
+    let iri = Util.uri_to_iri ~host uri in
     let addr = Util.uri_to_addr uri in
     let dependents =
       Import_graph.dependents
@@ -394,11 +514,36 @@ let reparse
     in
     match parse_from (`Text_document doc) with
     | Ok code ->
+      let resolver =
+        let tbl =
+          forest
+          |> to_table
+          |> Hashtbl.to_seq
+          |> Seq.map
+            (fun (uri, tree) -> (Util.uri_to_iri ~host uri, tree))
+          |> Hashtbl.of_seq
+        (* |> Seq.filter_map *)
+        (*   ( *)
+        (*     fun (uri, (tree, _)) -> *)
+        (*       match tree with *)
+        (*       | None -> None *)
+        (*       | Some tree -> Some (Util.uri_to_iri ~host uri, tree) *)
+        (*   ) *)
+        (* |> Hashtbl.of_seq *)
+        in
+        Code tbl
+      in
       let a = ref [] in
       let push e = a := e :: !a in
       let dependencies =
-        analyse ~host ~follow: (`Shallow uri) forest
-        |> Import_graph.iter_edges (fun source _ -> push source);
+        analyse ~host ~follow: (`Shallow iri) resolver
+        |> Either.find_left
+        |> (
+          function
+          | None -> ()
+          | Some graph ->
+            Import_graph.iter_edges (fun source _ -> push source) graph
+        );
         !a
       in
       let addr = Util.uri_to_addr uri in

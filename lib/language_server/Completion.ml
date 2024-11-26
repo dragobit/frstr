@@ -10,8 +10,6 @@ open Forester_compiler
 open Forester_frontend
 
 module L = Lsp.Types
-module F = Analysis.F
-module PT = Analysis.PT
 
 let (let*) = Option.bind
 
@@ -108,6 +106,9 @@ let compute
       | None -> None
     in
     let server = State.get () in
+    let module F = (val server.forest) in
+    let module PT = Forester_forest.Plain_text_client.Make(F)(Forester_forest.Plain_text_client.Default_params) in
+    (* let module G = (val server.forest) in *)
     let addr_items () =
       server.parsed
       |> Compiler.to_table

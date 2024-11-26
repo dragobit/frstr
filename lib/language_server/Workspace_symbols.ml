@@ -10,14 +10,14 @@ open Forester_frontend
 
 (* module State = Analysis.State *)
 module L = Lsp.Types
-module F = Analysis.F
-module PT = Analysis.PT
 module Unit_map = Forester_compiler.Expand.Unit_map
 
 let compute
     ({ query = _; _ }: L.WorkspaceSymbolParams.t)
   =
   let server = State.get () in
+  let module F = (val server.forest) in
+  let module PT = Forester_forest.Plain_text_client.Make(F)(Forester_forest.Plain_text_client.Default_params) in
   let trees =
     server.parsed
     |> Compiler.to_table

@@ -12,6 +12,14 @@ module Q = Query
 
 type resource = T.content T.resource
 
+module type P = sig
+  val resources : (iri, resource) Hashtbl.t option
+end
+
+let iri_for_resource = function
+  | T.Article article -> article.frontmatter.iri
+  | T.Asset asset -> Some asset.iri
+
 module type S = sig
   val plant_resource : resource -> unit
 
@@ -27,7 +35,7 @@ module type S = sig
   val run_query : T.query -> Vertex_set.t
 end
 
-module Make (Graphs: Forest_graphs.S) : S = struct
+module Make (Graphs: Forest_graphs.S) (P: P) : S = struct
   type article = T.content T.article
 
   module Dx = Datalog_expr
@@ -42,7 +50,10 @@ module Make (Graphs: Forest_graphs.S) : S = struct
     Datalog_eval.run_query Graphs.dl_db
 
   let resources : (Iri.t, resource) Hashtbl.t =
-    Hashtbl.create 1000
+    match P.resources with
+    | None ->
+      Hashtbl.create 1000
+    | Some resources -> resources
 
   let add_edge rel ~source ~target =
     let premises = [] in
@@ -149,10 +160,6 @@ module Make (Graphs: Forest_graphs.S) : S = struct
   let analyse_resource = function
     | T.Article article -> analyse_article article
     | T.Asset _ -> ()
-
-  let iri_for_resource = function
-    | T.Article article -> article.frontmatter.iri
-    | T.Asset asset -> Some asset.iri
 
   let plant_resource resource =
     analyse_resource resource;

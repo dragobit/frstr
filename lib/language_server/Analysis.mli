@@ -37,13 +37,3 @@ val addr_at :
 
 (** [flatten code] is a "flat" list of nodes. This function is underspecified and needs to be thought about more.*)
 val flatten : Code.t -> Code.t
-
-(**/**)
-module G: Forester_forest.Forest_graphs.S
-module F: Forester_forest.Forest.S
-
-module PT:
-sig
-  val string_of_content : Types.content -> string
-  val pp_content : Format.formatter -> Types.content -> unit
-end

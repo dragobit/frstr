@@ -9,8 +9,6 @@ open Forester_compiler
 open Forester_frontend
 
 module L = Lsp.Types
-module F = Analysis.F
-module PT = Analysis.PT
 
 let (let*) = Option.bind
 

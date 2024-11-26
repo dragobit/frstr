@@ -29,6 +29,12 @@ open Forester_compiler
 *)
 type _ forest
 
+type _ resolver
+
+val resolver_of_tree_dirs: host:string -> Eio.Fs.dir_ty Eio.Path.t list -> Eio.Fs.dir_ty Eio.Path.t resolver
+
+val resolve_tree : 'a. 'a resolver -> iri -> Code.tree option
+
 (** {2 Compilation phases}*)
 
 (** [load ~env config] loads all trees contained in [config.trees] into a [Lsp.Text_document.t] {!type:forest}
@@ -59,9 +65,10 @@ val reparse
 *)
 val analyse :
   host:string ->
-  ?follow:[ `Deep of Lsp.Uri.t | `Shallow of Lsp.Uri.t ] ->
-  Code.tree forest ->
-  Import_graph.t
+  ?follow:[ `Deep of iri | `Shallow of iri ] ->
+  (* Code.tree forest -> *)
+  'a resolver ->
+  (Import_graph.t, Code.tree forest) Either.t
 
 (** [expand ~host forest] will expand all unit paths in [forest], accumulating the diagnostics.
 
@@ -115,11 +122,15 @@ val plant : Lsp.Uri.t -> 'a -> 'a forest -> unit
 
 (** [to_table forest] converts the forest into a hash table indexed by [Lsp.Uri.t]s *)
 val to_table : 'a forest -> (Lsp.Uri.t, 'a) Hashtbl.t
+
+
+val to_legacy_forest : Eval.result forest -> (module Forester_forest.Forest.S)
+
 val units : Syn.tree forest -> Expand.Env.t
 
 val graph : Code.tree forest -> Import_graph.t
 
-val plant_articles : Eval.result forest -> unit
+(* val plant_articles : Eval.result forest -> unit *)
 
 val host : Forester_compiler.Code.tree forest -> string
 
@@ -133,7 +144,7 @@ val make_resolver :
 
 val parse_from :
   [< `Eio_path of [> Eio.Fs.dir_ty] Eio.Path.t
-  | `Iri of < fs: [> Eio.Fs.dir_ty] Eio.Path.t; .. > * iri
+  (* | `Iri of < fs: [> Eio.Fs.dir_ty] Eio.Path.t; .. > * iri *)
   | `Text_document of Lsp.Text_document.t
   | `String of string ] ->
   (Code.t, Reporter.diagnostic) result

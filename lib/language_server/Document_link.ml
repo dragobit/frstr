@@ -10,13 +10,16 @@ open Forester_compiler
 open Forester_frontend
 
 module L = Lsp.Types
-module F = Analysis.F
-module PT = Analysis.PT
+(* module F = Analysis.F *)
+(* module PT = Analysis.PT *)
 
 let (let*) = Option.bind
 
 (* TODO: handle external links as well? *)
 let compute (params : L.DocumentLinkParams.t) =
+  let server = State.get () in
+  let module F = (val server.forest) in
+  let module PT = Forester_forest.Plain_text_client.Make(F)(Forester_forest.Plain_text_client.Default_params) in
   match params with
   | { textDocument; _ } ->
     let server = State.get () in

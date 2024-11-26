@@ -187,7 +187,9 @@ let start ~env ~(config : Forester_frontend.Config.Forest_config.t) =
   let resolver = Compiler.make_resolver ~host parsed in
   let expanded = Compiler.expand ~host ~resolver parsed in
   let evaluated = Compiler.eval_all ~host expanded in
-  Compiler.plant_articles evaluated;
+  let module Graphs = Forester_forest.Forest_graphs.Make () in
+  let graphs = (module Graphs : Forester_forest.Forest_graphs.S) in
+  let forest = Compiler.to_legacy_forest evaluated in
   let init =
     State.{
       env;
@@ -197,9 +199,12 @@ let start ~env ~(config : Forester_frontend.Config.Forest_config.t) =
       parsed;
       expanded;
       should_shutdown = false;
+      forest;
+      graphs;
     }
   in
-  Server.run ~init @@
+  Server.run
+    ~init @@
     fun () ->
       begin
         initialize ();

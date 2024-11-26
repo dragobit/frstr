@@ -9,8 +9,8 @@ open Forester_core
 open Forester_frontend
 
 module L = Lsp.Types
-module F = Analysis.F
-module PT = Analysis.PT
+(* module F = Analysis.F *)
+(* module PT = Analysis.PT *)
 module T = Types
 
 let compute
@@ -22,6 +22,8 @@ let compute
     : L.Hover.t option
   =
   let server = State.get () in
+  let module F = (val server.forest) in
+  let module PT = Forester_forest.Plain_text_client.Make(F)(Forester_forest.Plain_text_client.Default_params) in
   let host = server.config.host in
   let content =
     match Compiler.get textDocument.uri server.parsed with

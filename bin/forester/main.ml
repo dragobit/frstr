@@ -251,6 +251,60 @@ let lsp_cmd ~env =
       $ arg_config
     )
 
+let render ~env format addr config =
+  let config = Config.parse_forest_config_file config in
+  let tree_dirs = config.trees in
+  let asset_dirs = config.assets in
+  let host = config.host in
+  Forester_frontend.Forester.render_tree ~env ~host ~tree_dirs ~asset_dirs ~addr ~format
+
+let render_cmd ~env =
+  let open Cmdliner in
+  let man =
+    [
+      `S Manpage.s_description;
+      `P "The $(tname) renders a tree in the specified format.";
+    ]
+  in
+  let arg_addr =
+    let doc = "the tree to render" in
+    Arg.(
+      required @@
+      opt (some string) None @@
+      info ["addr"] ~docv: "XXX" ~doc
+    )
+  in
+  let arg_format =
+    Arg.(
+      value
+      & opt
+        (
+          Arg.enum
+            [
+              "html", Forester.HTML;
+              "json", JSON;
+              "xml", XML
+            ]
+        )
+        ~vopt: Forester.HTML
+        HTML
+      & info ["format"]
+    )
+  in
+  let doc
+    =
+    "Render a tree"
+  in
+  let info = Cmd.info "render" ~version ~doc ~man in
+  Cmd.v
+    info
+    Term.(
+      const (render ~env)
+      $ arg_format
+      $ arg_addr
+      $ arg_config
+    )
+
 let cmd ~env =
   let doc = "a tool for tending mathematical forests" in
   let man =
@@ -271,6 +325,7 @@ let cmd ~env =
       init_cmd ~env;
       query_cmd ~env;
       lsp_cmd ~env;
+      render_cmd ~env;
     ]
 
 let () =

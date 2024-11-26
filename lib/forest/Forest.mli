@@ -10,6 +10,10 @@ module T = Types
 
 type resource = T.content T.resource
 
+module type P = sig val resources : (iri, resource) Hashtbl.t option end
+
+val iri_for_resource : 'a T.resource -> iri option
+
 module type S = sig
   val plant_resource : resource -> unit
   val get_resource : iri -> resource option
@@ -23,4 +27,4 @@ module type S = sig
   val run_query : T.query -> Vertex_set.t
 end
 
-module Make (_: Forest_graphs.S) : S
+module Make (_: Forest_graphs.S) (_: P) : S

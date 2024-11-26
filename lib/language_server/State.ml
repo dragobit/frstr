@@ -16,6 +16,8 @@ type server = {
   documents: Lsp.Text_document.t Compiler.forest;
   parsed: Code.tree Compiler.forest;
   expanded: Syn.t Compiler.forest;
+  graphs: (module Forester_forest.Forest_graphs.S);
+  forest: (module Forester_forest.Forest.S);
 }
 
 include Algaeff.State.Make(struct type t = server end)

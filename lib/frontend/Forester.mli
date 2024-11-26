@@ -9,6 +9,8 @@ open Forester_core
 type env = Eio_unix.Stdenv.base
 type dir = Eio.Fs.dir_ty Eio.Path.t
 
+type format = JSON | HTML | XML
+
 val parse_trees_in_dirs :
   dev: bool ->
   ?ignore_malformed: bool ->
@@ -37,6 +39,15 @@ val render_forest :
   dev: bool ->
   host: string ->
   home: string option ->
+  unit
+
+val render_tree :
+  env: env ->
+  host: string ->
+  tree_dirs: string list ->
+  asset_dirs: string list ->
+  addr: string ->
+  format: format ->
   unit
 
 val copy_contents_of_dir :

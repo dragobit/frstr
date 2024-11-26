@@ -12,12 +12,14 @@ open Forester_forest
 
 module T = Types
 module L = Lsp.Types
-module F = Analysis.F
-module PT = Analysis.PT
-module G = Analysis.G
+(* module F = Analysis.F *)
+(* module PT = Analysis.PT *)
+(* module G = Analysis.G *)
 
 let incoming (params : L.CallHierarchyIncomingCallsParams.t) =
   let server = State.get () in
+  let module F = (val server.forest) in
+  let module G = (val server.graphs) in
   match params with
   | { item; _ } ->
     let vertex_to_item (v : _ T.vertex) =
@@ -39,6 +41,8 @@ let incoming (params : L.CallHierarchyIncomingCallsParams.t) =
 
 let outgoing (params : L.CallHierarchyOutgoingCallsParams.t) =
   let server = State.get () in
+  let module F = (val server.forest) in
+  let module G = (val server.graphs) in
   Eio.traceln "computing outgoing calls";
   match params with
   | { item; _ } ->
