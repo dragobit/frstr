@@ -26,7 +26,7 @@ let compute
   let module PT = Forester_forest.Plain_text_client.Make(F)(Forester_forest.Plain_text_client.Default_params) in
   let host = server.config.host in
   let content =
-    match Compiler.get textDocument.uri server.parsed with
+    match Compiler.resolve ~host textDocument.uri server.parsed with
     | None -> "code of current tree is not stored. this is a bug"
     | Some tree ->
       (* TODO: use node_at and provide hover for things other than links.*)

@@ -33,7 +33,9 @@ let render_lsp_diagnostic (uri : L.DocumentUri.t) (diag : diagnostic) : Lsp_Diag
   let severity = Lsp_shims.Diagnostic.lsp_severity_of_severity @@ diag.severity in
   let code = `String (Reporter.Message.short_code diag.message) in
   let source =
-    match Compiler.get uri (State.get ()).documents with
+    let server = State.get () in
+    let host = server.config.host in
+    match Compiler.resolve ~host uri server.documents with
     | None -> None
     | Some doc ->
       Some (Lsp.Text_document.text doc)

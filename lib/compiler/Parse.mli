@@ -18,3 +18,8 @@ val parse_string :
   ?source: [`File of string | `String of Range.string_source] ->
   string ->
   (Code.t, Reporter.diagnostic) result
+
+val parse_from :
+  ?source: [`File of string | `String of Range.string_source] ->
+  [< `Eio_path of [> Eio.Fs.dir_ty] Eio.Path.t | `String of string] ->
+  (Code.t, Reporter.diagnostic) result

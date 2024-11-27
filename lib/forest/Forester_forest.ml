@@ -5,6 +5,7 @@
  *)
 
 module Forest_graph = Forest_graph
+module Import_graph = Import_graph
 module Forest_graphs = Forest_graphs
 module Forest = Forest
 module Forest_util = Forest_util

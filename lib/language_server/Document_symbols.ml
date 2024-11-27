@@ -18,7 +18,8 @@ let compute (params : L.DocumentSymbolParams.t) =
   match params with
   | { textDocument; _ } ->
     let server = State.get () in
-    match Compiler.get textDocument.uri server.parsed with
+    let host = server.config.host in
+    match Compiler.resolve ~host textDocument.uri server.parsed with
     | None -> None
     | Some { code; _ } ->
       let symbols =

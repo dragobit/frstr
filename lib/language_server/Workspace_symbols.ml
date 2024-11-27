@@ -18,22 +18,15 @@ let compute
   let server = State.get () in
   let module F = (val server.forest) in
   let module PT = Forester_forest.Plain_text_client.Make(F)(Forester_forest.Plain_text_client.Default_params) in
+  (* TODO: Don't recompute resolver every time*)
+  let resolver = Compiler.make_resolver server.documents in
   let trees =
     server.parsed
     |> Compiler.to_table
     |> Hashtbl.to_seq_keys
-    |> Seq.map
+    |> Seq.filter_map
       (
-        fun uri ->
-          let iri =
-            uri
-            |> Lsp.Uri.to_path
-            |> String.split_on_char '/'
-            |> List.rev
-            |> List.hd
-            |> Filename.chop_extension
-            |> Iri_scheme.user_iri ~host: server.config.host
-          in
+        fun iri ->
           let title =
             match F.get_article iri with
             | None -> "untitled"
@@ -45,6 +38,9 @@ let compute
                   PT.string_of_content content
               end
           in
+        match Hashtbl.find_opt resolver iri with 
+        | None -> None
+        | Some uri ->
           let location =
             L.Location.{
               range = L.Range.{
@@ -54,13 +50,12 @@ let compute
               uri;
             }
           in
-          L.SymbolInformation.create ~kind: File ~location ~name: title ()
+          Some (L.SymbolInformation.create ~kind: File ~location ~name: title ())
       )
     |> List.of_seq
   in
   let symbols =
     let open Forester_compiler in
-    let resolver = Compiler.make_resolver ~host: server.config.host server.expanded in
     server.expanded
     |> Compiler.units
     |> Unit_map.to_seq

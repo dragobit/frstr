@@ -312,7 +312,8 @@ let tokenize_document
     L.SemanticTokens.t option
   = fun { uri } ->
     let server = State.get () in
-    match Compiler.get uri server.parsed with
+    let host = server.config.host in
+    match Compiler.resolve ~host uri server.parsed with
     | Some { code; _ } ->
       let tokens = tokens code in
       Format.(
@@ -337,7 +338,8 @@ let tokenize_document_delta
       textDocument
     ->
     let server = State.get () in
-    let doc = Compiler.get textDocument.uri server.parsed in
+    let host = server.config.host in
+    let doc = Compiler.resolve ~host textDocument.uri server.parsed in
     match doc with
     | None -> None
     | Some tree ->

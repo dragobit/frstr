@@ -15,9 +15,10 @@ let compute
   let host = server.config.host in
   match params with
   | { textDocument = { uri; _ }; contentChanges } ->
-    match Compiler.get uri server.documents with
+    match Compiler.resolve ~host uri server.documents with
     | None -> assert false
     | Some doc ->
+      let iri = Util.uri_to_iri ~host uri in
       let new_doc = Lsp.Text_document.apply_content_changes doc contentChanges in
-      Compiler.plant uri new_doc server.documents;
+      Compiler.plant iri new_doc server.documents;
       Diagnostics.compute ~host new_doc

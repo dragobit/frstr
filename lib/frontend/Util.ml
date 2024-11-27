@@ -32,14 +32,30 @@ let last_segment str =
   |> Filename.chop_extension
 
 let path_to_iri ~host str =
-  str
-  |> last_segment
-  |> Iri_scheme.user_iri ~host
+  try
+    str
+    |> last_segment
+    |> Iri_scheme.user_iri ~host
+  with
+    | _ -> Eio.traceln "failed to convert path to iri segment %s" str; exit 1
 
 let uri_to_addr uri =
-  uri
-  |> Lsp.Uri.to_path
-  |> last_segment
+  try
+    uri
+    |> Lsp.Uri.to_path
+    |> last_segment
+  with
+    | _ -> Eio.traceln "failed to convert uri to addr %s" (Lsp.Uri.to_path uri); exit 1
+
+let iri_to_addr iri =
+  try
+    iri
+    |> Iri.to_string
+    |> String.split_on_char '/'
+    |> List.rev
+    |> List.hd
+  with
+    | _ -> Eio.traceln "failed to convert iri to addr %s" (Iri.to_string iri); exit 1
 
 let uri_to_iri
     : host: string -> Lsp.Uri.t -> iri
@@ -47,6 +63,11 @@ let uri_to_iri
     uri
     |> uri_to_addr
     |> Iri_scheme.user_iri ~host
+
+let source_path_to_addr p =
+  p
+  |> Filename.basename
+  |> Filename.chop_extension
 
 let start_of_file =
   let beginning = L.Position.create ~character: 0 ~line: 0 in

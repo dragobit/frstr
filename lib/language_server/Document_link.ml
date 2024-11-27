@@ -18,14 +18,16 @@ let (let*) = Option.bind
 (* TODO: handle external links as well? *)
 let compute (params : L.DocumentLinkParams.t) =
   let server = State.get () in
+  let host = server.config.host in
   let module F = (val server.forest) in
   let module PT = Forester_forest.Plain_text_client.Make(F)(Forester_forest.Plain_text_client.Default_params) in
   match params with
   | { textDocument; _ } ->
     let server = State.get () in
-    let resolver = Compiler.make_resolver ~host: server.config.host server.parsed in
+    (* TODO: Don't recompute resolver every time*)
+    let resolver = Compiler.make_resolver server.documents in
     let links =
-      match Compiler.get textDocument.uri server.parsed with
+      match Compiler.resolve ~host textDocument.uri server.parsed with
       | Some tree ->
         begin
           tree.code

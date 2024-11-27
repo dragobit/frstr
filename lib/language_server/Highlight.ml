@@ -16,7 +16,8 @@ let compute (params : L.DocumentHighlightParams.t) =
   match params with
   | { textDocument; _ } ->
     let server = State.get () in
-    match Compiler.get textDocument.uri server.parsed with
+    let host = server.config.host in
+    match Compiler.resolve ~host textDocument.uri server.parsed with
     | None -> None
     | Some tree ->
       let highlights =

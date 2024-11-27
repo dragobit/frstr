@@ -14,6 +14,8 @@ module type P = sig val resources : (iri, resource) Hashtbl.t option end
 
 val iri_for_resource : 'a T.resource -> iri option
 
+(* type _ t *)
+
 module type S = sig
   val plant_resource : resource -> unit
   val get_resource : iri -> resource option

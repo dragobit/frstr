@@ -67,9 +67,10 @@ let outgoing (params : L.CallHierarchyOutgoingCallsParams.t) =
 
 let compute (params : L.CallHierarchyPrepareParams.t) =
   let server = State.get () in
+  let host = server.config.host in
   match params with
   | { position; textDocument; _ } ->
-    match Compiler.get textDocument.uri server.parsed with
+    match Compiler.resolve ~host textDocument.uri server.parsed with
     | None -> None
     | Some tree ->
       let item =

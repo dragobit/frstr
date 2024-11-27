@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *)
 
+module EP = Eio.Path
+
 open Forester_prelude
 open Forester_core
 open Lexing
@@ -192,3 +194,12 @@ let parse_file filename =
   Fun.protect ~finally: (fun _ -> close_in ch) @@
     fun _ ->
       parse_channel filename ch
+
+let parse_path path =
+  let content = EP.load path in
+  let path = EP.native_exn path |> Unix.realpath in
+  parse ~source: (`File path) (Lexing.from_string content)
+
+let parse_from ?source = function
+  | `String s -> parse_string ?source s
+  | `Eio_path p -> parse_path p

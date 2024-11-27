@@ -20,4 +20,5 @@ type server = {
   forest: (module Forester_forest.Forest.S);
 }
 
-include Algaeff.State.Make(struct type t = server end)
+module M = Algaeff.State.Make(struct type t = server end)
+include M

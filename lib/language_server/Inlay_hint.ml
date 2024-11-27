@@ -19,9 +19,10 @@ let compute (params : L.InlayHintParams.t) : L.InlayHint.t list option =
     _;
   } ->
     let server = State.get () in
+    let host = server.config.host in
     let module F = (val server.forest) in
     let module PT = Forester_forest.Plain_text_client.Make(F)(Forester_forest.Plain_text_client.Default_params) in
-    match Compiler.get textDocument.uri server.parsed with
+    match Compiler.resolve ~host textDocument.uri server.parsed with
     | None ->
       None
     | Some { code; _ } ->

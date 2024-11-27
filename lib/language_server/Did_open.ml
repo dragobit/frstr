@@ -19,5 +19,6 @@ let compute
       ~position_encoding: `UTF16
       params
   in
-  Compiler.plant uri document server.documents;
+  let iri = Util.uri_to_iri ~host uri in
+  Compiler.plant iri document server.documents;
   Diagnostics.compute ~host document

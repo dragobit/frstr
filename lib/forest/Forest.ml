@@ -6,9 +6,19 @@
 
 open Forester_prelude
 open Forester_core
+open Forester_compiler
 
 module T = Types
 module Q = Query
+
+(* type _ t = *)
+(*   | Raw : (Lsp.Uri.t, Lsp.Text_document.t) Hashtbl.t -> Lsp.Text_document.t t *)
+(*   | Parsed : string * Import_graph.t * (Lsp.Uri.t, Code.tree option * Reporter.diagnostic list) Hashtbl.t -> Code.tree t *)
+(*   | Expanded : *)
+(*     Expand.Env.t *)
+(*     * (Lsp.Uri.t, Syn.t option * Reporter.diagnostic list) Hashtbl.t -> *)
+(*       Syn.t t *)
+(*   | Final : (Lsp.Uri.t, Eval.result option * Reporter.diagnostic list) Hashtbl.t -> Eval.result t *)
 
 type resource = T.content T.resource
 
