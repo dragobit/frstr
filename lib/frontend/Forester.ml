@@ -85,7 +85,7 @@ let copy_contents_of_dir ~env dir =
     Eio_util.copy_to_dir ~env ~cwd ~source ~dest_dir: output_dir_name
 
 let parse_trees_in_dirs ~dev ?(ignore_malformed = false) dirs =
-  let@ () = Reporter.profile "Parse trees" in
+  (* let@ () = Reporter.profile "Parse trees" in *)
   let@ fp = List.filter_map @~ List.of_seq @@ Forest_scanner.scan_directories dirs in
   let@ _, basename = Option.bind (EP.split fp) in
   let addr =
@@ -124,7 +124,7 @@ let parse_trees_in_dirs ~dev ?(ignore_malformed = false) dirs =
         end
 
 let plant_assets ~env ~host ~asset_dirs =
-  let@ () = Reporter.profile "Read assets" in
+  (* let@ () = Reporter.profile "Read assets" in *)
   let module F = Forest.Make(Forest_graphs.Make ())(struct let resources = None end) in
   let@ source_path = Seq.iter @~ Dir_scanner.scan_directories asset_dirs in
   let source_path = String.concat "/" source_path in
@@ -197,7 +197,7 @@ let plant_raw_forest_from_dirs ~env ~(config : Config.Forest_config.t) : Compile
   begin
     let@ path = List.iter @~ foreign_paths in
     let path_str = EP.native_exn path in
-    let@ () = Reporter.profile @@ Format.sprintf "Implant foreign forest from `%s'" path_str in
+    (* let@ () = Reporter.profile @@ Format.sprintf "Implant foreign forest from `%s'" path_str in *)
     let blob = try EP.load path with _ -> Reporter.fatalf IO_error "Could not read foreign forest blob at `%s`" path_str in
     match Repr.of_json_string (T.forest_t T.content_t) blob with
     | Ok forest ->
@@ -211,16 +211,16 @@ let plant_raw_forest_from_dirs ~env ~(config : Config.Forest_config.t) : Compile
   end;
   plant_assets ~env ~host ~asset_dirs;
   begin
-    let@ () = Reporter.profile "Expand, evaluate, and analyse forest" in
+    (* let@ () = Reporter.profile "Expand, evaluate, and analyse forest" in *)
     let@ result, diagnostics
       =
       List.iter @~
         (
           forest
           |> Compiler.load tree_dirs
-          |> Compiler.parse
+          |> Compiler.parse ~quit_on_error: true
           |> Compiler.build_import_graph
-          |> Compiler.expand
+          |> Compiler.expand ~quit_on_error: true
           |> Compiler.eval_all
           |> (fun forest -> forest.resources)
           |> Compiler.get_results
@@ -278,7 +278,7 @@ let render_forest ~dev ~forest : unit =
   let module P = struct let host = forest.config.host let home = forest.config.home end in
   let module Client = Legacy_xml_client.Make(P)(F)() in
   let module R = Json_manifest_client.Make(Client)(F) in
-  let@ () = Reporter.profile "Render forest" in
+  (* let@ () = Reporter.profile "Render forest" in *)
   let cwd = Eio.Stdenv.cwd forest.env in
   let all_resources = List.of_seq @@ F.get_all_resources () in
   begin
@@ -312,7 +312,7 @@ let render_forest ~dev ~forest : unit =
 
 let _export ~forest : unit =
   let module F = (val Compiler.to_legacy_forest forest) in
-  let@ () = Reporter.profile "Export forest" in
+  (* let@ () = Reporter.profile "Export forest" in *)
   let local_resources =
     let@ resource = Seq.filter @~ F.get_all_resources () in
     match resource with

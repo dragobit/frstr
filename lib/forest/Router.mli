@@ -9,5 +9,6 @@ val parse_path :
 val resolve_tree :
   host:string -> string -> t -> Forester_compiler.Code.tree option
 val resolve_tree : t -> Iri.t -> Forester_compiler.Code.tree option
+val resolve_iri : t -> Iri.t -> string option
 val of_tree_dirs : host:string -> Eio.Fs.dir_ty Eio.Path.t list -> t
 

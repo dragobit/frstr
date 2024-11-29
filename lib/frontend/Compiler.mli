@@ -37,7 +37,7 @@ type state = {
   env: Eio_unix.Stdenv.base;
   config: Forester_forest.Config.Forest_config.t;
   foreign_paths: string list;
-  (*   should_shutdown: bool; *)
+  units: Expand.Env.t;
   documents: Lsp.Text_document.t forest;
   router: Forester_forest.Router.t;
   parsed: Code.tree forest;
@@ -63,13 +63,13 @@ val load :
 
 (** [parse ~host config] parses all trees contained in [raw_forest] into a {{!type:Forester_compiler.Code.tree}[Code.tree]} {!type:forest}
 *)
-val parse : state -> state
+val parse : ?quit_on_error: bool -> state -> state
 
 (** [reparse ~host doc forest] parses [doc] and amends the import graph in [forest].*)
-val reparse :
-  Lsp.Text_document.t ->
-  state ->
-  state
+(* val reparse : *)
+(*   Lsp.Text_document.t -> *)
+(*   state -> *)
+(*   state *)
 
 (** [analyse forest] creates the import graph of [forest] by traversing the trees in [forest].
 
@@ -90,9 +90,9 @@ val build_import_graph : state -> state
 
     @param iri [expand ~iri forest] will only expand the unit paths in the tree at [iri]
 *)
-val expand : state -> state
+val expand : ?quit_on_error: bool -> state -> state
 
-val expand_graph : Forester_forest.Forest_graph.t -> Forester_forest.Router.t -> Syn.t forest
+(* val expand_graph : Forester_forest.Forest_graph.t -> Forester_forest.Router.t -> Syn.t forest *)
 
 val eval_all : state -> state
 

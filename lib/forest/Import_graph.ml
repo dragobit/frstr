@@ -30,16 +30,16 @@ let rec analyse_tree roots (tree : Forester_compiler.Code.tree) =
       )
       addr
   in
+  analyse_code roots code;
   begin
     let@ addr = Option.iter @~ addr in
     Graphs.register_iri (Iri_scheme.user_iri ~host addr);
   end;
-  analyse_code roots code;
 
-and analyse_node
-    roots
-    (node : Forester_compiler.Code.node Asai.Range.located)
-  =
+and analyse_code roots code =
+  List.iter (analyse_node roots) code
+
+and analyse_node roots (node : Forester_compiler.Code.node Asai.Range.located) =
   let env = Analysis_env.read () in
   let (module Graphs) = env.graphs in
   let follow = env.follow in
@@ -63,7 +63,7 @@ and analyse_node
   | Subtree (addr, code) -> analyse_tree roots { addr; code; source_path = None }
   | Scope code | Namespace (_, code) | Group (_, code) | Math (_, code) | Let (_, _, code) | Fun (_, code) | Def (_, _, code) ->
     analyse_code roots code
-  | Object{ methods; _ } | Patch{ methods; _ } ->
+  | Object { methods; _ } | Patch { methods; _ } ->
     let@ _, code = List.iter @~ methods in
     analyse_code roots code
   | Dx_prop (rel, args) ->
@@ -76,14 +76,6 @@ and analyse_node
     List.iter (analyse_code roots) positives;
     List.iter (analyse_code roots) negatives
   | _ -> ()
-
-and analyse_code
-    roots
-    code
-  =
-  List.iter
-    (analyse_node roots)
-    code
 
 let of_list ~host (trees : Code.tree list) =
   let module Graphs = Forest_graphs.Make () in

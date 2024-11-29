@@ -746,7 +746,7 @@ let eval_tree
             push d;
             if quit_on_failure then
               begin
-                Reporter.Tty.display d;
+                Reporter.Tty.display d ~debug: true;
                 exit 1
               end
             else

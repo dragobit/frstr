@@ -64,6 +64,33 @@ let resolve_tree ~host dep resolver : Code.tree option =
     end
   | Tree tbl -> Hashtbl.find_opt tbl iri
 
+let resolve_iri
+    : t -> iri -> string option
+  = fun resolver iri ->
+    match resolver with
+    | Fs tbl ->
+      begin
+        match Hashtbl.find_opt tbl iri with
+        | None -> None
+        | Some path -> Some (Eio.Path.native_exn path)
+      end
+    | Text_document tbl ->
+      begin
+        match Hashtbl.find_opt tbl iri with
+        | None -> None
+        | Some doc ->
+          doc
+          |> Lsp.Text_document.documentUri
+          |> Lsp.Uri.to_path
+          |> Option.some
+      end
+    | Tree tbl ->
+      begin
+        match Hashtbl.find_opt tbl iri with
+        | None -> None
+        | Some { source_path; addr; code } -> source_path
+      end
+
 let resolve_tree
     : t -> iri -> Code.tree option
   = fun resolver iri ->

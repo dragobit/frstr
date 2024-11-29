@@ -52,8 +52,8 @@ module Make () : S = struct
   let get_preorder rel =
     match Hashtbl.find_opt rel_preorder_table rel with
     | None ->
-      let message = Format.asprintf "Compute reflexive-transitive closure of %s" rel in
-      let@ () = Reporter.profile message in
+      (* let message = Format.asprintf "Compute reflexive-transitive closure of %s" rel in *)
+      (* let@ () = Reporter.profile message in *)
       let gph = Forest_graph.transitive_closure ~reflexive: true @@ get_graph rel in
       Hashtbl.add rel_preorder_table rel gph;
       gph

@@ -30,7 +30,7 @@ sig
 end
 
 val expand_tree :
-  ?quit_on_failure: bool ->
+  ?quit_on_error: bool ->
   Env.t ->
   Code.tree ->
   Reporter.diagnostic list * exports Unit_map.t * Syn.t
