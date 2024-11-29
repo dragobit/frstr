@@ -13,8 +13,11 @@
    forester.prelude
    forester.core
    forester.frontend
-   forester.language_server
+   ; forester.language_server
+   logs
+   logs.fmt
    forester.compiler
+   forester.forest
    cmdliner
    dune-build-info
    asai

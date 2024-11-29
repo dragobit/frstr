@@ -16,5 +16,5 @@ module Server = Lsp_server
 (** Start the language server *)
 val start :
   env: Eio_unix.Stdenv.base ->
-  config: Forester_frontend.Config.Forest_config.t ->
+  config: Forester_forest.Config.Forest_config.t ->
   unit

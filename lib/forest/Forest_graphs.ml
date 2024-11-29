@@ -18,6 +18,12 @@ module type S = sig
   val get_all_vertices : unit -> Vertex_set.t
   val get_rel : Query.mode -> Query.rel -> Forest_graph.t
   val add_edge : Query.rel -> source: Vertex.t -> target: Vertex.t -> unit
+
+  (* let dependents g x = *)
+  (*   if mem_vertex g x then succ g x else [] *)
+  (**)
+  (* let dependencies g x = *)
+  (*   if mem_vertex g x then pred g x else [] *)
 end
 
 module Make () : S = struct

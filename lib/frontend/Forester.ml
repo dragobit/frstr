@@ -11,11 +11,6 @@ open Forester_compiler
 
 module M = Iri_map
 module T = Types
-module F = Forest.Make(Forest_graphs.Make ())(struct let resources = None end)
-module FU = Forest_util.Make(F)
-module PT = Plain_text_client.Make(F)(Plain_text_client.Default_params)
-
-module C = T.Comparators(PT)
 module EP = Eio.Path
 
 type env = Eio_unix.Stdenv.base
@@ -28,6 +23,8 @@ let (let*) = Option.bind
 let output_dir_name = "output"
 
 let create_tree ~env ~prefix ~template ~mode ~config =
+  let module F = Forest.Make(Forest_graphs.Make ())(struct let resources = None end) in
+  let module FU = Forest_util.Make(F) in
   let addrs =
     let@ article = List.filter_map @~ FU.get_all_articles () in
     let@ iri = Option.bind article.frontmatter.iri in
@@ -36,7 +33,8 @@ let create_tree ~env ~prefix ~template ~mode ~config =
     | name :: _ ->
       let* path = article.frontmatter.source_path in
       Some (name, path)
-    | _ -> None
+    | _ ->
+      None
   in
   let next, next_dir = Iri_util.next_addr addrs ~prefix ~mode ~config in
   let fname = next ^ ".tree" in
@@ -44,15 +42,26 @@ let create_tree ~env ~prefix ~template ~mode ~config =
   let template_content =
     match template with
     | None -> ""
-    | Some name -> EP.load EP.(Eio.Stdenv.cwd env / "templates" / (name ^ ".tree"))
+    | Some name ->
+      EP.load
+        EP.(Eio.Stdenv.cwd env / "templates" / (name ^ ".tree"))
   in
   let body = Format.asprintf "\\date{%a}\n" Human_datetime.pp now in
   let create = `Exclusive 0o644 in
-  let path = EP.(env#fs / next_dir / fname) in
-  EP.save ~create path @@ body ^ template_content;
+  let path =
+    EP.(env#fs / next_dir / fname)
+  in
+  EP.save
+    ~create
+    path @@
+  body ^ template_content;
   EP.native_exn path
 
 let complete ~host prefix =
+  let module F = Forest.Make(Forest_graphs.Make ())(struct let resources = None end) in
+  let module FU = Forest_util.Make(F) in
+  let module PT = Plain_text_client.Make(F)(Plain_text_client.Default_params) in
+  let module C = T.Comparators(PT) in
   let@ article = Seq.filter_map @~ List.to_seq @@ FU.get_all_articles () in
   let@ iri = Option.bind article.frontmatter.iri in
   let@ iri = Option.bind @@ Option_util.guard Iri_scheme.is_named_iri iri in
@@ -114,29 +123,9 @@ let parse_trees_in_dirs ~dev ?(ignore_malformed = false) dirs =
           exit 1
         end
 
-let export_publication ~env (publication : Job.publication) : unit =
-  let vertices = F.run_datalog_query publication.query in
-  let resources =
-    let@ vertex = List.filter_map @~ Vertex_set.elements vertices in
-    match vertex with
-    | Content_vertex _ -> None
-    | Iri_vertex iri ->
-      F.get_resource iri
-  in
-  match publication.format with
-  | Json_blob ->
-    let blob = Repr.to_json_string ~minify: true (T.forest_t T.content_t) resources in
-    let cwd = Eio.Stdenv.cwd env in
-    let dir = Eio.Path.(cwd / "publications") in
-    let filename = publication.name ^ ".json" in
-    Eio.Path.mkdirs ~exists_ok: true ~perm: 0o755 dir;
-    Eio.Path.save
-      ~create: (`Or_truncate 0o644)
-      Eio.Path.(dir / filename)
-      blob
-
 let plant_assets ~env ~host ~asset_dirs =
   let@ () = Reporter.profile "Read assets" in
+  let module F = Forest.Make(Forest_graphs.Make ())(struct let resources = None end) in
   let@ source_path = Seq.iter @~ Dir_scanner.scan_directories asset_dirs in
   let source_path = String.concat "/" source_path in
   let cwd = Eio.Stdenv.cwd env in
@@ -144,14 +133,16 @@ let plant_assets ~env ~host ~asset_dirs =
   let iri = Forester_compiler.Asset_router.install ~host ~source_path ~content in
   F.plant_resource @@ T.Asset { iri; host; content }
 
-let render_tree ~env ~host ~tree_dirs ~asset_dirs ~addr ~format : unit =
+let render_tree ~env ~format (forest : Compiler.state) addr : unit =
   let@ () = Reporter.silence in
-  let tree_dirs = Eio_util.paths_of_dirs ~env tree_dirs in
-  let asset_dirs = Eio_util.paths_of_dirs ~env asset_dirs in
+  let tree_dirs = Eio_util.paths_of_dirs ~env forest.config.trees in
+  let asset_dirs = Eio_util.paths_of_dirs ~env forest.config.assets in
+  let host = forest.config.host in
   plant_assets ~env ~host ~asset_dirs;
-  let resolver = Compiler.resolver_of_tree_dirs ~host tree_dirs in
+  (* let graphs = (module Forester_forest.Forest_graphs.Make (): Forester_forest.Forest_graphs.S) in *)
+  let router = Router.of_tree_dirs ~host tree_dirs in
   let iri = Iri_scheme.user_iri ~host addr in
-  match Import_graph.resolve_tree resolver iri with
+  match Router.resolve_tree router iri with
   | None ->
     let d =
       Asai.Diagnostic.makef
@@ -162,32 +153,19 @@ let render_tree ~env ~host ~tree_dirs ~asset_dirs ~addr ~format : unit =
     in
     Reporter.Tty.display d
   | Some tree ->
-    let graph =
-      Import_graph.build
-        ~host
-        ~tree
-        resolver
-    in
-    let expanded = Compiler.expand_graph ~host graph resolver in
-    let evaluated = Compiler.eval_all ~host expanded in
-    match Option.map (Util.path_to_iri ~host) tree.source_path with
+    let expanded = Compiler.expand forest in
+    let evaluated = Compiler.eval_all expanded in
+    match Option.map (Iri_util.path_to_iri ~host) tree.source_path with
     | None -> ()
     | Some iri ->
-      match Compiler.get iri evaluated with
-      | None -> Format.printf "could not find %a" pp_iri iri
-      | Some { articles; _ } ->
+      match Compiler.get iri forest.resources with
+      | None | Some (T.Asset _) -> Format.printf "could not find %a" pp_iri iri
+      | Some (T.Article article) ->
         let module P = struct let host = host let home = None end in
-        let module FF = (val Compiler.to_legacy_forest evaluated) in
-        let article =
-          List.find
-            (
-              fun T.{ frontmatter = { iri = iri'; _; }; _; } -> iri' = Some iri
-            )
-            articles
-        in
+        let module F = (val Compiler.to_legacy_forest evaluated) in
         match format with
         | XML ->
-          let module X = Legacy_xml_client.Make(P)(FF)() in
+          let module X = Legacy_xml_client.Make(P)(F)() in
           let xml = X.render_article article in
           Format.printf
             "%a"
@@ -198,7 +176,7 @@ let render_tree ~env ~host ~tree_dirs ~asset_dirs ~addr ~format : unit =
           let module H = Htmx_client.Make(struct
             let host = host
             let home = None
-          end)(FF)() in
+          end)(F)() in
           let html =
             try
               H.render_article article
@@ -209,7 +187,13 @@ let render_tree ~env ~host ~tree_dirs ~asset_dirs ~addr ~format : unit =
           in
           Format.printf "%a\n" Pure_html.pp html
 
-let plant_raw_forest_from_dirs ~env ~host ~tree_dirs ~asset_dirs ~foreign_paths : unit =
+let plant_raw_forest_from_dirs ~env ~(config : Config.Forest_config.t) : Compiler.state =
+  let asset_dirs = Eio_util.paths_of_dirs ~env config.assets in
+  let tree_dirs = Eio_util.paths_of_dirs ~env config.trees in
+  let foreign_paths = Eio_util.paths_of_dirs ~env config.foreign in
+  let forest = Compiler.init ~env ~config in
+  let host = forest.config.host in
+  let module F = (val Compiler.to_legacy_forest forest) in
   begin
     let@ path = List.iter @~ foreign_paths in
     let path_str = EP.native_exn path in
@@ -232,34 +216,33 @@ let plant_raw_forest_from_dirs ~env ~host ~tree_dirs ~asset_dirs ~foreign_paths 
       =
       List.iter @~
         (
-          tree_dirs
-          |> Compiler.load ~host
-          |> Compiler.parse ~host
-          |> Compiler.expand ~host
-          |> Compiler.eval_all ~host
+          forest
+          |> Compiler.load tree_dirs
+          |> Compiler.parse
+          |> Compiler.build_import_graph
+          |> Compiler.expand
+          |> Compiler.eval_all
+          |> (fun forest -> forest.resources)
           |> Compiler.get_results
           |> Hashtbl.to_seq_values
           |> List.of_seq
         )
     in
-    let@ { articles; jobs } = Option.iter @~ result in
+    (* let@  *)
+    let@ resource = Option.iter @~ result in
     begin
-      let@ job = List.iter @~ jobs in
-      match Range.(job.value) with
-      | Job.LaTeX_to_svg { hash; source; content } ->
-        let svg = Build_latex.latex_to_svg ~env ?loc: job.loc source in
-        let frontmatter = T.default_frontmatter ~iri: (Iri_scheme.hash_iri ~host hash) () in
-        let mainmatter = content ~svg in
-        let backmatter = T.Content [] in
-        let article = T.{ frontmatter; mainmatter; backmatter } in
-        F.plant_resource @@ T.Article article
-      | Job.Publish publication ->
-        export_publication ~env publication
+      match resource with
+      | T.Article _
+      | T.Asset _ ->
+        ()
+      (* let@ article = List.iter @~ articles in *)
+      (* F.plant_resource @@ T.Article article *)
     end;
-    begin
-      let@ article = List.iter @~ articles in
-      F.plant_resource @@ T.Article article
-    end;
+    (* begin *)
+    (*   let@ job = List.iter @~ jobs in *)
+    (*   match Range.(job.value) with *)
+    (*   | _ -> () *)
+    (* end; *)
     begin
       let non_fatal =
         List.filter_map
@@ -275,25 +258,32 @@ let plant_raw_forest_from_dirs ~env ~host ~tree_dirs ~asset_dirs ~foreign_paths 
       in
       List.iter Reporter.Tty.display non_fatal
     end
-  end
+  end;
+  forest
 
-let json_manifest ~host ~home ~dev : string =
+let json_manifest ~dev ~forest : string =
+  let module F = (val Compiler.to_legacy_forest forest) in
+  let module FU = Forest_util.Make(F) in
   let all_articles = FU.get_all_articles () in
-  let module P = struct let host = host let home = home end in
+  let module P = struct
+    let host = forest.config.host
+    let home = forest.config.home
+  end in
   let module Client = Legacy_xml_client.Make(P)(F)() in
   let module R = Json_manifest_client.Make(Client)(F) in
-  Yojson.Basic.to_string @@ R.render_trees ~dev ~host all_articles
+  Yojson.Basic.to_string @@ R.render_trees ~dev ~host: forest.config.host all_articles
 
-let render_forest ~env ~dev ~host ~home : unit =
-  let module P = struct let host = host let home = home end in
+let render_forest ~dev ~forest : unit =
+  let module F = (val Compiler.to_legacy_forest forest) in
+  let module P = struct let host = forest.config.host let home = forest.config.home end in
   let module Client = Legacy_xml_client.Make(P)(F)() in
   let module R = Json_manifest_client.Make(Client)(F) in
   let@ () = Reporter.profile "Render forest" in
-  let cwd = Eio.Stdenv.cwd env in
+  let cwd = Eio.Stdenv.cwd forest.env in
   let all_resources = List.of_seq @@ F.get_all_resources () in
   begin
     let all_articles = List.filter_map (function T.Article article -> Some article | _ -> None) all_resources in
-    let json_string = Yojson.Basic.to_string @@ R.render_trees ~dev ~host all_articles in
+    let json_string = Yojson.Basic.to_string @@ R.render_trees ~dev ~host: forest.config.host all_articles in
     let json_path = EP.(cwd / output_dir_name / "forest.json") in
     Eio_util.ensure_context_of_path ~perm: 0o755 json_path;
     EP.save ~create: (`Or_truncate 0o644) json_path json_string
@@ -320,19 +310,20 @@ let render_forest ~env ~dev ~host ~home : unit =
         end
   end
 
-let _export ~env ~host : unit =
+let _export ~forest : unit =
+  let module F = (val Compiler.to_legacy_forest forest) in
   let@ () = Reporter.profile "Export forest" in
   let local_resources =
     let@ resource = Seq.filter @~ F.get_all_resources () in
     match resource with
     | T.Article { frontmatter = { iri = Some iri; _ }; _ } ->
-      Iri.host iri = Some host
-    | T.Asset asset -> asset.host = host
+      Iri.host iri = Some forest.config.host
+    | T.Asset asset -> asset.host = forest.config.host
     | _ -> false
   in
-  let cwd = Eio.Stdenv.cwd env in
+  let cwd = Eio.Stdenv.cwd forest.env in
   let result = Repr.to_json_string ~minify: true (T.forest_t T.content_t) @@ List.of_seq local_resources in
   let dir = Eio.Path.(cwd / "export") in
-  let filename = host ^ ".json" in
+  let filename = forest.config.host ^ ".json" in
   Eio.Path.mkdirs ~exists_ok: true ~perm: 0o755 dir;
   Eio.Path.save ~create: (`Or_truncate 0o644) Eio.Path.(dir / filename) result

@@ -23,7 +23,9 @@
   unix
   eio
   iri
-  lsp))
+  lsp
+  toml
+  str))
 
 (env
  (dev

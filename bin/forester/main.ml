@@ -8,6 +8,7 @@ open Eio.Std
 open Forester_prelude
 open Forester_core
 open Forester_frontend
+open Forester_forest
 open Cmdliner
 
 module EP = Eio.Path
@@ -19,12 +20,10 @@ let version =
     | Some v -> Build_info.V1.Version.to_string v
 
 let build ~env config_filename dev no_theme =
-  let config = Forester_frontend.Config.parse_forest_config_file config_filename in
-  let tree_dirs = Eio_util.paths_of_dirs ~env config.trees in
-  let asset_dirs = Eio_util.paths_of_dirs ~env config.assets in
-  let foreign_paths = Eio_util.paths_of_dirs ~env config.foreign in
-  Forester.plant_raw_forest_from_dirs ~env ~host: config.host ~tree_dirs ~asset_dirs ~foreign_paths;
-  Forester.render_forest ~env ~dev ~host: config.host ~home: config.home;
+  let config = Config.parse_forest_config_file config_filename in
+  Logs.app (fun m -> m "Parsed config file %s" config_filename);
+  let forest = Forester.plant_raw_forest_from_dirs ~env ~config in
+  Forester.render_forest ~dev ~forest;
   let dirs_to_copy =
     (if not no_theme then [config.theme] else []) @
       []
@@ -34,33 +33,24 @@ let build ~env config_filename dev no_theme =
 
 let new_tree ~env config_filename prefix template random =
   let@ () = Reporter.silence in
-  let config = Forester_frontend.Config.parse_forest_config_file config_filename in
-  let tree_dirs = Eio_util.paths_of_dirs ~env config.trees in
-  let asset_dirs = Eio_util.paths_of_dirs ~env config.assets in
-  let foreign_paths = Eio_util.paths_of_dirs ~env config.foreign in
-  Forester.plant_raw_forest_from_dirs ~env ~host: config.host ~tree_dirs ~asset_dirs ~foreign_paths;
+  let config = Config.parse_forest_config_file config_filename in
+  let _forest = Forester.plant_raw_forest_from_dirs ~env ~config in
   let mode = if random then `Random else `Sequential in
   let new_tree = Forester.create_tree ~env ~prefix ~template ~mode ~config in
   Format.printf "%s.tree\n" new_tree
 
 let complete ~env config_filename title =
   let@ () = Reporter.silence in
-  let config = Forester_frontend.Config.parse_forest_config_file config_filename in
-  let tree_dirs = Eio_util.paths_of_dirs ~env config.trees in
-  let asset_dirs = Eio_util.paths_of_dirs ~env config.assets in
-  let foreign_paths = Eio_util.paths_of_dirs ~env config.foreign in
-  Forester.plant_raw_forest_from_dirs ~env ~host: config.host ~tree_dirs ~asset_dirs ~foreign_paths;
+  let config = Config.parse_forest_config_file config_filename in
   let@ iri, title = Seq.iter @~ Forester.complete ~host: config.host title in
   Format.printf "%a, %s\n" pp_iri iri title
 
 let query_all ~env config_filename =
   let@ () = Reporter.silence in
-  let config = Forester_frontend.Config.parse_forest_config_file config_filename in
-  let tree_dirs = Eio_util.paths_of_dirs ~env config.trees in
-  let asset_dirs = Eio_util.paths_of_dirs ~env config.assets in
-  let foreign_paths = Eio_util.paths_of_dirs ~env config.foreign in
-  Forester.plant_raw_forest_from_dirs ~env ~host: config.host ~tree_dirs ~asset_dirs ~foreign_paths;
-  Forester.json_manifest ~host: config.host ~home: config.home ~dev: true |> Format.printf "%s"
+  let config = Config.parse_forest_config_file config_filename in
+  let forest = Forester.plant_raw_forest_from_dirs ~env ~config in
+  Format.printf "%s" @@
+    Forester.json_manifest ~dev: true ~forest
 
 let default_config_str =
   {|[forest]
@@ -139,6 +129,7 @@ let arg_config =
   Arg.(value & pos 0 file "forest.toml" & info [] ~docv: "FOREST" ~doc)
 
 let build_cmd ~env =
+  Logs.app (fun m -> m "building forest");
   let arg_dev =
     let doc = "Run forester in development mode; this will attach source file locations to the generated json." in
     Arg.value @@ Arg.flag @@ Arg.info ["dev"] ~doc
@@ -229,34 +220,32 @@ let init_cmd ~env =
   let info = Cmd.info "init" ~version ~doc ~man in
   Cmd.v info Term.(const (init ~env) $ arg_dir)
 
-let lsp ~env config =
-  let config = Config.parse_forest_config_file config in
-  Forester_lsp.start
-    ~env
-    ~config
-
-let lsp_cmd ~env =
-  let man =
-    [
-      `S Manpage.s_description;
-      `P "The $(tname) command starts the forester language server.";
-    ]
-  in
-  let doc = "Start the LSP" in
-  let info = Cmd.info "lsp" ~version ~doc ~man in
-  Cmd.v
-    info
-    Term.(
-      const (lsp ~env)
-      $ arg_config
-    )
-
+(* let lsp ~env config = *)
+(*   let config = Config.parse_forest_config_file config in *)
+(*   Forester_lsp.start *)
+(*     ~env *)
+(*     ~config *)
+(**)
+(* let lsp_cmd ~env = *)
+(*   let man = *)
+(*     [ *)
+(*       `S Manpage.s_description; *)
+(*       `P "The $(tname) command starts the forester language server."; *)
+(*     ] *)
+(*   in *)
+(*   let doc = "Start the LSP" in *)
+(*   let info = Cmd.info "lsp" ~version ~doc ~man in *)
+(*   Cmd.v *)
+(*     info *)
+(*     Term.( *)
+(*       const (lsp ~env) *)
+(*       $ arg_config *)
+(*     ) *)
+(**)
 let render ~env format addr config =
   let config = Config.parse_forest_config_file config in
-  let tree_dirs = config.trees in
-  let asset_dirs = config.assets in
-  let host = config.host in
-  Forester_frontend.Forester.render_tree ~env ~host ~tree_dirs ~asset_dirs ~addr ~format
+  let forest = Forester_frontend.Compiler.init ~env ~config in
+  Forester_frontend.Forester.render_tree ~env ~format forest addr
 
 let render_cmd ~env =
   let open Cmdliner in
@@ -324,13 +313,15 @@ let cmd ~env =
       complete_cmd ~env;
       init_cmd ~env;
       query_cmd ~env;
-      lsp_cmd ~env;
+      (* lsp_cmd ~env; *)
       render_cmd ~env;
     ]
 
 let () =
   Random.self_init ();
   Printexc.record_backtrace true;
+  Logs.set_reporter (Logs_fmt.reporter ());
+  Logs.set_level (Some Logs.Info);
   let@ env = Eio_main.run in
   let@ () = Forester_core.Reporter.easy_run in
   exit @@ Cmd.eval ~catch: false @@ cmd ~env

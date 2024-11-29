@@ -28,26 +28,19 @@ val plant_assets :
 
 val plant_raw_forest_from_dirs :
   env: env ->
-  host: string ->
-  tree_dirs: dir list ->
-  asset_dirs: dir list ->
-  foreign_paths: dir list ->
-  unit
+  config: Forester_forest.Config.Forest_config.t ->
+  Compiler.state
 
 val render_forest :
-  env: env ->
   dev: bool ->
-  host: string ->
-  home: string option ->
+  forest: Compiler.state ->
   unit
 
 val render_tree :
   env: env ->
-  host: string ->
-  tree_dirs: string list ->
-  asset_dirs: string list ->
-  addr: string ->
   format: format ->
+  Compiler.state ->
+  string ->
   unit
 
 val copy_contents_of_dir :
@@ -60,13 +53,15 @@ val create_tree :
   prefix: string ->
   template: string option ->
   mode: [`Sequential | `Random] ->
-  config: Config.Forest_config.t ->
+  config: Forester_forest.Config.Forest_config.t ->
   string
 
+(* val export_publication : *)
+(*   env:< cwd : [> Eio.Fs.dir_ty ] Eio.Path.t; .. > -> Forester_compiler.Job.publication -> unit *)
+
 val json_manifest :
-  host: string ->
-  home: string option ->
   dev: bool ->
+  forest: Compiler.state ->
   string
 
 val complete :

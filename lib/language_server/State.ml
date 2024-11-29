@@ -10,14 +10,14 @@ open Forester_compiler
 
 type server = {
   env: Eio_unix.Stdenv.base;
-  config: Forester_frontend.Config.Forest_config.t;
+  config: Forester_forest.Config.Forest_config.t;
   lsp_io: LspEio.io;
   should_shutdown: bool;
   documents: Lsp.Text_document.t Compiler.forest;
   parsed: Code.tree Compiler.forest;
   expanded: Syn.t Compiler.forest;
   graphs: (module Forester_forest.Forest_graphs.S);
-  forest: (module Forester_forest.Forest.S);
+  (* forest: (module Forester_forest.Forest.S); *)
 }
 
 module M = Algaeff.State.Make(struct type t = server end)

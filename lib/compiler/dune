@@ -39,6 +39,7 @@
   multihash-digestif
   multicodec
   multibase
+  logs
   cstruct
   cid)
  (public_name forester.compiler))

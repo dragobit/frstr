@@ -10,6 +10,9 @@ module G = Graph.Imperative.Digraph.ConcreteBidirectional(Vertex)
 include G
 include Graph.Oper.I(G)
 
+module Topo = Graph.Topological.Make(G)
+let topo_fold = Topo.fold
+
 let safe_succ g x =
   if mem_vertex g x then succ g x else []
 

@@ -28,4 +28,5 @@
   unix
   iri
   lsp
-  pure-html))
+  pure-html
+  logs))

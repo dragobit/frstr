@@ -19,7 +19,7 @@ let compute (params : L.DidChangeConfigurationParams.t) =
         begin
           match List.assoc_opt "configuration_file" xs with
           | Some (`String f) ->
-            let config = Forester_frontend.Config.parse_forest_config_file f in
+            let config = Forester_forest.Config.parse_forest_config_file f in
             State.set { server with config = config }
           | _ ->
             RPC.Response.Error.raise
