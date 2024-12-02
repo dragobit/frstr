@@ -33,7 +33,8 @@ let rec analyse_tree roots (tree : Forester_compiler.Code.tree) =
   analyse_code roots code;
   begin
     let@ addr = Option.iter @~ addr in
-    Graphs.register_iri (Iri_scheme.user_iri ~host addr);
+    let iri = Iri_scheme.user_iri ~host addr in
+    Graphs.register_iri iri;
   end;
 
 and analyse_code roots code =
@@ -75,11 +76,11 @@ and analyse_node roots (node : Forester_compiler.Code.node Asai.Range.located) =
   | Dx_query (_, positives, negatives) ->
     List.iter (analyse_code roots) positives;
     List.iter (analyse_code roots) negatives
-  | _ -> ()
+  | Text _ | Hash_ident _ | Xml_ident (_, _) | Verbatim _ | Ident _ | Open _ | Put (_, _) | Default (_, _) | Get _ | Decl_xmlns (_, _) | Call (_, _) | Alloc _ | Dx_var _ | Dx_const_content _ | Dx_const_iri _ | Comment _ | Error _ -> ()
 
-let of_list ~host (trees : Code.tree list) =
-  let module Graphs = Forest_graphs.Make () in
-  let graphs = (module Graphs : Forest_graphs.S) in
+let of_list ~host graphs (trees : Code.tree list) =
+  let module Graphs = (val graphs : Forest_graphs.S) in
+  Logs.app (fun m -> m "building graph from %i trees" (List.length trees));
   let env =
     {
       host;

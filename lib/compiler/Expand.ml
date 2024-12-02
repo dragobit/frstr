@@ -166,6 +166,20 @@ let rec expand : Code.t -> Syn.t = function
     let out, rest = expand_method_calls (expand_ident loc path) rest in
     out @ expand rest
   | { value = Xml_ident (prefix, uname); loc } :: rest ->
+    let _ =
+      match loc with
+      | None -> ()
+      | Some range ->
+        match Range.view range with
+        | `End_of_file _ -> ()
+        | `Range (start, _) ->
+          match start with
+          | { source; offset; start_of_line; line_num } ->
+            match source with
+            | `String _ -> ()
+            | `File f ->
+              if f = "" then assert false;
+    in
     let qname = expand_xml_ident loc (prefix, uname) in
     let attrs, rest = get_xml_attrs [] rest in
     let arg_opt, rest = get_arg_opt rest in
@@ -418,6 +432,7 @@ let builtins =
     ["rel"; "has-taxon"], Syn.Text Builtin_relation.has_taxon;
     ["rel"; "has-author"], Syn.Text Builtin_relation.has_author;
     ["rel"; "has-direct-contributor"], Syn.Text Builtin_relation.has_direct_contributor;
+    ["rel"; "imports"], Syn.Text Builtin_relation.imports;
     ["rel"; "transcludes"], Syn.Text Builtin_relation.transcludes;
     ["rel"; "transcludes"; "transitive-closure"], Syn.Text Builtin_relation.transcludes_tc;
     ["rel"; "transcludes"; "reflexive-transitive-closure"], Syn.Text Builtin_relation.transcludes_rtc;
@@ -446,6 +461,7 @@ let expand_tree
     ->
     let diagnostics = ref [] in
     let push d = diagnostics := d :: !diagnostics in
+    Logs.app (fun m -> m "%a" Format.(pp_print_option pp_print_string) tree.source_path);
     let units, syn =
       Reporter.run
         ~emit: push
@@ -454,8 +470,10 @@ let expand_tree
             push d;
             if quit_on_error then
               begin
-                Reporter.Tty.display ~debug: true d;
-                exit 1
+                match d with
+                | { severity; message; explanation; backtrace; extra_remarks } ->
+                  Logs.app (fun m -> m "%a\n%s" (Format.pp_print_option Asai.Range.dump) explanation.loc (Asai.Diagnostic.string_of_text explanation.value));
+                  exit 1
               end
             else
               Unit_map.empty,

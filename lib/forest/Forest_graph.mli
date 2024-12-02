@@ -20,4 +20,6 @@ val remove_vertex : t -> Vertex.t -> unit
 val transitive_reduction : ?reflexive: bool -> t -> t
 val nb_vertex : t -> int
 val iter_edges : (Vertex.t -> Vertex.t -> unit) -> t -> unit
+val iter_vertex : (Vertex.t -> unit) -> t -> unit
+val mem_vertex : t -> Vertex.t -> bool
 val topo_fold : (Vertex.t -> 'a -> 'a) -> t -> 'a -> 'a

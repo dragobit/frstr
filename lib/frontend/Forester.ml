@@ -154,7 +154,7 @@ let render_tree ~env ~format (forest : Compiler.state) addr : unit =
     Reporter.Tty.display d
   | Some tree ->
     let expanded = Compiler.expand forest in
-    let evaluated = Compiler.eval_all expanded in
+    let evaluated = Compiler.eval expanded in
     match Option.map (Iri_util.path_to_iri ~host) tree.source_path with
     | None -> ()
     | Some iri ->
@@ -221,7 +221,7 @@ let plant_raw_forest_from_dirs ~env ~(config : Config.Forest_config.t) : Compile
           |> Compiler.parse ~quit_on_error: true
           |> Compiler.build_import_graph
           |> Compiler.expand ~quit_on_error: true
-          |> Compiler.eval_all
+          |> Compiler.eval
           |> (fun forest -> forest.resources)
           |> Compiler.get_results
           |> Hashtbl.to_seq_values

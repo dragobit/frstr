@@ -12,7 +12,6 @@ open Forester_forest
 
 module T = Types
 module EP = Eio.Path
-module G = Forester_forest.Forest_graphs.Make ()
 
 exception Impossible
 
@@ -33,15 +32,12 @@ type state = {
   config: Config.Forest_config.t;
   foreign_paths: string list;
   units: Expand.Env.t;
-  (*   should_shutdown: bool; *)
   documents: Lsp.Text_document.t forest;
   router: Router.t;
   parsed: Code.tree forest;
   expanded: Syn.t forest;
   resources: resource forest;
   graphs: (module Forest_graphs.S);
-  (*   resolver: Import_graph.resolver; *)
-  (*   (* forest: (module Forester_forest.Forest.S); *) *)
 }
 
 let init
@@ -153,52 +149,6 @@ let to_legacy_forest
     let module Graphs = Forester_forest.Forest_graphs.Make () in
     (module Forester_forest.Forest.Make(Graphs)(P))
 
-let tbl_to_resolver uris =
-  uris
-  |> Hashtbl.to_seq
-  |> Seq.map
-    (
-      fun (iri, doc) ->
-        (iri, Lsp.Text_document.documentUri doc)
-    )
-  |> Hashtbl.of_seq
-
-let make_resolver
-    : Lsp.Text_document.t forest ->
-    (iri, Lsp.Uri.t) Hashtbl.t
-  = fun forest ->
-    forest
-    |> to_table
-    |> tbl_to_resolver
-
-let units
-    : Syn.tree forest -> Expand.exports Expand.Unit_map.t
-  = function
-  | Expanded (env, _) -> env
-  | Raw _ -> raise Impossible
-
-(*  TODO: figure out nice API to deal with diagnostics *)
-let get_diagnostics
-    : type a. iri -> a forest -> diagnostic list
-  = fun iri forest ->
-    match forest with
-    | Raw _ -> []
-    | Parsed f ->
-      Option.fold
-        ~some: snd
-        ~none: []
-        (Hashtbl.find_opt f iri)
-    | Expanded (_, f) ->
-      Option.fold
-        ~some: snd
-        ~none: []
-        (Hashtbl.find_opt f iri)
-    | Resources f ->
-      Option.fold
-        ~some: snd
-        ~none: []
-        (Hashtbl.find_opt f iri)
-
 let get_result
     : type a. iri -> a forest -> (a option * diagnostic list) option
   = fun iri forest ->
@@ -267,7 +217,16 @@ let parse
       (
         fun iri doc ->
           let text = Lsp.Text_document.text doc in
-          let source_path = Router.resolve_iri forest.router iri in
+          let resolved = Router.resolve_iri forest.router iri in
+          let source_path =
+            Option.map
+              (
+                fun path ->
+                  if path = "" then assert false;
+                  `File path
+              )
+              resolved
+          in
           let parse_result =
             Result.map
               (
@@ -275,22 +234,13 @@ let parse
                   Code.{
                     code;
                     addr = Option.some (iri |> Iri_util.iri_to_addr);
-                    source_path
+                    source_path = resolved
                   }
               ) @@
             Result.map_error
               (fun d -> [d]) @@
             Parse.parse_string
-              ?source: (
-                match source_path with
-                | Some path ->
-                  (* Logs.app (fun m -> m "%s" path); *)
-                  Some (`File path)
-                | None ->
-                  let _ = assert false in
-                  Logs.app (fun m -> m "no path");
-                  None
-              )
+              ?source: (source_path)
               text
           in
           begin
@@ -314,110 +264,15 @@ let parse
     Logs.app (fun m -> m "parsed %i trees" parsed);
     forest
 
-let _reparse
-    : Lsp.Text_document.t ->
-    state ->
-    state
-  = fun doc forest ->
-    let text = Lsp.Text_document.text doc in
-    let router = forest.router in
-    let host = forest.config.host in
-    let current_vertex =
-      T.Iri_vertex
-        (
-          doc
-          |> Lsp.Text_document.documentUri
-          |> Iri_util.uri_to_iri ~host
-        )
-    in
-    let source_path =
-      (
-        doc
-        |> Lsp.Text_document.documentUri
-        |> Lsp.Uri.to_path
-      )
-    in
-    let module Graphs = (val forest.graphs) in
-    let import_graph = Graphs.get_rel Paths Builtin_relation.imports in
-    match Parse.parse_from
-      ~source: (
-        `File source_path
-      )
-      (`String text) with
-    | Ok code ->
-      let _tree =
-        Code.{
-          code;
-          source_path = Some source_path;
-          addr = Some (Iri_util.source_path_to_addr source_path)
-        }
-      in
-      (* TODO : review graph updating*)
-      let a = ref [] in
-      let push e = a := e :: !a in
-      let _dependents = Forest_graph.safe_pred import_graph current_vertex in
-      let _dependencies =
-        (* let env = { host; graph = Import_graph.create (); follow = false } in *)
-        Import_graph.build ~host forest.graphs router
-        |> Forest_graph.iter_edges
-          (fun source _ -> push source);
-        !a
-      in
-      Forest_graph.remove_vertex import_graph current_vertex;
-      Forest_graph.add_vertex import_graph current_vertex;
-      (* List.iter (fun d -> Import_graph.add_edge import_graph_orig addr d) dependents; *)
-      (* List.iter (fun d -> Forest_graph.add_edge import_graph_orig d addr) dependencies; *)
-      (* plant iri tree forest; *)
-      forest
-    | Error _d ->
-      (* plant_diagnostics iri (None, [d]) forest; *)
-      forest
-
 let build_import_graph
     : state -> state
   = fun forest ->
     let host = forest.config.host in
     let graphs = forest.graphs in
-    let router = forest.router in
-    let import_graph = Import_graph.build ~host graphs router in
+    let trees = forest.parsed |> to_table |> Hashtbl.to_seq_values |> List.of_seq in
+    let import_graph = Import_graph.of_list ~host graphs trees in
     Logs.app (fun m -> m "import graph has %i vertices" (Forest_graph.nb_vertex import_graph));
     forest
-
-let _expand_graph
-    : Forest_graph.t ->
-    Router.t ->
-    Syn.tree forest
-  = fun graph resolver ->
-    let task (vertex : _ T.vertex) ((units : Expand.exports Expand.Unit_map.t), trees) =
-      match vertex with
-      | T.Content_vertex _ -> units, trees
-      | T.Iri_vertex iri ->
-        match Router.resolve_tree resolver iri with
-        | None ->
-          Logs.app (fun m -> m "failed to resolve tree %a" pp_iri iri);
-          units, trees
-        | Some tree ->
-          let new_dgs, units, syn =
-            Expand.expand_tree
-              ~quit_on_error: true
-              units
-              tree
-          in
-          units, (new_dgs, iri, syn) :: trees
-    in
-    let env, expanded_trees =
-      Forest_graph.topo_fold
-        task
-        graph
-        (Expand.Env.empty, [])
-    in
-    let forest =
-      expanded_trees
-      |> List.to_seq
-      |> Seq.map (fun (diags, iri, syn) -> (iri, (Some syn, diags)))
-      |> Hashtbl.of_seq
-    in
-    Expanded (env, forest)
 
 let expand
     : ?quit_on_error: bool -> state -> state
@@ -437,7 +292,6 @@ let expand
           | None ->
             units, trees
           | Some tree ->
-            Logs.app (fun m -> m "expanding tree %a" Format.(pp_print_option pp_print_string) tree.addr);
             let diagnostics, units, syn =
               Expand.expand_tree
                 ~quit_on_error
@@ -487,7 +341,7 @@ let export_publication ~env (publication : Job.publication) : unit =
       Eio.Path.(dir / filename)
       blob
 
-let eval_all
+let eval
     : state -> state
   = fun forest ->
     let host = forest.config.host in

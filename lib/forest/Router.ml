@@ -15,6 +15,7 @@ type t =
 
 let parse_document d =
   let source_path = Lsp.Text_document.documentUri d |> Lsp.Uri.to_path in
+  if source_path = "" then assert false;
   match Parse.parse_string
     ~source: (`File source_path)
     (Lsp.Text_document.text d) with

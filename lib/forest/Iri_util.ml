@@ -105,7 +105,7 @@ let uri_to_addr uri =
 let iri_to_addr iri =
   try
     iri
-    |> Iri.to_string
+    |> Iri.to_string ~pctencode: false
     |> String.split_on_char '/'
     |> List.rev
     |> List.hd

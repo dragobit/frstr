@@ -182,6 +182,7 @@ let parse
 let parse_channel filename ch =
   let lexbuf = Lexing.from_channel ch in
   lexbuf.lex_curr_p <- { lexbuf.lex_curr_p with pos_fname = filename };
+  if filename = "" then assert false;
   parse ~source: (`File filename) lexbuf
 
 let parse_string ?source str =
@@ -195,11 +196,9 @@ let parse_file filename =
     fun _ ->
       parse_channel filename ch
 
-let parse_path path =
-  let content = EP.load path in
-  let path = EP.native_exn path |> Unix.realpath in
-  parse ~source: (`File path) (Lexing.from_string content)
-
 let parse_from ?source = function
   | `String s -> parse_string ?source s
-  | `Eio_path p -> parse_path p
+  | `Eio_path path ->
+    let content = EP.load path in
+    let path = EP.native_exn path |> Unix.realpath in
+    parse ~source: (`File path) (Lexing.from_string content)

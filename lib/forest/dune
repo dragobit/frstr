@@ -25,6 +25,7 @@
   iri
   lsp
   toml
+  logs
   str))
 
 (env
