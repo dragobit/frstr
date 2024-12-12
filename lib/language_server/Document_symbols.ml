@@ -6,7 +6,7 @@
  *)
 
 open Forester_compiler
-open Forester_frontend
+open Forester_forest
 
 module L = Lsp.Types
 
@@ -17,9 +17,8 @@ let pp_path = Resolver.Scope.pp_path
 let compute (params : L.DocumentSymbolParams.t) =
   match params with
   | { textDocument; _ } ->
-    let server = State.get () in
-    let host = server.config.host in
-    match Compiler.resolve ~host textDocument.uri server.parsed with
+    let Lsp_state.{ forest; _ } = Lsp_state.get () in
+    match Iri_resolver.(resolve (Uri textDocument.uri) To_code forest) with
     | None -> None
     | Some { code; _ } ->
       let symbols =

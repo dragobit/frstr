@@ -7,9 +7,11 @@
 
 open Forester_core
 open Forester_compiler
+open Forester_forest
 
 (**/**)
 module T = Types
+type resource = T.content T.resource
 (**/**)
 
 (** {1 The compiler frontend}*)
@@ -21,76 +23,82 @@ module T = Types
     When a text document is {{!Forester_lsp.Server.Handlers.Did_open}opened} or {{!Forester_lsp.Server.Handlers.Did_change}changed}, the language server parses, expands and evaluates the changed source, accumulating the diagnostics for each phase and finally publishing them to the client.
 *)
 
-(** {2 The forest type} *)
+type state = Forester_forest.State.t
 
-(**
-    The ['tree forest] type wraps a hash table containing [tree]s, indexed by [Lsp.Uri.t]s, keeping track of the following additional information:
+(* module Diagnostics : sig *)
+(*   include module type of Hashtbl.Make(Lsp.Uri) *)
+(*   type table = Reporter.diagnostic list t *)
+(* end *)
 
-    {ul {- [Code.tree forest] stores the {{!type:Forester_forest.Forest_graph.t} import graph} and the errors that arose during parsing.}
-        {- [Syn.tree forest] stores the {{!type:Forester_compiler.Expand.Env.t} environment} and the errors that arose during expansion.}
-    }
+val documents : state -> (Lsp.Uri.t, Lsp.Text_document.t) Hashtbl.t
+val parsed : state -> Code.tree Forest.t
+val resources : state -> resource Forest.t
+val expanded : state -> Syn.tree Forest.t
+val graphs : state -> (module Forest_graphs.S)
+val get_config : state -> Config.Forest_config.t
+val get_env : state -> Eio_unix.Stdenv.base
+val get_diagnostics : state -> Diagnostics.table
+val units : state -> Expand.Env.t
 
-*)
-type _ forest
+val with_config : Config.Forest_config.t -> state -> state
+val with_expanded : Syn.t Forest.t -> state -> state
 
-type state = {
-  env: Eio_unix.Stdenv.base;
-  config: Forester_forest.Config.Forest_config.t;
-  foreign_paths: string list;
-  units: Expand.Env.t;
-  documents: Lsp.Text_document.t forest;
-  router: Forester_forest.Router.t;
-  parsed: Code.tree forest;
-  expanded: Syn.t forest;
-  resources: Types.content Types.resource forest;
-  graphs: (module Forester_forest.Forest_graphs.S);
-}
-
-val to_legacy_forest : state -> (module Forester_forest.Forest.S)
-
-val init : env:Eio_unix.Stdenv.base -> config:Forester_forest.Config.Forest_config.t -> state
+val init : env: Eio_unix.Stdenv.base -> config: Config.Forest_config.t -> state
 
 (** {2 Compilation phases}*)
 
-(** [load ~env config] loads all trees contained in [config.trees] into a [Lsp.Text_document.t] {!type:forest}
-*)
+(** [load ~env config] loads all trees contained in [config.trees] into a [Lsp.Text_document.t] {!type:forest} *)
 val load :
   Eio.Fs.dir_ty Eio.Path.t list ->
   state ->
   state
 
-(** [parse ~host config] parses all trees contained in [raw_forest] into a {{!type:Forester_compiler.Code.tree}[Code.tree]} {!type:forest}
-*)
-val parse : ?quit_on_error: bool -> state -> state
+(** [parse ~host config] parses all trees contained in [raw_forest] into a {{!type:Forester_compiler.Code.tree}[Code.tree]} {!type:forest} *)
+val parse : quit_on_error: bool -> state -> state
 
 (** [reparse ~host doc forest] parses [doc] and amends the import graph in [forest].*)
-(* val reparse : *)
-(*   Lsp.Text_document.t -> *)
-(*   state -> *)
-(*   state *)
+val reparse : Lsp.Text_document.t -> state -> state
 
-(** [build_import_graph forest] creates the import graph of [forest] by traversing the trees in [forest].
-
-*)
-
+(** [build_import_graph forest] creates the import graph of [forest] by traversing the trees in [forest]. *)
 val build_import_graph : state -> state
+val build_import_graph_for : addr: iri -> state -> state
 
-(** [expand  forest] will expand all unit paths in [forest], accumulating the diagnostics.
-*)
-val expand : ?quit_on_error: bool -> state -> state
+(** [expand  forest] will expand all unit paths in [forest], accumulating the diagnostics. *)
+val expand : quit_on_error: bool -> state -> state
 
-(** [eval  forest] will evaluate all trees in [forest].
-*)
+val expand_only :
+  (* ?quit_on_error:bool -> *)
+  (* host:string -> *)
+  (* addr:iri -> *)
+  (* Tree_resolver.t -> *)
+  (* Expand.Env.t * (Lsp.Uri.t, Reporter.diagnostic list) Hashtbl.t * Syn.t Forest.t *)
+  iri -> state -> state
+
+(** [eval  forest] will evaluate all trees in [forest]. *)
 val eval : state -> state
 
+val get_article : iri -> state -> T.content T.article option
 
-(** {2 Using {{!type:forest}forests}}*)
+val get_all_resources : state -> resource list
 
-(** [get uri forest] get the tree at [uri]
-*)
-val get : iri -> 'a forest -> 'a option
+val get_all_articles : state -> T.content T.article list
 
-val get_result : iri -> 'a forest -> ('a option * Reporter.diagnostic list) option
+(* val plant : iri -> 'a -> 'a forest -> unit *)
 
-val get_results : 'a forest -> (iri, 'a option * Reporter.Message.t Asai.Diagnostic.t list) Hashtbl.t
+val plant_resource : resource -> state -> unit
 
+val get_content_of_transclusion : T.content T.transclusion -> state -> T.content option
+
+val get_title_or_content_of_vertex :
+  ?not_found: (iri -> T.content option) ->
+  modifier: T.modifier ->
+  T.content T.vertex ->
+  state ->
+  T.content option
+
+val get_expanded_title :
+  ?scope: iri ->
+  ?flags: T.title_flags ->
+  T.content T.frontmatter ->
+  state ->
+  T.content

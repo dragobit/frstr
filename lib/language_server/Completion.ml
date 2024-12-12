@@ -7,6 +7,7 @@
 
 open Forester_core
 open Forester_compiler
+open Forester_forest
 open Forester_frontend
 
 module L = Lsp.Types
@@ -105,20 +106,22 @@ let compute
         triggerCharacter
       | None -> None
     in
-    let server = State.get () in
-    let module F = (val server.forest) in
-    let module PT = Forester_forest.Plain_text_client.Make(F)(Forester_forest.Plain_text_client.Default_params) in
-    (* let module G = (val server.forest) in *)
+    let Lsp_state.{ forest; _ } = Lsp_state.get () in
+    let config = Compiler.get_config forest in
+    let module PT = Plain_text_client.Make(struct
+      let route = Iri.to_uri
+      let forest = forest
+    end) in
     let addr_items () =
-      server.parsed
-      |> Compiler.to_table
-      |> Hashtbl.to_seq_values
+      forest
+      |> Compiler.parsed
+      |> Forest.to_seq_values
       |> Seq.filter_map
         (
           fun (tree : Code.tree) ->
             let* addr = tree.addr in
             let* { frontmatter; mainmatter; _ } =
-              (F.get_article @@ Iri_scheme.user_iri ~host: server.config.host addr)
+              (Compiler.get_article (Iri_scheme.user_iri ~host: config.host addr) forest)
             in
             let documentation =
               let render = PT.string_of_content in
@@ -148,7 +151,7 @@ let compute
       (* TODO: If the selected item is not in scope in the current tree, auto-import it.
          reference: https://github.com/rust-lang/rust-analyzer/blob/fc98e0657abf3ce07eed513e38274c89bbb2f8ad/crates/ide-assists/src/handlers/auto_import.rs#L15
          *)
-      let units = Compiler.units server.expanded in
+      let units = Compiler.units forest in
       units
       |> Expand.Unit_map.to_list
       |> List.map snd

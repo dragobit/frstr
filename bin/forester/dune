@@ -13,9 +13,10 @@
    forester.prelude
    forester.core
    forester.frontend
-   ; forester.language_server
+   forester.language_server
    logs
    logs.fmt
+   logs.cli
    forester.compiler
    forester.forest
    cmdliner
@@ -26,4 +27,6 @@
    eio.unix
    bwd
    eio_main
-   fmt))
+   fmt
+   fmt.cli
+   fmt.tty))

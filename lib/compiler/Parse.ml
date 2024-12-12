@@ -81,10 +81,10 @@ let is_closing_delim = function
 
 let parse
     : ?stop_on_err: bool ->
-    ?source: [`File of string | `String of Range.string_source] ->
+    source: [`File of string | `String of Range.string_source] ->
     lexbuf ->
     (Code.t, Reporter.diagnostic) Result.t
-  = fun ?(stop_on_err = true) ?source lexbuf ->
+  = fun ?(stop_on_err = true) ~source lexbuf ->
     let initial_checkpoint = (Grammar.Incremental.main lexbuf.lex_curr_p) in
     let delim_stack = Stack.create () in
     let rec run
@@ -125,7 +125,7 @@ let parse
             Error
               (
                 Asai.Diagnostic.of_text
-                  ~loc: (Range.of_lexbuf ?source lexbuf)
+                  ~loc: (Range.of_lexbuf ~source lexbuf)
                   Error
                   Reporter.Message.Parse_error
                   (Asai.Diagnostic.text "")
@@ -134,7 +134,7 @@ let parse
             let range_of_last_unclosed =
               Option.map snd @@ Stack.top_opt delim_stack
             in
-            let loc = Range.of_lexbuf ?source lexbuf in
+            let loc = Range.of_lexbuf ~source lexbuf in
             let extra_remarks =
               if Option.is_some range_of_last_unclosed then
                 [
@@ -168,7 +168,7 @@ let parse
          that we can safely use the returned diagnostic without worrying that
          there might be an unhandled Asai effect. *)
       | Lexer.SyntaxError lexeme ->
-        let loc = Range.of_lexbuf ?source lexbuf in
+        let loc = Range.of_lexbuf ~source lexbuf in
         Error
           (
             Asai.Diagnostic.(
@@ -181,13 +181,18 @@ let parse
 
 let parse_channel filename ch =
   let lexbuf = Lexing.from_channel ch in
-  lexbuf.lex_curr_p <- { lexbuf.lex_curr_p with pos_fname = filename };
   if filename = "" then assert false;
+  Logs.debug (fun m -> m "parsing %s" filename);
+  lexbuf.lex_curr_p <- { lexbuf.lex_curr_p with pos_fname = filename };
   parse ~source: (`File filename) lexbuf
 
-let parse_string ?source str =
-  let lexbuf = Lexing.from_string str in
-  parse ?source lexbuf
+let parse_document doc =
+  let uri = Lsp.Text_document.documentUri doc in
+  let path = Lsp.Uri.to_path uri in
+  let text = Lsp.Text_document.text doc in
+  let lexbuf = Lexing.from_string text in
+  lexbuf.lex_curr_p <- { lexbuf.lex_curr_p with pos_fname = path };
+  parse ~source: (`File path) lexbuf
 
 let parse_file filename =
   let@ () = Reporter.tracef "when parsing file `%s`" filename in
@@ -195,10 +200,3 @@ let parse_file filename =
   Fun.protect ~finally: (fun _ -> close_in ch) @@
     fun _ ->
       parse_channel filename ch
-
-let parse_from ?source = function
-  | `String s -> parse_string ?source s
-  | `Eio_path path ->
-    let content = EP.load path in
-    let path = EP.native_exn path |> Unix.realpath in
-    parse ~source: (`File path) (Lexing.from_string content)

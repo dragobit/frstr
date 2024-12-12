@@ -13,169 +13,97 @@ open Forester_forest
 module T = Types
 module EP = Eio.Path
 
-exception Impossible
-
-type diagnostic = Reporter.diagnostic
 type resource = T.content T.resource
 
-type _ forest =
-  | Raw : (iri, Lsp.Text_document.t) Hashtbl.t -> Lsp.Text_document.t forest
-  | Parsed : (iri, Code.tree option * diagnostic list) Hashtbl.t -> Code.tree forest
-  | Expanded :
-    Expand.Env.t
-    * (iri, Syn.t option * diagnostic list) Hashtbl.t ->
-      Syn.t forest
-  | Resources : (iri, resource option * diagnostic list) Hashtbl.t -> resource forest
+type state = State.t
 
-type state = {
-  env: Eio_unix.Stdenv.base;
-  config: Config.Forest_config.t;
-  foreign_paths: string list;
-  units: Expand.Env.t;
-  documents: Lsp.Text_document.t forest;
-  router: Router.t;
-  parsed: Code.tree forest;
-  expanded: Syn.t forest;
-  resources: resource forest;
-  graphs: (module Forest_graphs.S);
-}
+let documents : state -> _ Hashtbl.t = fun state -> state.documents
+let parsed : state -> _ Forest.t = fun state -> state.parsed
+let resources : state -> _ Forest.t = fun state -> state.resources
+let expanded : state -> _ Forest.t = fun state -> state.expanded
+let graphs : state -> (module Forest_graphs.S) = fun state -> state.graphs
+let get_config : state -> Config.Forest_config.t = fun state -> state.config
+let get_env : state -> Eio_unix.Stdenv.base = fun state -> state.env
+let get_diagnostics : state -> Diagnostics.table = fun state -> state.diagnostics
+let units : state -> Expand.Env.t = fun state -> state.units
+
+let with_config : Config.Forest_config.t -> state -> state = fun config forest -> { forest with config }
+let with_expanded : Syn.t Forest.t -> state -> state = fun expanded forest -> { forest with expanded }
 
 let init
     : env: Eio_unix.Stdenv.base -> config: Config.Forest_config.t -> state
   = fun ~env ~config ->
-    Logs.app (fun m -> m "Initialising forest");
     let graphs = (module Forest_graphs.Make (): Forest_graphs.S) in
-    let router = Router.of_tree_dirs ~host: config.host @@ Eio_util.paths_of_dirs ~env config.trees in
-    let parsed = Parsed (Hashtbl.create 100) in
-    let documents = Raw (Hashtbl.create 100) in
-    let expanded = Expanded (Expand.Env.empty, Hashtbl.create 100) in
-    let resources = Resources (Hashtbl.create 100) in
+    let parsed = Forest.create 100 in
+    let documents = Hashtbl.create 100 in
+    let expanded = Forest.create 100 in
+    let resources = Forest.create 100 in
+    let diagnostics = Diagnostics.create 100 in
     let units = Expand.Env.empty in
     {
-      foreign_paths = [];
+      (* import_graph = Forest_graph.create (); *)
       env;
       config;
-      router;
+      (* resolver; *)
       units;
       documents;
+      diagnostics;
       parsed;
       expanded;
       resources;
       graphs
     }
 
-let get
-    : type a. iri -> a forest -> a option
+let get_all_articles (forest : state) =
+  forest.resources
+  |> Forest.to_seq_values
+  |> Seq.filter_map
+    (
+      fun r ->
+        match r with
+        | T.Article a -> Some a
+        | T.Asset _ -> None
+    )
+  |> List.of_seq
+
+let get_all_resources (forest : state) =
+  forest.resources
+  |> Forest.to_seq_values
+  |> List.of_seq
+
+let get_article
+    : iri -> state -> T.content T.article option
   = fun iri forest ->
-    match forest with
-    | Raw f -> Hashtbl.find_opt f iri
-    | Parsed f ->
-      begin
-        match Hashtbl.find_opt f iri with
-        | None -> None
-        | Some (parsed, _) -> parsed
-      end
-    | Expanded (_, f) -> Option.bind (Hashtbl.find_opt f iri) fst
-    | Resources f ->
-      match Hashtbl.find_opt f iri with
-      | None -> None
-      | Some (result, _) ->
-        result
+    let tbl = forest.resources in
+    match Forest.find_opt tbl iri with
+    | None -> None
+    | Some (T.Asset _) ->
+      Logs.debug (fun m -> m "%a is an asset, not an article" pp_iri iri);
+      None
+    | Some (T.Article article) -> Some article
 
-let plant
-    : type a. iri -> a -> a forest -> unit
-  = fun iri tree forest ->
-    match forest with
-    | Raw f -> Hashtbl.add f iri tree
-    | Parsed f ->
-      Hashtbl.add f iri (Some tree, [])
-    | Expanded (_, f) ->
-      Hashtbl.add f iri (Some tree, [])
-    | Resources f -> Hashtbl.add f iri (Some tree, [])
-    | _ -> .
-
-let get_results : type a. a forest -> (_, a option * diagnostic list) Hashtbl.t = fun forest ->
-    match forest with
-    | Raw _ -> raise Impossible
-    | Parsed f -> f
-    | Expanded (_, f) -> f
-    | Resources f -> f
-
-let to_table : type a. a forest -> (_, a) Hashtbl.t = fun forest ->
-    match forest with
-    | Raw f -> f
-    | Parsed f ->
-      let t = Hashtbl.create (Hashtbl.length f) in
-      Hashtbl.iter
-        (
-          fun uri (tree, _) ->
-            match tree with
-            | None -> ()
-            | Some tree ->
-              Hashtbl.add t uri tree
-        )
-        f;
-      t
-    | Expanded (_, f) ->
-      let t = Hashtbl.create (Hashtbl.length f) in
-      Hashtbl.iter
-        (
-          fun uri (tree, _) ->
-            match tree with
-            | None -> ()
-            | Some tree ->
-              Hashtbl.add t uri tree
-        )
-        f;
-      t
-    | Resources f ->
-      let t = Hashtbl.create (Hashtbl.length f) in
-      Hashtbl.iter
-        (
-          fun uri (tree, _) ->
-            match tree with
-            | None -> ()
-            | Some tree ->
-              Hashtbl.add t uri tree
-        )
-        f;
-      t
-
-let to_legacy_forest
-    : state ->
-    (module Forester_forest.Forest.S)
-  = fun forest ->
-    let module P = struct let resources = Some (to_table forest.resources) end in
-    let module Graphs = Forester_forest.Forest_graphs.Make () in
-    (module Forester_forest.Forest.Make(Graphs)(P))
-
-let get_result
-    : type a. iri -> a forest -> (a option * diagnostic list) option
-  = fun iri forest ->
-    match forest with
-    | Raw _ -> None
-    | Parsed f -> Hashtbl.find_opt f iri
-    | Expanded (_, f) -> Hashtbl.find_opt f iri
-    | Resources f -> Hashtbl.find_opt f iri
-
-let plant_diagnostics
-    : type a. iri -> (a option * diagnostic list) -> a forest -> unit
-  = fun iri (res, diags) forest ->
-    match forest with
-    | Raw _ -> ()
-    | Resources _ -> ()
-    | Parsed tbl ->
-      Hashtbl.add tbl iri (res, diags)
-    | Expanded (_, tbl) ->
-      Hashtbl.add tbl iri (res, diags)
+let plant_resource
+    : resource -> state -> unit
+  = fun resource forest ->
+    (* TODO: Analyze resources*)
+    let module Graphs = (val forest.graphs) in
+    let resources = forest.resources in
+    let@ iri = Option.iter @~ Forest.iri_for_resource resource in
+    let iri = Iri.normalize iri in
+    match Forest.mem resources iri with
+    | false ->
+      Graphs.register_iri iri;
+      Forest.add resources iri resource
+    | true ->
+      ()
 
 let load
     : Eio.Fs.dir_ty EP.t list ->
     state ->
     state
   = fun tree_dirs forest ->
-    Logs.app (fun m -> m "loading trees from file system");
-    let host = forest.config.host in
+    Logs.debug (fun m -> m "loading trees from file system");
+    (* let host = forest.config.host in *)
     tree_dirs
     |> Forest_scanner.scan_directories
     |> Seq.iter
@@ -187,7 +115,6 @@ let load
           let source_path = EP.native_exn path |> Unix.realpath in
           let content = EP.load path in
           let uri = source_path |> Lsp.Uri.of_path in
-          let iri = Iri_util.path_to_iri ~host source_path in
           let tree =
             Lsp.Text_document.make
               ~position_encoding: `UTF8
@@ -196,116 +123,136 @@ let load
                 {
                   languageId = "forester";
                   text = content;
-                  uri = uri;
+                  uri;
                   version = 1
                 }
               }
           in
-          plant iri tree forest.documents
+          Hashtbl.replace forest.documents uri tree
       );
-    let loaded = forest.documents |> to_table |> Hashtbl.length in
-    Logs.app (fun m -> m "loaded %i trees" loaded);
+    let loaded = forest.documents |> Hashtbl.length in
+    Logs.debug (fun m -> m "loaded %i trees" loaded);
     forest
 
 let parse
-    : ?quit_on_error: bool -> state -> state
-  = fun ?(quit_on_error = true) forest ->
-    let _ = quit_on_error in
+    : quit_on_error: bool -> state -> state
+  = fun ~quit_on_error forest ->
+    Logs.debug (fun m -> m "parsing trees");
+    let host = forest.config.host in
     forest.documents
-    |> to_table
     |> Hashtbl.iter
       (
-        fun iri doc ->
-          let text = Lsp.Text_document.text doc in
-          let resolved = Router.resolve_iri forest.router iri in
-          let source_path =
-            Option.map
-              (
-                fun path ->
-                  if path = "" then assert false;
-                  `File path
-              )
-              resolved
-          in
+        fun uri doc ->
+          let iri = Iri_util.uri_to_iri ~host uri in
+          let source_path = Lsp.Uri.to_path uri in
           let parse_result =
-            Result.map
+            Parse.parse_document doc
+            |> Result.map
               (
                 fun code ->
                   Code.{
                     code;
-                    addr = Option.some (iri |> Iri_util.iri_to_addr);
-                    source_path = resolved
+                    addr = Option.some (uri |> Iri_util.uri_to_addr);
+                    source_path = Option.some source_path;
                   }
-              ) @@
-            Result.map_error
-              (fun d -> [d]) @@
-            Parse.parse_string
-              ?source: (source_path)
-              text
+              )
           in
           begin
             match parse_result with
-            | Error ds ->
-              (* if quit_on_error then *)
-              (*   begin *)
-              (*     List.iter Reporter.Tty.display ds; *)
-              (*     exit 1 *)
-              (*   end *)
-              (* else *)
-              plant_diagnostics
-                iri
-                (None, ds)
-                forest.parsed
-            | Ok tree ->
-              plant_diagnostics iri (Some tree, []) forest.parsed
+            | Error diagnostic ->
+              if quit_on_error then
+                begin
+                  Reporter.Tty.display diagnostic;
+                  exit 1;
+                end
+              else
+                Diagnostics.replace forest.diagnostics uri [diagnostic];
+            | Ok tree -> Forest.add forest.parsed iri tree
           end;
       );
-    let parsed = forest.parsed |> to_table |> Hashtbl.length in
-    Logs.app (fun m -> m "parsed %i trees" parsed);
+    let parsed = forest.parsed |> Forest.length in
+    Logs.debug (fun m -> m "parsed %i trees" parsed);
     forest
+
+(* TODO: Amend import graph *)
+let reparse
+    : Lsp.Text_document.t -> state -> state
+  = fun doc forest ->
+    Eio.traceln "reparsing";
+    (* let text = Lsp.Text_document.text doc in *)
+    let host = forest.config.host in
+    let uri = Lsp.Text_document.documentUri doc in
+    let path = Lsp.Uri.to_path uri in
+    (* Hashtbl.replace forest.documents uri doc; *)
+    match Parse.parse_document doc with
+    | Ok code ->
+      let tree =
+        Code.{
+          code;
+          addr = Option.some (uri |> Iri_util.uri_to_addr);
+          source_path = Some path
+        }
+      in
+      Forest.add forest.parsed (Iri_util.uri_to_iri ~host uri) tree;
+      Eio.traceln "No parse errors. clearing previous diagnostics";
+      Diagnostics.remove forest.diagnostics uri;
+      forest
+    | Error d ->
+      (* When we get a parsing diagnostic, we don't need to merge the value with the diagnostics from previous passes*)
+      Diagnostics.replace forest.diagnostics uri [d];
+      forest
 
 let build_import_graph
     : state -> state
   = fun forest ->
-    let host = forest.config.host in
-    let graphs = forest.graphs in
-    let trees = forest.parsed |> to_table |> Hashtbl.to_seq_values |> List.of_seq in
-    let import_graph = Import_graph.of_list ~host graphs trees in
-    Logs.app (fun m -> m "import graph has %i vertices" (Forest_graph.nb_vertex import_graph));
+    let module Graphs = (val forest.graphs) in
+    let import_graph = Imports.build forest in
+    Graphs.add_graph Builtin_relation.imports import_graph;
     forest
 
+let build_import_graph_for
+    : addr: iri -> state -> state
+  = fun ~addr forest ->
+    match Iri_resolver.(resolve (Iri addr) To_code forest) with
+    | None -> forest
+    | Some tree ->
+      match Iri.host addr with
+      | None -> forest
+      | Some host ->
+        let module Graphs = (val forest.graphs) in
+        let import_graph = Imports.dependencies ~host tree forest in
+        Graphs.add_graph Builtin_relation.imports import_graph;
+        forest
+
 let expand
-    : ?quit_on_error: bool -> state -> state
-  = fun ?(quit_on_error = true) forest ->
-    let module Graphs = (val forest.graphs) in
+    : quit_on_error: bool -> state -> state
+  = fun ~quit_on_error forest ->
     let parsed = forest.parsed in
-    let import_graph = Graphs.get_rel Paths Builtin_relation.imports in
-    let task (vertex : _ T.vertex) (units, (trees : (diagnostic list * string option * Syn.t) list)) =
-      match vertex with
+    let module Graphs = (val forest.graphs) in
+    let task (addr : Vertex.t) (units, trees) =
+      match addr with
       | T.Content_vertex _ ->
-        units, trees
+        (* when creating the import graph we are only adding iri vertices *)
+        assert false
       | T.Iri_vertex iri ->
-        match get_result iri parsed with
-        | None -> units, trees
-        | Some (tree, dgs) ->
-          match tree with
-          | None ->
-            units, trees
-          | Some tree ->
-            let diagnostics, units, syn =
-              Expand.expand_tree
-                ~quit_on_error
-                units
-                tree
-            in
-            let source_path = tree.source_path in
-            units, (dgs @ diagnostics, source_path, syn) :: trees
+        match Forest.find_opt parsed iri with
+        | None ->
+          (* The import graph has subtrees for vertices, which do not correspond to a source file *)
+          units, trees
+        | Some tree ->
+          let diagnostics, units, syn =
+            Expand.expand_tree
+              ~quit_on_error
+              units
+              tree
+          in
+          let source_path = tree.source_path in
+          units, (diagnostics, source_path, syn) :: trees
     in
-    (* TODO: update env*)
-    let units, expanded_trees =
+    let _units, expanded_trees =
       Forest_graph.topo_fold
         task
-        import_graph
+        (Graphs.get_rel Query.Edges Builtin_relation.imports)
         (Expand.Env.empty, [])
     in
     expanded_trees
@@ -313,21 +260,116 @@ let expand
       (
         fun (diagnostics, source_path, (syn : Syn.tree)) ->
           let@ iri = Option.iter @~ Option.map (Iri_util.path_to_iri ~host: forest.config.host) source_path in
-          plant_diagnostics iri (Some syn, diagnostics) forest.expanded
+          Forest.replace forest.expanded iri syn;
+          match source_path with
+          | None ->
+            Logs.warn (fun m -> m "tree at %a has no source path." pp_iri iri)
+          | Some path ->
+            match diagnostics with
+            | [] -> ()
+            | diagnostics ->
+              let uri = Lsp.Uri.of_path path in
+              Diagnostics.append forest.diagnostics uri diagnostics
       );
-    let expanded = forest.expanded |> to_table |> Hashtbl.length in
-    Logs.app (fun m -> m "expanded %i trees" expanded);
-    { forest with units; }
+    let expanded = forest.expanded |> Forest.length in
+    let diagnostics = forest.diagnostics |> Diagnostics.length in
+    Logs.debug (fun m -> m "expanded %i trees" expanded);
+    Logs.debug (fun m -> m "%i trees emitted diagnostics." diagnostics);
+    forest
 
-let export_publication ~env (publication : Job.publication) : unit =
-  let module F = Forest.Make(Forest_graphs.Make ())(struct let resources = None end) in
-  let vertices = F.run_datalog_query publication.query in
+let expand_only_aux
+    : quit_on_error: bool ->
+    addr: iri ->
+    State.t ->
+    Expand.Env.t * Diagnostics.table * Syn.tree Forest.t
+  = fun ~quit_on_error ~addr forest ->
+    let import_graph =
+      Imports.run_builder
+        ~root: addr
+        {
+          graph = Forest_graph.create ();
+          follow = true;
+          forest;
+        }
+    in
+    let task (addr : Vertex.t) (units, diagnostics, trees) =
+      match addr with
+      | T.Content_vertex _ ->
+        (* when creating the import graph we are only adding iri vertices *)
+        assert false
+      | T.Iri_vertex iri ->
+        match Iri_resolver.(resolve (Iri iri) To_code forest) with
+        | None ->
+          (* The import graph has vertices for subtrees, which do not correspond to a source file *)
+          Logs.debug (fun m -> m "failed to resolve %a" pp_iri iri);
+          units, diagnostics, trees
+        | Some tree ->
+          let ds, units, syn = Expand.expand_tree ~quit_on_error units tree in
+          let source_path = tree.source_path in
+          begin
+            Forest.add trees iri syn;
+            match source_path with
+            | None ->
+              Logs.warn (fun m -> m "Could not construct URI for tree at %a. There may be missing diagnostics." pp_iri iri)
+            | Some path ->
+              let uri = Lsp.Uri.of_path path in
+              match ds with
+              | [] -> ()
+              | ds ->
+                Diagnostics.add diagnostics uri ds
+          end;
+          units, diagnostics, trees
+    in
+    let units, diagnostics, expanded_trees =
+      Eio.traceln "Folding the import graph with %i vertices" (Forest_graph.nb_vertex import_graph);
+      Forest_graph.topo_fold
+        task
+        import_graph
+        (Expand.Env.empty, Diagnostics.create 100, Forest.create 1000)
+    in
+    units, diagnostics, expanded_trees
+
+let expand_only
+    : iri -> state -> state
+  = fun iri forest ->
+    Eio.traceln "Expanding %a" pp_iri iri;
+    let units, new_diagnostics, trees =
+      expand_only_aux
+        ~quit_on_error: false
+        ~addr: iri
+        forest
+    in
+    trees
+    |> Forest.iter
+      (
+        fun iri tree ->
+          Forest.replace forest.expanded iri tree;
+          match Iri_resolver.resolve (Iri iri) To_uri forest with
+          | None -> ()
+          | Some _uri -> ()
+        (* Eio.traceln "clearing diagnostics for %s" (Lsp.Uri.to_string uri); *)
+        (* Diagnostics.remove forest.diagnostics uri *)
+      );
+    new_diagnostics
+    |> Diagnostics.iter
+      (
+        fun uri diagnostics ->
+          Eio.traceln "got some expansion diagnostics.";
+          match diagnostics with
+          | [] -> ()
+          | diagnostics ->
+            Diagnostics.append forest.diagnostics uri diagnostics
+      );
+    { forest with units }
+
+let export_publication ~env ~(forest : state) (publication : Job.publication) : unit =
+  let vertices = Forest.run_datalog_query forest.graphs publication.query in
   let resources =
     let@ vertex = List.filter_map @~ Vertex_set.elements vertices in
     match vertex with
     | Content_vertex _ -> None
     | Iri_vertex iri ->
-      F.get_resource iri
+      Forest.find_opt forest.resources iri
   in
   match publication.format with
   | Json_blob ->
@@ -345,14 +387,16 @@ let eval
     : state -> state
   = fun forest ->
     let host = forest.config.host in
-    let expanded = to_table forest.expanded in
+    let expanded = forest.expanded in
     let env = forest.env in
+    (* let resolver = Tree_resolver.Text_document forest.documents in *)
     expanded
-    |> Hashtbl.iter
+    |> Forest.iter
       (
         fun iri syn ->
-          let source_path = Router.resolve_iri forest.router iri in
-          let _diagnostics, Eval.{ articles; jobs } =
+          let source_path = Iri_resolver.(resolve (Iri iri) To_path forest) in
+          let uri = Iri_resolver.(resolve (Iri iri) To_uri forest) in
+          let diagnostics, Eval.{ articles; jobs } =
             Eval.eval_tree
               ~quit_on_failure: false
               ~host: forest.config.host
@@ -360,6 +404,12 @@ let eval
               ~iri
               syn
           in
+          begin
+            match uri with
+            | None -> ()
+            | Some uri ->
+              Diagnostics.append forest.diagnostics uri diagnostics
+          end;
           articles
           |> List.iter
             (
@@ -367,9 +417,9 @@ let eval
                 let resource = (T.Article article) in
                 match Forest.iri_for_resource resource with
                 | Some iri ->
-                  plant iri resource forest.resources
+                  Forest.add forest.resources iri resource
                 | None ->
-                  Logs.app (fun m -> m "failed to plant resource")
+                  Logs.debug (fun m -> m "failed to plant resource because an iri could not be guessed")
             );
           jobs
           |> List.iter
@@ -383,11 +433,73 @@ let eval
                   let mainmatter = content ~svg in
                   let backmatter = T.Content [] in
                   let article = T.{ frontmatter; mainmatter; backmatter } in
-                  plant iri (T.Article article) forest.resources
+                  Forest.add forest.resources iri (T.Article article)
                 | Job.Publish publication ->
-                  export_publication ~env publication
+                  export_publication ~env ~forest publication
             )
       );
-    let resources = forest.resources |> to_table |> Hashtbl.length in
-    Logs.app (fun m -> m "evaluated %i trees" resources);
+    let resources = forest.resources |> Forest.length in
+    Logs.debug (fun m -> m "evaluated %i trees" resources);
     forest
+
+let section_symbol = "§"
+
+let rec get_expanded_title ?scope ?(flags = T.{ empty_when_untitled = false }) (frontmatter : _ T.frontmatter) forest =
+  let short_title =
+    match frontmatter.title with
+    | Some content -> content
+    | None when not flags.empty_when_untitled ->
+      begin
+        match frontmatter.iri with
+        | Some iri -> T.Content [T.Iri iri]
+        | _ -> T.Content [T.Text "Untitled"]
+      end
+    | _ -> T.Content []
+  in
+  Option.value ~default: short_title @@
+    match frontmatter.designated_parent with
+    | Some parent_iri when not (scope = frontmatter.designated_parent) ->
+      let@ parent = Option.map @~ get_article parent_iri forest in
+      let parent_title = get_expanded_title parent.frontmatter forest in
+      let parent_link = T.Link { href = parent_iri; content = parent_title } in
+      let chevron = T.Text " › " in
+      T.map_content (fun xs -> parent_link :: chevron :: xs) short_title
+    | _ -> None
+
+let get_title_or_content_of_vertex ?(not_found = fun _ -> None) ~modifier vertex forest =
+  let@ content =
+    Option.map @~
+      match vertex with
+      | T.Content_vertex content -> Some content
+      | T.Iri_vertex iri ->
+        begin
+          match get_article iri forest with
+          | Some article -> article.frontmatter.title
+          | None -> not_found iri
+        end
+  in
+  T.apply_modifier_to_content modifier content
+
+let get_content_of_transclusion (transclusion : T.content T.transclusion) forest =
+  let@ content =
+    Option.map @~
+      match transclusion.target with
+      | Full flags ->
+        let@ article = Option.map @~ get_article transclusion.href forest in
+        T.Content [T.Section (T.article_to_section article ~flags)]
+      | Mainmatter ->
+        let@ article = Option.map @~ get_article transclusion.href forest in
+        article.mainmatter
+      | Title flags ->
+        Option.some @@
+          begin
+            match get_article transclusion.href forest with
+            | None -> T.Content [T.Iri transclusion.href]
+            | Some article -> get_expanded_title ~flags article.frontmatter forest
+          end
+      | Taxon ->
+        let@ article = Option.map @~ get_article transclusion.href forest in
+        let default = T.Content [T.Text section_symbol] in
+        Option.value ~default article.frontmatter.taxon
+  in
+  T.apply_modifier_to_content transclusion.modifier content

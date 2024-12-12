@@ -7,7 +7,7 @@
 
 open Forester_core
 open Forester_compiler
-open Forester_frontend
+open Forester_forest
 
 module L = Lsp.Types
 
@@ -311,9 +311,8 @@ let tokenize_document
     : L.TextDocumentIdentifier.t ->
     L.SemanticTokens.t option
   = fun { uri } ->
-    let server = State.get () in
-    let host = server.config.host in
-    match Compiler.resolve ~host uri server.parsed with
+    let Lsp_state.{ forest; _ } = Lsp_state.get () in
+    match Iri_resolver.(resolve (Uri uri) To_code forest) with
     | Some { code; _ } ->
       let tokens = tokens code in
       Format.(
@@ -337,10 +336,8 @@ let tokenize_document_delta
   = fun
       textDocument
     ->
-    let server = State.get () in
-    let host = server.config.host in
-    let doc = Compiler.resolve ~host textDocument.uri server.parsed in
-    match doc with
+    let Lsp_state.{ forest; _ } = Lsp_state.get () in
+    match Iri_resolver.(resolve (Uri textDocument.uri) To_code forest) with
     | None -> None
     | Some tree ->
       Some (semantic_tokens_delta tree.code)

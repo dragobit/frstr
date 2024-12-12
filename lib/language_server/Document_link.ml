@@ -8,6 +8,7 @@
 open Forester_core
 open Forester_compiler
 open Forester_frontend
+open Forester_forest
 
 module L = Lsp.Types
 (* module F = Analysis.F *)
@@ -17,17 +18,21 @@ let (let*) = Option.bind
 
 (* TODO: handle external links as well? *)
 let compute (params : L.DocumentLinkParams.t) =
-  let server = State.get () in
-  let host = server.config.host in
-  let module F = (val server.forest) in
-  let module PT = Forester_forest.Plain_text_client.Make(F)(Forester_forest.Plain_text_client.Default_params) in
+  let Lsp_state.{ forest; _ } = Lsp_state.get () in
+  let config = Compiler.get_config forest in
+  let module PT = Plain_text_client.Make(struct
+    let route = Iri.to_uri
+    let forest = forest
+  end) in
   match params with
   | { textDocument; _ } ->
-    let server = State.get () in
+    let Lsp_state.{ forest; _ } = Lsp_state.get () in
     (* TODO: Don't recompute resolver every time*)
-    let resolver = Compiler.make_resolver server.documents in
+    (* let resolver = Compiler.make_resolver server.documents in *)
+    (* let resolver = (Tree_resolver.Text_document (Compiler.documents forest)) in *)
     let links =
-      match Compiler.resolve ~host textDocument.uri server.parsed with
+      match Iri_resolver.(resolve (Uri textDocument.uri) To_code forest) with
+      | None -> []
       | Some tree ->
         begin
           tree.code
@@ -40,9 +45,9 @@ let compute (params : L.DocumentLinkParams.t) =
                 | Code.Group (Braces, [{ value = Text addr; _ }]) ->
                   (* TODO: Need to analyse syn *)
                   let range = (Lsp_shims.Loc.lsp_range_of_range node.loc) in
-                  let iri = (Iri_scheme.user_iri ~host: server.config.host addr) in
-                  let* target = Hashtbl.find_opt resolver iri in
-                  let* { frontmatter; _ } = F.get_article iri in
+                  let iri = (Iri_scheme.user_iri ~host: config.host addr) in
+                  let* target = Iri_resolver.(resolve (Iri iri) To_uri forest) in
+                  let* { frontmatter; _ } = Compiler.get_article iri forest in
                   let* tooltip = Option.map PT.string_of_content frontmatter.title in
                   let link =
                     L.DocumentLink.create
@@ -56,7 +61,5 @@ let compute (params : L.DocumentLinkParams.t) =
                   None
             )
         end
-      | None ->
-        []
     in
     Some links

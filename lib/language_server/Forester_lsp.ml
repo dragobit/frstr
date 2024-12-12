@@ -180,33 +180,20 @@ let rec event_loop () =
 
 let start ~env ~(config : Forester_forest.Config.Forest_config.t) =
   let lsp_io = LspEio.init env in
-  let host = config.host in
   let tree_dirs = Eio_util.paths_of_dirs ~env config.trees in
-  let documents = Compiler.load ~host tree_dirs in
-  let parsed = Compiler.parse ~host documents in
-  let router = Forester_forest.Router.of_tree_dirs ~host tree_dirs in
-  let module Graphs = Forester_forest.Forest_graphs.Make () in
-  let import_graph = Forester_forest.Import_graph.build ~host (module Graphs) router in
-  let expanded = Compiler.expand ~host parsed import_graph in
-  let _evaluated = Compiler.eval_all ~host expanded in
-  let module Graphs = Forester_forest.Forest_graphs.Make () in
-  let graphs = (module Graphs : Forester_forest.Forest_graphs.S) in
-  (* let forest = Compiler.to_legacy_forest evaluated in *)
-  let init =
-    State.{
-      env;
-      lsp_io;
-      config;
-      documents;
-      parsed;
-      expanded;
-      should_shutdown = false;
-      (* forest; *)
-      graphs;
-    }
+  Eio.traceln "hello";
+  let forest =
+    Compiler.(
+      init ~env ~config
+      |> load tree_dirs
+      |> parse ~quit_on_error: false
+      |> build_import_graph
+      |> expand ~quit_on_error: false
+      |> eval
+    )
   in
   Server.run
-    ~init @@
+    ~init: { forest; lsp_io; should_shutdown = false } @@
     fun () ->
       begin
         initialize ();

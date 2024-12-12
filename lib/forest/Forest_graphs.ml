@@ -18,6 +18,7 @@ module type S = sig
   val get_all_vertices : unit -> Vertex_set.t
   val get_rel : Query.mode -> Query.rel -> Forest_graph.t
   val add_edge : Query.rel -> source: Vertex.t -> target: Vertex.t -> unit
+  val add_graph : Query.rel -> Forest_graph.t -> unit
 
   (* let dependents g x = *)
   (*   if mem_vertex g x then succ g x else [] *)
@@ -41,6 +42,8 @@ module Make () : S = struct
   let rel_preorder_table : (Query.rel, Forest_graph.t) Hashtbl.t =
     Hashtbl.create 20
 
+  let add_graph rel gph = Hashtbl.add rel_graph_table rel gph
+
   let get_graph rel =
     match Hashtbl.find_opt rel_graph_table rel with
     | None ->
@@ -52,8 +55,8 @@ module Make () : S = struct
   let get_preorder rel =
     match Hashtbl.find_opt rel_preorder_table rel with
     | None ->
-      (* let message = Format.asprintf "Compute reflexive-transitive closure of %s" rel in *)
-      (* let@ () = Reporter.profile message in *)
+      let message = Format.asprintf "Compute reflexive-transitive closure of %s" rel in
+      let@ () = Reporter.profile message in
       let gph = Forest_graph.transitive_closure ~reflexive: true @@ get_graph rel in
       Hashtbl.add rel_preorder_table rel gph;
       gph

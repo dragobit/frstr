@@ -6,6 +6,7 @@
  *)
 
 open Forester_core
+open Forester_forest
 open Forester_frontend
 
 module L = Lsp.Types
@@ -21,12 +22,15 @@ let compute
     }: L.HoverParams.t)
     : L.Hover.t option
   =
-  let server = State.get () in
-  let module F = (val server.forest) in
-  let module PT = Forester_forest.Plain_text_client.Make(F)(Forester_forest.Plain_text_client.Default_params) in
-  let host = server.config.host in
+  let Lsp_state.{ forest; _ } = Lsp_state.get () in
+  let config = Compiler.get_config forest in
+  let module PT = Plain_text_client.Make(struct
+    let route = Iri.to_uri
+    let forest = forest
+  end) in
+  let host = config.host in
   let content =
-    match Compiler.resolve ~host textDocument.uri server.parsed with
+    match Iri_resolver.(resolve (Uri textDocument.uri) To_code forest) with
     | None -> "code of current tree is not stored. this is a bug"
     | Some tree ->
       (* TODO: use node_at and provide hover for things other than links.*)
@@ -34,7 +38,7 @@ let compute
       | None -> Format.asprintf "character: %i, line: %i." position.character position.line;
       | Some addr_at_cursor ->
         let iri_under_cursor = Iri_scheme.user_iri ~host addr_at_cursor in
-        match F.get_article iri_under_cursor with
+        match Compiler.get_article iri_under_cursor forest with
         | None ->
           Format.asprintf "Could not get article %a." pp_iri iri_under_cursor
         | Some { mainmatter; frontmatter; _ } ->

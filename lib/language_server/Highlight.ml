@@ -7,7 +7,7 @@
 
 open Forester_core
 open Forester_compiler
-open Forester_frontend
+open Forester_forest
 
 module L = Lsp.Types
 module T = Types
@@ -15,9 +15,8 @@ module T = Types
 let compute (params : L.DocumentHighlightParams.t) =
   match params with
   | { textDocument; _ } ->
-    let server = State.get () in
-    let host = server.config.host in
-    match Compiler.resolve ~host textDocument.uri server.parsed with
+    let Lsp_state.{ forest; _ } = Lsp_state.get () in
+    match Iri_resolver.(resolve (Uri textDocument.uri) To_code forest) with
     | None -> None
     | Some tree ->
       let highlights =

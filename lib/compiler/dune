@@ -42,7 +42,8 @@
   multibase
   logs
   cstruct
-  cid)
+  cid
+  lsp)
  (public_name forester.compiler))
 
 (env

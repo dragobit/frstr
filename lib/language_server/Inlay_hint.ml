@@ -7,6 +7,7 @@
 
 open Forester_core
 open Forester_frontend
+open Forester_forest
 
 module L = Lsp.Types
 
@@ -18,16 +19,20 @@ let compute (params : L.InlayHintParams.t) : L.InlayHint.t list option =
     textDocument;
     _;
   } ->
-    let server = State.get () in
-    let host = server.config.host in
-    let module F = (val server.forest) in
-    let module PT = Forester_forest.Plain_text_client.Make(F)(Forester_forest.Plain_text_client.Default_params) in
-    match Compiler.resolve ~host textDocument.uri server.parsed with
+    let Lsp_state.{ forest; _ } = Lsp_state.get () in
+    let config = Compiler.get_config forest in
+    let host = config.host in
+    let module PT = Plain_text_client.Make(struct
+      let route = Iri.to_uri
+      let forest = forest
+    end) in
+    match Iri_resolver.(resolve (Uri textDocument.uri) To_code forest) with
     | None ->
       None
     | Some { code; _ } ->
-      F.get_all_resources ()
-      |> Seq.iter
+      forest
+      |> Compiler.get_all_resources
+      |> List.iter
         (
           fun resource ->
             match resource with
@@ -50,8 +55,8 @@ let compute (params : L.InlayHintParams.t) : L.InlayHint.t list option =
               | None -> None
               | Some str ->
                 (* Eio.traceln "got addr"; *)
-                let iri = Iri_scheme.user_iri ~host: server.config.host str in
-                match F.get_article iri with
+                let iri = Iri_scheme.user_iri ~host str in
+                match Compiler.get_article iri forest with
                 | None ->
                   (* Eio.traceln "article %a not found" pp_iri iri; *)
                   None

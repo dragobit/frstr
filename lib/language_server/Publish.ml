@@ -19,7 +19,7 @@ type diagnostic = Reporter.diagnostic
 type table = (Lsp.Uri.t, diagnostic list) Hashtbl.t
 
 let send packet =
-  let server = State.get () in
+  let server = Lsp_state.get () in
   LspEio.send server.lsp_io packet
 
 let render_lsp_related_info (uri : L.DocumentUri.t) (message : Asai.Diagnostic.loctext) : L.DiagnosticRelatedInformation.t =
@@ -33,9 +33,8 @@ let render_lsp_diagnostic (uri : L.DocumentUri.t) (diag : diagnostic) : Lsp_Diag
   let severity = Lsp_shims.Diagnostic.lsp_severity_of_severity @@ diag.severity in
   let code = `String (Reporter.Message.short_code diag.message) in
   let source =
-    let server = State.get () in
-    let host = server.config.host in
-    match Compiler.resolve ~host uri server.documents with
+    let Lsp_state.{ forest; _ } = Lsp_state.get () in
+    match Hashtbl.find_opt (Compiler.documents forest) uri with
     | None -> None
     | Some doc ->
       Some (Lsp.Text_document.text doc)

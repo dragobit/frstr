@@ -22,6 +22,7 @@
   pure-html
   unix
   eio
+  eio.unix
   iri
   lsp
   toml

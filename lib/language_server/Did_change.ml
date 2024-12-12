@@ -5,20 +5,20 @@
  *
  *)
 
-open Forester_frontend
+(* open Forester_frontend *)
 module L = Lsp.Types
 
 let compute
     (params : L.DidChangeTextDocumentParams.t)
   =
-  let server = State.get () in
-  let host = server.config.host in
+  let Lsp_state.{ forest; _ } = Lsp_state.get () in
   match params with
   | { textDocument = { uri; _ }; contentChanges } ->
-    match Compiler.resolve ~host uri server.documents with
+    let docs = Forester_frontend.Compiler.documents forest in
+    match Hashtbl.find_opt docs uri with
     | None -> assert false
     | Some doc ->
-      let iri = Util.uri_to_iri ~host uri in
       let new_doc = Lsp.Text_document.apply_content_changes doc contentChanges in
-      Compiler.plant iri new_doc server.documents;
-      Diagnostics.compute ~host new_doc
+      Eio.traceln "After change, doc has content %s" (Lsp.Text_document.text new_doc);
+      Hashtbl.replace docs uri new_doc;
+      Diagnostics.compute new_doc

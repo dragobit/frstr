@@ -7,6 +7,7 @@
 
 open Forester_core
 open Forester_frontend
+open Forester_forest
 
 (* module State = Analysis.State *)
 module L = Lsp.Types
@@ -15,20 +16,22 @@ module Unit_map = Forester_compiler.Expand.Unit_map
 let compute
     ({ query = _; _ }: L.WorkspaceSymbolParams.t)
   =
-  let server = State.get () in
-  let module F = (val server.forest) in
-  let module PT = Forester_forest.Plain_text_client.Make(F)(Forester_forest.Plain_text_client.Default_params) in
-  (* TODO: Don't recompute resolver every time*)
-  let resolver = Compiler.make_resolver server.documents in
+  let Lsp_state.{ forest; _ } = Lsp_state.get () in
+  let config = Compiler.get_config forest in
+  let module PT = Plain_text_client.Make(struct
+    let route = Iri.to_uri
+    let forest =
+      forest
+  end) in
   let trees =
-    server.parsed
-    |> Compiler.to_table
-    |> Hashtbl.to_seq_keys
+    forest
+    |> Compiler.parsed
+    |> Forest.to_seq_keys
     |> Seq.filter_map
       (
         fun iri ->
           let title =
-            match F.get_article iri with
+            match Compiler.get_article iri forest with
             | None -> "untitled"
             | Some { frontmatter; _ } ->
               begin
@@ -38,25 +41,33 @@ let compute
                   PT.string_of_content content
               end
           in
-        match Hashtbl.find_opt resolver iri with 
-        | None -> None
-        | Some uri ->
-          let location =
-            L.Location.{
-              range = L.Range.{
-                end_ = { character = 0; line = 0; };
-                start = { character = 0; line = 0; };
-              };
-              uri;
-            }
+          (* match Option.map (fun tree -> Code.(tree.source_path)) @@ *)
+          (*   Forest.find_opt (Compiler.parsed forest) iri with *)
+          let uri =
+            let (let*) = Option.bind in
+            let* tree = Forest.find_opt (Compiler.parsed forest) iri in
+            let* source_path = tree.source_path in
+            Some (Lsp.Uri.of_path source_path)
           in
-          Some (L.SymbolInformation.create ~kind: File ~location ~name: title ())
+          match uri with
+          | None -> None
+          | Some uri ->
+            let location =
+              L.Location.{
+                range = L.Range.{
+                  end_ = { character = 0; line = 0; };
+                  start = { character = 0; line = 0; };
+                };
+                uri;
+              }
+            in
+            Some (L.SymbolInformation.create ~kind: File ~location ~name: title ())
       )
     |> List.of_seq
   in
   let symbols =
     let open Forester_compiler in
-    server.expanded
+    forest
     |> Compiler.units
     |> Unit_map.to_seq
     |> Seq.concat_map
@@ -72,8 +83,14 @@ let compute
                     snd data
                     |> Lsp_shims.Loc.lsp_range_of_range
                   in
-                  let iri = Iri_scheme.user_iri ~host: server.config.host addr in
-                  match Hashtbl.find_opt resolver iri with
+                  let iri = Iri_scheme.user_iri ~host: config.host addr in
+                  let uri =
+                    let (let*) = Option.bind in
+                    let* tree = Forest.find_opt (Compiler.parsed forest) iri in
+                    let* source_path = tree.source_path in
+                    Some (Lsp.Uri.of_path source_path)
+                  in
+                  match uri with
                   | Some uri ->
                     Some (L.Location.{ range; uri })
                   | None -> None

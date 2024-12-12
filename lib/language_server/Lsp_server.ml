@@ -49,19 +49,19 @@ let () =
     | _ -> None
 
 let recv () =
-  let server = State.get () in
+  let server = Lsp_state.get () in
   LspEio.recv server.lsp_io
 
 let send packet =
-  let server = State.get () in
+  let server = Lsp_state.get () in
   LspEio.send server.lsp_io packet
 
 let should_shutdown () =
-  let server = State.get () in
+  let server = Lsp_state.get () in
   server.should_shutdown
 
 let initiate_shutdown () =
-  State.modify @@ fun st -> { st with should_shutdown = true }
+  Lsp_state.modify @@ fun st -> { st with should_shutdown = true }
 
 (* I don't understand this request...*)
 let document_link_resolve (params : L.DocumentLink.t) =
@@ -160,4 +160,4 @@ module Notification = struct
 end
 
 let run ~init k =
-  State.run ~init k
+  Lsp_state.run ~init k

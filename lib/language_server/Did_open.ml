@@ -5,20 +5,17 @@
  *
  *)
 
-open Forester_frontend
-
 module L = Lsp.Types
 
 let compute
     ({ textDocument = { uri; _ } } as params: L.DidOpenTextDocumentParams.t)
   =
-  let server = State.get () in
-  let host = server.config.host in
+  let Lsp_state.{ forest; _ } = Lsp_state.get () in
+  let docs = Forester_frontend.Compiler.documents forest in
   let document =
     Lsp.Text_document.make
       ~position_encoding: `UTF16
       params
   in
-  let iri = Util.uri_to_iri ~host uri in
-  Compiler.plant iri document server.documents;
-  Diagnostics.compute ~host document
+  Hashtbl.replace docs uri document;
+  Diagnostics.compute document

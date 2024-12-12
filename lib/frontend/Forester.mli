@@ -11,12 +11,6 @@ type dir = Eio.Fs.dir_ty Eio.Path.t
 
 type format = JSON | HTML | XML
 
-val parse_trees_in_dirs :
-  dev: bool ->
-  ?ignore_malformed: bool ->
-  Eio.Fs.dir_ty Eio.Path.t list ->
-  Forester_compiler.Code.tree list
-
 val plant_assets :
   env:
   < cwd: [> Eio.Fs.dir_ty] Eio.Path.t;
@@ -24,6 +18,7 @@ val plant_assets :
   .. > ->
   host: string ->
   asset_dirs: Eio.Fs.dir_ty Eio.Path.t list ->
+  forest: Compiler.state ->
   unit
 
 val plant_raw_forest_from_dirs :
@@ -39,7 +34,7 @@ val render_forest :
 val render_tree :
   env: env ->
   format: format ->
-  Compiler.state ->
+  config: Forester_forest.Config.Forest_config.t ->
   string ->
   unit
 
@@ -54,6 +49,7 @@ val create_tree :
   template: string option ->
   mode: [`Sequential | `Random] ->
   config: Forester_forest.Config.Forest_config.t ->
+  forest: Compiler.state ->
   string
 
 (* val export_publication : *)
@@ -65,6 +61,6 @@ val json_manifest :
   string
 
 val complete :
-  host: string ->
+  forest: Compiler.state ->
   string ->
   (iri * string) Seq.t
