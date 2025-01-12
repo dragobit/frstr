@@ -33,12 +33,12 @@ let () =
   let tree_dirs = Eio_util.paths_of_dirs ~env config.trees in
   let mk_iri addr = Iri_scheme.user_iri ~host: config.host addr in
   let forest =
-    Compiler.(
+    Compilation_phases.(
       init ~env ~config
       |> load tree_dirs
     )
   in
-  let documents = Compiler.documents forest in
+  let documents = State.documents forest in
   let parse_error_uri =
     documents
     |> Hashtbl.to_seq_keys

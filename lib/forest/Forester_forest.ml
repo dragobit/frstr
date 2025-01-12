@@ -20,4 +20,6 @@ module Config = Config
 module Iri_util = Iri_util
 module Iri_resolver = Iri_resolver
 module State = State
-module Diagnostics = Diagnostics
+module Diagnostic_store = Diagnostic_store
+
+module Legacy_query_engine = Legacy_query_engine

@@ -5,6 +5,7 @@
  *)
 
 open Forester_core
+open Forester_forest
 
 type env = Eio_unix.Stdenv.base
 type dir = Eio.Fs.dir_ty Eio.Path.t
@@ -18,18 +19,18 @@ val plant_assets :
   .. > ->
   host: string ->
   asset_dirs: Eio.Fs.dir_ty Eio.Path.t list ->
-  forest: Compiler.state ->
+  forest: State.t ->
   unit
 
 val plant_raw_forest_from_dirs :
   env: env ->
   dev: bool ->
   config: Forester_forest.Config.Forest_config.t ->
-  Compiler.state
+  State.t
 
 val render_forest :
   dev: bool ->
-  forest: Compiler.state ->
+  forest: State.t ->
   unit
 
 val render_tree :
@@ -50,7 +51,7 @@ val create_tree :
   template: string option ->
   mode: [`Sequential | `Random] ->
   config: Forester_forest.Config.Forest_config.t ->
-  forest: Compiler.state ->
+  forest: State.t ->
   string
 
 (* val export_publication : *)
@@ -58,10 +59,10 @@ val create_tree :
 
 val json_manifest :
   dev: bool ->
-  forest: Compiler.state ->
+  forest: State.t ->
   string
 
 val complete :
-  forest: Compiler.state ->
+  forest: State.t ->
   string ->
   (iri * string) Seq.t

@@ -5,9 +5,7 @@
  *)
 
 open Forester_core
-open Forester_prelude
 open Forester_compiler
-open Forest_graphs
 
 module T = Types
 type resource = T.content T.resource
@@ -19,7 +17,22 @@ type t = {
   documents: (Lsp.Uri.t, Lsp.Text_document.t) Hashtbl.t;
   parsed: Code.tree Forest.t;
   expanded: Syn.t Forest.t;
-  diagnostics: Diagnostics.table;
+  diagnostics: Diagnostic_store.t;
   resources: resource Forest.t;
   graphs: (module Forest_graphs.S);
 }
+
+let documents (t : t) = t.documents
+let parsed (t : t) = t.parsed
+let resources (t : t) = t.resources
+let expanded (t : t) = t.expanded
+let graphs (t : t) = t.graphs
+let config (t : t) = t.config
+let env (t : t) = t.env
+let diagnostics (t : t) = t.diagnostics
+let units (t : t) = t.units
+
+let with_config
+    : Config.Forest_config.t -> t -> t
+  = fun config forest ->
+    { forest with config }

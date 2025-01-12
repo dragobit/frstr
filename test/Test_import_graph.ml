@@ -17,7 +17,7 @@ let () =
   let@ env = Eio_main.run in
   let open Alcotest in
   let forest =
-    Compiler.(
+    Compilation_phases.(
       init ~env ~config
       |> load (Eio_util.paths_of_dirs ~env config.trees)
       |> parse ~quit_on_error: false

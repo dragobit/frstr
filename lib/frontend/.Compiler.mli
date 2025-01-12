@@ -37,7 +37,6 @@ val get_diagnostics : state -> Forester_forest.Diagnostics.table
 val units : state -> Expand.Env.t
 
 val with_config : Config.Forest_config.t -> state -> state
-val with_expanded : Syn.t Forest.t -> state -> state
 
 val init : env: Eio_unix.Stdenv.base -> config: Config.Forest_config.t -> state
 
@@ -48,6 +47,8 @@ val load :
   Eio.Fs.dir_ty Eio.Path.t list ->
   state ->
   state
+
+val load_configured_dirs : state -> state
 
 (** [parse ~host config] parses all trees contained in [raw_forest] into a {{!type:Forester_compiler.Code.tree}[Code.tree]} {!type:forest} *)
 val parse : quit_on_error: bool -> state -> state

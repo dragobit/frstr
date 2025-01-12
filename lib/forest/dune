@@ -5,6 +5,7 @@
 (library
  (name Forester_forest)
  (public_name forester.forest)
+ (instrumentation (backend bisect_ppx))
  (preprocess
   (pps ppx_deriving.show ppx_repr))
  (libraries
@@ -28,8 +29,3 @@
   toml
   logs
   str))
-
-(env
- (dev
-  (flags
-   (:standard -w -66-32-33-27-26))))

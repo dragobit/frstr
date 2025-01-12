@@ -30,14 +30,13 @@ let () =
   let tree_dirs = paths_of_dirs ~env config.trees in
   let@ () = Reporter.easy_run in
   let forest =
-    Compiler.(
+    Compilation_phases.(
       init ~env ~config
       |> load tree_dirs
       |> parse ~quit_on_error: true
       |> build_import_graph
       |> expand ~quit_on_error: true
       |> eval ~dev: false
-      |> plant
     )
   in
   let get_article addr =

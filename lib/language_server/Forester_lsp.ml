@@ -182,7 +182,7 @@ let start ~env ~(config : Forester_forest.Config.Forest_config.t) =
   let lsp_io = LspEio.init env in
   let tree_dirs = Eio_util.paths_of_dirs ~env config.trees in
   let forest =
-    Compiler.(
+    Compilation_phases.(
       init ~env ~config
       |> load tree_dirs
       |> parse ~quit_on_error: false

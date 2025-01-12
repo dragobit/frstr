@@ -14,13 +14,14 @@ let () =
   Logs.set_level (Some Debug);
   let@ () = Reporter.easy_run in
   let config = Forester_forest.Config.parse_forest_config_file "forest.toml" in
-  let (state, result) =
-    Machine.(
-      init ~env ~config
-      |> run_until Do_nothing
-    )
-  in
-  Machine.serve ~env state
+  (* let (state, result) = *)
+  (*   State_machine.( *)
+  (*     init ~env ~config *)
+  (*     |> run_until Do_nothing *)
+  (*   ) *)
+  (* in *)
+  (* State_machine.serve ~env state *)
+  ()
 (* match result with *)
 (* | Nothing -> Format.printf "Got nothing@." *)
 (* | Vertex_set _ -> Format.printf "Got vertex set@." *)
