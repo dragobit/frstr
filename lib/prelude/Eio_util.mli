@@ -26,9 +26,9 @@ val ensure_context_of_path :
 val ensure_remove_file : [> Fs.dir_ty] Path.t -> unit
 
 val with_open_tmp_dir :
-  env: < cwd: [> Fs.dir_ty] Path.t; .. > ->
-  ([< `Close | `Dir>`Dir] Path.t -> 'a) ->
-  'a
+  env: < cwd: ([> Fs.dir_ty] as 'a) Path.t; .. > ->
+  ('a Path.t -> 'b) ->
+  'b
 
 val run_process :
   ?quiet: bool ->
