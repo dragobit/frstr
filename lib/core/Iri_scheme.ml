@@ -25,11 +25,14 @@ let hash_iri ~host hash_str =
     ~path: (Absolute ["hash"; hash_str])
     ()
 
+let unstable_iri_counter = ref 0
+
 let fresh ~host =
+  unstable_iri_counter := !unstable_iri_counter + 1;
   Iri.iri
     ~host
     ~scheme
-    ~path: (Absolute ["unstable"; string_of_int (Oo.id object end)])
+    ~path: (Absolute ["unstable"; string_of_int !unstable_iri_counter])
     ()
 
 let is_named_iri iri =

@@ -13,8 +13,6 @@ module Code = Code
 
 module Syn = Syn
 
-module Symbol = Symbol
-
 module Xml_forester = Xml_forester
 (** Definition of the forester XML schema. This is the compilation target.*)
 

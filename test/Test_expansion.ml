@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *)
 
+open Forester_core
 open Forester_compiler
 open Forester_frontend
 open Testables

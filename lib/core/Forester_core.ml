@@ -9,6 +9,8 @@
 include Base
 (**@closed*)
 
+module Symbol = Symbol
+
 module Iri_scheme = Iri_scheme
 
 (** {1 Vertices}

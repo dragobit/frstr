@@ -147,10 +147,7 @@ module type Name = sig
   val fresh : unit -> t
 end
 
-module Global_name: Name = struct
-  type t = int
-  let fresh () = Oo.id object end
-end
+module Global_name = Symbol
 
 module Locally_nameless (N: Name) = struct
   type 'vertex lnexpr = ('vertex, N.t lnvar) expr

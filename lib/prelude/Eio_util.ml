@@ -35,8 +35,11 @@ let ensure_remove_file path =
   with
     | Eio.Exn.Io (Eio.Fs.E (Eio.Fs.Not_found _), _) -> ()
 
+let tmp_dir_counter = ref 0
+
 let with_open_tmp_dir ~env kont =
-  let dir_name = string_of_int @@ Oo.id ( object end) in
+  tmp_dir_counter := !tmp_dir_counter + 1;
+  let dir_name = string_of_int !tmp_dir_counter in
   let cwd = Eio.Stdenv.cwd env in
   let tmp = "_tmp" in
   let tmp_path = Eio.Path.(cwd / tmp / dir_name) in

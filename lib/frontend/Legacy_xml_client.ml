@@ -154,6 +154,8 @@ let render_section_flags (dict : T.section_flags) =
     X.optional_ X.numbered dict.numbered
   ]
 
+let anchor_counter = ref 0
+
 let rec render_section forest (section : T.content T.section) : P.node =
   let@ () = Xmlns.run in
   X.tree
@@ -165,6 +167,7 @@ let rec render_section forest (section : T.content T.section) : P.node =
     ]
 
 and render_frontmatter forest (frontmatter : T.content T.frontmatter) : P.node =
+  anchor_counter := !anchor_counter + 1;
   let config = State.config forest in
   X.frontmatter
     []
@@ -173,7 +176,7 @@ and render_frontmatter forest (frontmatter : T.content T.frontmatter) : P.node =
       render_dates forest frontmatter.dates;
       X.conditional forest.dev (X.optional (X.source_path [] "%s") frontmatter.source_path);
       (* This introduces nondeterminism that breaks tests.*)
-      X.anchor [] "%i" @@ Oo.id ( object end);
+      X.anchor [] "%i" !anchor_counter;
       X.optional (fun iri -> X.addr [X.type_ "%s" @@ iri_type iri] "%s" @@ iri_to_string ~config iri) frontmatter.iri;
       X.optional (X.route [] "%s") @@
         Option.map
