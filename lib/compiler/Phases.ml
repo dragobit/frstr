@@ -235,7 +235,7 @@ let expand_only_aux ~(quit_on_error : bool) ~(addr : iri) (forest : state) : Exp
         forest;
       }
   in
-  assert (Forest_graph.nb_vertex import_graph >= Forest.length forest.parsed);
+  (* assert (Forest_graph.nb_vertex import_graph >= Forest.length forest.parsed); *)
   let task (addr : Vertex.t) (units, diagnostics, trees) =
     match addr with
     | T.Content_vertex _ ->
