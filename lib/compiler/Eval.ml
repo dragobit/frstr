@@ -262,17 +262,18 @@ and eval_node node : Value.t =
         emit_content_node ~loc @@ Results_of_datalog_query query
       | other -> Reporter.fatal ?loc: arg.loc (Type_error {expected = [`Dx_query]; got = Some other})
     end
-  | Syndicate format ->
+  | Syndicate_query_as_json_blob ->
     let name = pop_text_arg ~loc in
     let query_arg = eval_pop_arg ~loc in
     begin
       match query_arg.value with
       | Dx_query query ->
-        let job = Job.Syndicate {name; query; format} in
+        let job = Job.Syndicate {name; query; format = Json_blob} in
         Jobs.modify (List.cons (Range.locate_opt loc job));
         process_tape ()
       | other -> Reporter.fatal ?loc: query_arg.loc (Type_error {expected = [`Dx_query]; got = Some other})
     end
+  | Syndicate_current_tree_as_atom_feed -> assert false
   | Embed_tex ->
     let config = Config_env.read () in
     let preamble = pop_content_arg ~loc |> T.TeX_like.string_of_content in

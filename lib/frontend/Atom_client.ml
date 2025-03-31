@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *)
 
+open Forester_prelude
 open Forester_core
 open Forester_compiler
 
@@ -46,28 +47,35 @@ let get_date_range (article : _ T.article) : (Human_datetime.t * Human_datetime.
   with
     | _ -> None
 
+let render_title forest title_opt =
+  A.title
+    []
+    "%s"
+    begin
+      match title_opt with
+      | None -> "Untitled"
+      | Some title -> Plain_text_client.string_of_content ~forest ~router: Fun.id title
+    end
+
+let render_dates_exn dates =
+  let sorted_dates = List.sort Human_datetime.compare dates in
+  let oldest, newest = List.hd sorted_dates, List.hd (List.rev sorted_dates) in
+  P.HTML.null
+    [
+      A.published [] "%s" @@ Format.asprintf "%a" Human_datetime.pp oldest;
+      A.updated [] "%s" @@ Format.asprintf "%a" Human_datetime.pp newest
+    ]
+
+let render_dates dates =
+  try render_dates_exn dates with _ -> P.HTML.null []
+
 let render_entry (forest : State.t) (article : T.content T.article) : P.node =
   A.entry
     []
     [
-      A.title
-        []
-        "%s"
-        begin
-          match article.frontmatter.title with
-          | None -> "Untitled"
-          | Some title -> Plain_text_client.string_of_content ~forest ~router: Fun.id title
-        end;
-      P.HTML.null
-        begin
-          match get_date_range article with
-          | None -> []
-          | Some (oldest, newest) ->
-            [
-              A.published [] "%s" @@ Format.asprintf "%a" Human_datetime.pp oldest;
-              A.updated [] "%s" @@ Format.asprintf "%a" Human_datetime.pp newest
-            ]
-        end;
+      (* TODO: handle authors *)
+      render_title forest article.frontmatter.title;
+      render_dates article.frontmatter.dates;
       begin
         match article.frontmatter.uri with
         | None -> P.HTML.null []
@@ -92,3 +100,37 @@ let render_entry (forest : State.t) (article : T.content T.article) : P.node =
           Html_client.render_article forest article
         ]
     ]
+
+let render_feed (forest : State.t) ~(blog_uri : URI.t) ~(feed_uri : URI.t) : P.node =
+  (* TODO: Handle authors *)
+  match State.get_article blog_uri forest with
+  | None -> Reporter.fatal @@ Resource_not_found blog_uri
+  | Some blog ->
+    let articles =
+      let@ content_node = List.filter_map @~ T.extract_content blog.mainmatter in
+      let@ uri =
+        Option.bind @@
+          match content_node with
+          | T.Transclude {href; target = Mainmatter; _} -> Some href
+          | T.Section section -> section.frontmatter.uri
+          | _ -> None
+      in
+      State.get_article uri forest
+    in
+    let all_dates =
+      let@ article = List.concat_map @~ blog :: articles in
+      article.frontmatter.dates
+    in
+    let blog_uri_string = URI.to_string blog_uri in
+    A.feed
+      []
+      [
+        render_dates all_dates;
+        render_title forest blog.frontmatter.title;
+        A.id [] "%s" blog_uri_string;
+        A.link [A.rel "alternate"; A.href "%s" blog_uri_string];
+        A.link [A.rel "self"; A.href "%s" @@ URI.to_string feed_uri];
+        P.HTML.null @@
+          let@ article = List.map @~ articles in
+          render_entry forest article
+      ]

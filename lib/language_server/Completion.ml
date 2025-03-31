@@ -54,7 +54,8 @@ let kind
   | Dx_var _
   | Dx_const (_, _)
   | Dx_execute
-  | Syndicate _
+  | Syndicate_current_tree_as_atom_feed
+  | Syndicate_query_as_json_blob
   | Current_tree ->
     None
 
