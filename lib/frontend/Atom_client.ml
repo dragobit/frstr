@@ -14,6 +14,8 @@ open struct
 end
 
 module Atom = struct
+  let null = P.HTML.null
+
   let feed attrs =
     P.std_tag "feed" @@
       P.string_attr "xmlns" "http://www.w3.org/2005/Atom" :: attrs
@@ -28,8 +30,8 @@ module Atom = struct
   let author = P.std_tag "author"
   let contributor = P.std_tag "contributor"
   let name fmt = P.text_tag "name" fmt
-  let uri fmt = P.uri_attr "uri" fmt
-  let email fmt = P.uri_attr "email" fmt
+  let uri fmt = P.uri_tag "uri" fmt
+  let email fmt = P.uri_tag "email" fmt
   let id fmt = P.text_tag "id" fmt
   let entry = P.std_tag "entry"
   let summary = P.std_tag "summary"
@@ -60,28 +62,51 @@ let render_title forest title_opt =
 let render_dates_exn dates =
   let sorted_dates = List.sort Human_datetime.compare dates in
   let oldest, newest = List.hd sorted_dates, List.hd (List.rev sorted_dates) in
-  P.HTML.null
+  A.null
     [
       A.published [] "%s" @@ Format.asprintf "%a" Human_datetime.pp oldest;
       A.updated [] "%s" @@ Format.asprintf "%a" Human_datetime.pp newest
     ]
 
 let render_dates dates =
-  try render_dates_exn dates with _ -> P.HTML.null []
+  try render_dates_exn dates with _ -> A.null []
+
+let string_of_content forest = Plain_text_client.string_of_content ~forest ~router: Fun.id
+
+let render_attribution forest (attribution : _ T.attribution) =
+  let tag =
+    match attribution.role with
+    | T.Author -> A.author
+    | T.Contributor -> A.contributor
+  in
+  let body =
+    match attribution.vertex with
+    | T.Content_vertex content ->
+      [A.name [] "%s" @@ string_of_content forest content]
+    | T.Uri_vertex href ->
+      let content = T.Content [T.Transclude {href; target = Title {empty_when_untitled = false}}] in
+      [A.name [] "%s" @@ string_of_content forest content; A.uri [] "%s" @@ URI.to_string href]
+  in
+  tag [] body
+
+let render_attributions (forest : State.t) uri_opt attributions : P.node =
+  A.null @@
+  List.map (render_attribution forest) @@
+  Forest_util.collect_attributions forest uri_opt attributions
 
 let render_entry (forest : State.t) (article : T.content T.article) : P.node =
   A.entry
     []
     [
-      (* TODO: handle authors *)
       render_title forest article.frontmatter.title;
       render_dates article.frontmatter.dates;
+      render_attributions forest article.frontmatter.uri article.frontmatter.attributions;
       begin
         match article.frontmatter.uri with
-        | None -> P.HTML.null []
+        | None -> A.null []
         | Some uri ->
           let uri_string = URI.to_string uri in
-          P.HTML.null
+          A.null
             [
               A.link
                 [
@@ -97,23 +122,9 @@ let render_entry (forest : State.t) (article : T.content T.article) : P.node =
           A.type_ "xhtml"
         ]
         [
-          Html_client.render_article ~heading_level:1 forest article
+          Html_client.render_article ~heading_level: 1 forest article
         ]
     ]
-
-let get_sorted_articles (forest : State.t) addrs =
-  let module C = Types.Comparators(struct
-    let string_of_content =
-      Plain_text_client.string_of_content
-        ~forest
-        ~router: Fun.id
-  end) in
-  addrs
-  |> Vertex_set.to_seq
-  |> Seq.filter_map Vertex.uri_of_vertex
-  |> Seq.filter_map (fun uri -> State.get_article uri forest)
-  |> List.of_seq
-  |> List.sort C.compare_article
 
 let get_embedded_articles (forest : State.t) (article : _ T.article) =
   let visit_node = function
@@ -126,7 +137,7 @@ let get_embedded_articles (forest : State.t) (article : _ T.article) =
     | _ -> Fun.id
   in
   let vertices = List.fold_left (Fun.flip visit_node) Vertex_set.empty @@ T.extract_content article.mainmatter in
-  get_sorted_articles forest vertices
+  Forest_util.get_sorted_articles forest vertices
 
 let render_feed (forest : State.t) ~(source_uri : URI.t) ~(feed_uri : URI.t) : P.node =
   (* TODO: Handle authors *)
@@ -142,12 +153,13 @@ let render_feed (forest : State.t) ~(source_uri : URI.t) ~(feed_uri : URI.t) : P
     A.feed
       []
       [
+        render_attributions forest blog.frontmatter.uri blog.frontmatter.attributions;
         render_dates all_dates;
         render_title forest blog.frontmatter.title;
         A.id [] "%s" blog_uri_string;
         A.link [A.rel "alternate"; A.href "%s" blog_uri_string];
         A.link [A.rel "self"; A.href "%s" @@ URI.to_string feed_uri];
-        P.HTML.null @@
+        A.null @@
           let@ article = List.map @~ articles in
           render_entry forest article
       ]
