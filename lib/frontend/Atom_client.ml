@@ -101,22 +101,39 @@ let render_entry (forest : State.t) (article : T.content T.article) : P.node =
         ]
     ]
 
+let get_sorted_articles (forest : State.t) addrs =
+  let module C = Types.Comparators(struct
+    let string_of_content =
+      Plain_text_client.string_of_content
+        ~forest
+        ~router: Fun.id
+  end) in
+  addrs
+  |> Vertex_set.to_seq
+  |> Seq.filter_map Vertex.uri_of_vertex
+  |> Seq.filter_map (fun uri -> State.get_article uri forest)
+  |> List.of_seq
+  |> List.sort C.compare_article
+
+let get_embedded_articles (forest : State.t) (article : _ T.article) =
+  let visit_node = function
+    | T.Transclude {href; target = Full _; _} ->
+      Vertex_set.add @@ Uri_vertex href
+    | T.Section section ->
+      Option.fold ~none: Fun.id ~some: (fun x -> Vertex_set.add @@ T.Uri_vertex x) section.frontmatter.uri
+    | T.Results_of_datalog_query query ->
+      Vertex_set.union @@ Forest.run_datalog_query forest.graphs query
+    | _ -> Fun.id
+  in
+  let vertices = List.fold_left (Fun.flip visit_node) Vertex_set.empty @@ T.extract_content article.mainmatter in
+  get_sorted_articles forest vertices
+
 let render_feed (forest : State.t) ~(source_uri : URI.t) ~(feed_uri : URI.t) : P.node =
   (* TODO: Handle authors *)
   match State.get_article source_uri forest with
   | None -> Reporter.fatal @@ Resource_not_found source_uri
   | Some blog ->
-    let articles =
-      let@ content_node = List.filter_map @~ T.extract_content blog.mainmatter in
-      let@ uri =
-        Option.bind @@
-          match content_node with
-          | T.Transclude {href; target = Full _; _} -> Some href
-          | T.Section section -> section.frontmatter.uri
-          | _ -> None
-      in
-      State.get_article uri forest
-    in
+    let articles = get_embedded_articles forest blog in
     let all_dates =
       let@ article = List.concat_map @~ blog :: articles in
       article.frontmatter.dates
