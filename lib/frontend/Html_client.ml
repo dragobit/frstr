@@ -119,7 +119,6 @@ and render_transclusion (forest : State.t) (transclusion : T.transclusion) : P.n
 
 and render_section forest (section : T.content T.section) : P.node list =
   let@ () = Scope.run ~env: section.frontmatter.uri in
-  let@ _ = Xmlns.run ~reserved: [] in
   let@ () = incr_section_depth in
   [
     P.HTML.section
