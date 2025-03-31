@@ -102,11 +102,12 @@ let get_transclusion_flags ~loc =
 let resolve_uri ~loc: _ str =
   match URI.of_string_exn str with
   | uri ->
-    match URI.host uri with
-    | Some _ -> Ok uri
-    | None ->
+    (* If the URI is just a single component without anything else, we should treat it as a link to a local tree. *)
+    match URI.scheme uri, URI.host uri, URI.path_components uri with
+    | None, None, ([] | [_]) ->
       let config = Config_env.read () in
       Result.ok @@ URI_scheme.named_uri ~base: config.url str
+    | _ -> Ok uri
     | exception _ -> Error "Invalid URI"
 
 let extract_uri (node : located) =
