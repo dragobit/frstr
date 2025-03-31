@@ -97,7 +97,7 @@ let render_entry (forest : State.t) (article : T.content T.article) : P.node =
           A.type_ "xhtml"
         ]
         [
-          Html_client.render_article forest article
+          Html_client.render_article ~heading_level:1 forest article
         ]
     ]
 
