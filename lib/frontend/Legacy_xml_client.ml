@@ -172,7 +172,7 @@ and render_content_node (forest : State.t) (node : 'a T.content_node) : P.node l
       match resource with
       | T.Article article ->
         article.frontmatter.number
-      | T.Asset _ -> None
+      | _ -> None
     in
     begin
       match custom_number with

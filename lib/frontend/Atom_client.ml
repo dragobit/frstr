@@ -19,7 +19,7 @@ module Atom = struct
       P.string_attr "xmlns" "http://www.w3.org/2005/Atom" :: attrs
 
   let title fmt = P.text_tag "title" fmt
-  let link = P.void_tag "title"
+  let link = P.void_tag "link"
 
   let href fmt = P.string_attr "href" fmt
 
@@ -101,17 +101,17 @@ let render_entry (forest : State.t) (article : T.content T.article) : P.node =
         ]
     ]
 
-let render_feed (forest : State.t) ~(blog_uri : URI.t) ~(feed_uri : URI.t) : P.node =
+let render_feed (forest : State.t) ~(source_uri : URI.t) ~(feed_uri : URI.t) : P.node =
   (* TODO: Handle authors *)
-  match State.get_article blog_uri forest with
-  | None -> Reporter.fatal @@ Resource_not_found blog_uri
+  match State.get_article source_uri forest with
+  | None -> Reporter.fatal @@ Resource_not_found source_uri
   | Some blog ->
     let articles =
       let@ content_node = List.filter_map @~ T.extract_content blog.mainmatter in
       let@ uri =
         Option.bind @@
           match content_node with
-          | T.Transclude {href; target = Mainmatter; _} -> Some href
+          | T.Transclude {href; target = Full _; _} -> Some href
           | T.Section section -> section.frontmatter.uri
           | _ -> None
       in
@@ -121,7 +121,7 @@ let render_feed (forest : State.t) ~(blog_uri : URI.t) ~(feed_uri : URI.t) : P.n
       let@ article = List.concat_map @~ blog :: articles in
       article.frontmatter.dates
     in
-    let blog_uri_string = URI.to_string blog_uri in
+    let blog_uri_string = URI.to_string source_uri in
     A.feed
       []
       [
