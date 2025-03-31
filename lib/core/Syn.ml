@@ -45,7 +45,7 @@ type node =
   | Dx_const of [`Content | `Uri] * t
   | Dx_execute
   | Route_asset
-  | Publish_results_of_query
+  | Syndicate of Types.syndication_format
   | Current_tree
 [@@deriving show]
 

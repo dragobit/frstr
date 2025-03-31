@@ -262,13 +262,13 @@ and eval_node node : Value.t =
         emit_content_node ~loc @@ Results_of_datalog_query query
       | other -> Reporter.fatal ?loc: arg.loc (Type_error {expected = [`Dx_query]; got = Some other})
     end
-  | Publish_results_of_query ->
+  | Syndicate format ->
     let name = pop_text_arg ~loc in
     let query_arg = eval_pop_arg ~loc in
     begin
       match query_arg.value with
       | Dx_query query ->
-        let job = Job.Publish {name; query; format = Json_blob} in
+        let job = Job.Syndicate {name; query; format} in
         Jobs.modify (List.cons (Range.locate_opt loc job));
         process_tape ()
       | other -> Reporter.fatal ?loc: query_arg.loc (Type_error {expected = [`Dx_query]; got = Some other})

@@ -54,7 +54,7 @@ let kind
   | Dx_var _
   | Dx_const (_, _)
   | Dx_execute
-  | Publish_results_of_query
+  | Syndicate _
   | Current_tree ->
     None
 

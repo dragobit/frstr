@@ -89,7 +89,7 @@ let exports_to_symbols (exports : Tree.exports) =
             | Syn.Dx_const (_, _)
             | Syn.Dx_execute
             | Syn.Route_asset
-            | Syn.Publish_results_of_query
+            | Syn.Syndicate _
             | Syn.Current_tree ->
               Constant
           in

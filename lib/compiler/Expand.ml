@@ -419,7 +419,7 @@ let builtins = [
   ["rel"; "in-host"], Syn.Text Builtin_relation.in_host;
   ["execute"], Syn.Dx_execute;
   ["route-asset"], Syn.Route_asset;
-  ["publish-query"], Syn.Publish_results_of_query;
+  ["syndicate-json-blob"], Syn.Syndicate Json_blob;
   ["current-tree"], Syn.Current_tree;
 ]
 
