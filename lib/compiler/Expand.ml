@@ -15,6 +15,7 @@ open struct
   module Sc = R.Scope
 end
 
+(* Remove these effects? *)
 module F = Algaeff.State.Make(struct type t = State.t end)
 module Parent = Algaeff.Reader.Make(struct type t = Tree.identity end)
 
@@ -123,6 +124,14 @@ let rec expand_method_calls (base : Syn.t) : Code.t -> Syn.t * Code.t = function
     expand_method_calls base rest
   | rest -> base, rest
 
+type 'a search = unit -> 'a option
+
+let (<+>) (x : 'a search) (y : 'a search) : 'a search = fun () ->
+  match x () with
+  | None -> y ()
+  | Some r -> Some r
+
+
 let rec expand : Code.t -> Syn.t = function
   | [] -> []
   | {value = Hash_ident x; loc} :: rest ->
@@ -138,7 +147,7 @@ let rec expand : Code.t -> Syn.t = function
     in
     result @ expand rest
   | {value = Open path; _} :: rest ->
-    let@ () = Sc.section path in
+    let@ () = Sc.section path in (* TODO: wtf is this? *)
     Sc.modify_visible @@
       R.Lang.union
         [
@@ -366,6 +375,7 @@ and expand_xml_ident loc (prefix, uname) =
         ]
 
 and expand_tree_inner (code : Tree.code) : Tree.syn =
+  (* I think that we need to handle Parent.run somewhere in here, or else subtrees of subtrees will be wrong? Unless I a misunderstanding what this is for. --- JMS *)
   let trace k =
     match Tree.identity_to_uri code.identity with
     | None -> k ()
@@ -378,6 +388,142 @@ and expand_tree_inner (code : Tree.code) : Tree.syn =
   let nodes = expand code.nodes in
   let exports = Sc.get_export () in
   Tree.{nodes; identity = code.identity; code; units = exports;}
+
+
+and search (pred : Code.node Range.located -> bool) (kont : unit -> 'a) : Code.t -> 'a search = function
+  | [] -> fun _ -> None
+  | node :: rest when pred node -> fun _ -> Some (kont ())
+  | node :: rest ->
+    match node.value with
+    | Hash_ident _ | Text _ | Verbatim _ | Ident _ | Xml_ident _ | Get _ | Dx_var _ ->
+      search pred kont rest
+    | Namespace (path, body) ->
+      begin
+        fun () ->
+          let@ () = Sc.section path in
+          search pred kont body ()
+      end
+      <+> search pred kont rest
+    | Open path ->
+      fun () ->
+      let@ () = Sc.section path in (* TODO: wtf is this ?? *)
+      Sc.modify_visible @@
+        R.Lang.union
+          [
+            R.Lang.all;
+            R.Lang.renaming path []
+          ];
+      search pred kont rest ()
+    | Group (_, x) | Subtree (_, x) | Math (_, x) | Put (_, x) | Default (_, x)  | Call (x, _) | Dx_const_content x | Dx_const_uri x ->
+      search pred kont x <+> search pred kont rest
+    | Scope body ->
+      begin
+        fun () ->
+        let@ () = Sc.section [] in
+        search pred kont body ()
+      end
+      <+> search pred kont rest
+    | Dx_prop (_, xs) ->
+      List.fold_left (fun r x -> r <+> search pred kont x) (fun _ -> None) xs
+    | Dx_sequent (x, xs) ->
+      List.fold_left (fun r x -> r <+> search pred kont x) (fun _ -> None) (x :: xs)
+    | Dx_query (_, positives, negatives) ->
+      List.fold_left (fun r x -> r <+> search pred kont x) (fun _ -> None) (positives @ negatives)
+    | Fun (xs, body) ->
+      search_lambda pred kont node.loc xs body
+      <+> search pred kont rest
+    | Let (x, ys, body) ->
+      search_lambda pred kont node.loc ys body
+      <+> begin
+          fun () ->
+            (* Would be nice to unify this. *)
+            let lam = expand_lambda node.loc (ys, body) in
+            let@ () = Sc.section [] in
+            Sc.include_singleton x @@ (Term [lam], node.loc);
+            search pred kont rest ()
+        end
+    | Def (x, ys, body) ->
+      search_lambda pred kont node.loc ys body
+      <+> begin
+          fun () ->
+            (* Would be nice to unify this. *)
+            let lam = expand_lambda node.loc (ys, body) in
+            Sc.include_singleton x @@ (Term [lam], node.loc);
+            search pred kont rest ()
+        end
+    | Decl_xmlns (prefix, xmlns) ->
+      fun () ->
+        let path = ["xmlns"; prefix] in
+        Sc.include_singleton path @@ (Xmlns {prefix; xmlns}, node.loc);
+        search pred kont rest ()
+    | Alloc path ->
+      fun () ->
+        let symbol = Symbol.named path in
+        Sc.include_singleton path @@ (Term [Range.locate_opt node.loc (Syn.Sym symbol)], node.loc);
+        search pred kont rest ()
+    | Object {self; methods} ->
+      begin
+        fun () ->
+          let@ () = Sc.section [] in
+          let sym = Symbol.fresh () in
+          let var = Range.{value = Syn.Var sym; loc = node.loc} in
+          begin
+            let@ self = Option.iter @~ self in
+            Sc.import_singleton self @@ (R.P.Term [var], node.loc)
+          end;
+          List.fold_left (fun r (_, x) -> r <+> search pred kont x) (fun _ -> None) methods ()
+      end
+      <+> search pred kont rest
+    | Patch {obj; self; methods} ->
+      search pred kont obj
+      <+> begin
+          fun () ->
+            let@ () = Sc.section [] in
+            let self_sym = Symbol.fresh () in
+            let super_sym = Symbol.fresh () in
+            let self_var = Range.locate_opt None @@ Syn.Var self_sym in
+            let super_var = Range.locate_opt None @@ Syn.Var super_sym in
+            begin
+              let@ self = Option.iter @~ self in
+              Sc.import_singleton self @@ (Term [self_var], node.loc);
+              Sc.import_singleton (self @ ["super"]) @@ (Term [super_var], node.loc)
+            end;
+            List.fold_left (fun r (_, x) -> r <+> search pred kont x) (fun _ -> None) methods ()
+        end
+      <+> search pred kont rest
+    | Import (vis, dep) ->
+      let forest = F.get () in
+      let dep_uri = URI_scheme.named_uri ~base: forest.config.url dep in
+      fun () ->
+        begin
+          match forest./{dep_uri} with
+          | None ->
+            Reporter.emit ?loc: node.loc (Import_not_found dep_uri)
+          | Some tree ->
+            begin
+              match vis with
+              | Public -> Sc.include_subtree [] tree
+              | Private -> Sc.import_subtree [] tree
+            end
+        end;
+        search pred kont rest ()
+    | Comment _ | Error _ -> fun () -> None
+
+and search_lambda pred kont loc xs body =
+  let rec enscope xs k =
+    match xs with
+    | [] -> k ()
+    | (_, x) :: xs ->
+      let sym = Symbol.named x in
+      let var = Range.locate_opt None @@ Syn.Var sym in
+      Sc.import_singleton x @@ (Term [var], loc);
+      enscope xs k
+  in
+  fun () ->
+  let@ () = Sc.section [] in
+  let@ () = enscope xs in
+  search pred kont body ()
+
 
 let builtins = [
   ["p"], Syn.Prim `P;
