@@ -16,7 +16,7 @@ open struct
 end
 
 (* Remove these effects? *)
-module F = Algaeff.State.Make(struct type t = State.t end)
+module F = Algaeff.Reader.Make(struct type t = State.t end)
 
 (* TODO: remove this in favor of https://github.com/ocaml/ocaml/pull/13760 *)
 let edit_distance ~cutoff x y =
@@ -174,7 +174,7 @@ let rec observe_expand : Code.t -> Syn.t = function
       let x = observe_expand x in
       {node with value = Group (d, x)} :: observe_expand rest
     | Subtree (addr, nodes) ->
-      let forest = F.get () in
+      let forest = F.read () in
       let identity =
         match addr with
         | Some addr -> Tree.URI (URI_scheme.named_uri ~base: forest.config.url addr)
@@ -289,7 +289,7 @@ let rec observe_expand : Code.t -> Syn.t = function
       let obj = observe_expand obj in
       {node with value = Call (obj, meth)} :: observe_expand rest
     | Import (vis, dep) ->
-      let forest = F.get () in
+      let forest = F.read () in
       let dep_uri = URI_scheme.named_uri ~base: forest.config.url dep in
       begin
         match forest./{dep_uri} with
@@ -482,7 +482,7 @@ let expand_tree ~(forest : State.t) (code : Tree.code) : Tree.syn * Reporter.Mes
     !diagnostics
   in
   Reporter.run ~emit ~fatal @@ fun () ->
-  let@ () = F.run ~init: forest in
+  let@ () = F.run ~env: forest in
   let@ () = Sc.easy_run in
   Builtins.register_builtins builtins;
   Builtins.Transclude.alloc_expanded ();

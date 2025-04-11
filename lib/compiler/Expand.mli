@@ -31,4 +31,4 @@ val expand : Code.t -> Syn.t
 type 'a Effect.t += Entered_range : Range.t option -> unit Effect.t
 val observe_expand : Code.t -> Syn.t
 
-module F : Algaeff.State.S with type state := State.t
+module F : Algaeff.Reader.S with type env := State.t

@@ -29,7 +29,7 @@ let expand src =
   Expand.expand code
 
 let render expanded =
-  let forest = Expand.F.get () in
+  let forest = Expand.F.read () in
   Result.map
     (fun expanded ->
       let Eval.{articles; _}, _ =
@@ -60,7 +60,7 @@ let render expanded =
 
 let test ~env () =
   let forest = State.make ~env ~config ~dev: false () in
-  let@ () = Expand.F.run ~init: forest in
+  let@ () = Expand.F.run ~env: forest in
   let expanded =
     expand
       {|
@@ -101,7 +101,7 @@ let test ~env () =
 let test_subtree ~env () =
   let@ () = Reporter.easy_run in
   let forest = State.make ~env ~config ~dev: false () in
-  let@ () = Expand.F.run ~init: forest in
+  let@ () = Expand.F.run ~env: forest in
   let expanded =
     expand
       {|
