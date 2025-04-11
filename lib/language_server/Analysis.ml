@@ -217,10 +217,23 @@ let node_at_syn ~position = node_at ~position ~children: Syn.children
 let get_visible ~position code =
   let@ () = Sc.easy_run in
   Expand.Builtins.register_builtins Expand.builtins;
-  let pred (node : _ Range.located) = contains ~position node.loc in
-  match Expand.search pred Sc.get_visible code () with
-  | None -> Sc.get_visible ()
-  | Some scope -> scope
+  let open Effect.Deep in
+  match_with
+    Expand.observe_expand
+    code
+    {
+      retc = (fun _ -> Sc.get_visible ());
+      exnc = raise;
+      effc = fun (type a) (eff : a Effect.t) ->
+        match eff with
+        | Expand.Entered_range range ->
+          Option.some @@ fun (k : (a, _) continuation) ->
+          if contains ~position range then
+            Sc.get_visible ()
+          else
+            continue k ()
+        | _ -> None
+    }
 
 let addr_at ~(position : Lsp.Types.Position.t) (code : _ list) : _ Range.located option =
   Option.bind (node_at ~position ~children: Code.children code) extract_addr
