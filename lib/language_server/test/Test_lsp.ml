@@ -484,7 +484,6 @@ let test_enclosing_group () =
   (*                                         012345678901234*)
   let code = Result.get_ok @@ parse_string {|\foo{\bar{baz}}|} in
   let expanded =
-    let@ () = Expand.Parent.run ~env: (URI (URI.of_string_exn "http://localhost/tree")) in
     let@ () = Resolver.Scope.easy_run in
     Expand.expand code
   in

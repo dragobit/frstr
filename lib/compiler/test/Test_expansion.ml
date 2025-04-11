@@ -25,7 +25,6 @@ open State.Syntax
 
 let expand src =
   let@ code = Result.map @~ parse_string_no_loc src in
-  let@ () = Expand.Parent.run ~env: (URI (URI.of_string_exn "http://localhost/tree")) in
   let@ () = S.easy_run in
   Expand.expand code
 

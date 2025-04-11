@@ -17,7 +17,6 @@ end
 
 (* Remove these effects? *)
 module F = Algaeff.State.Make(struct type t = State.t end)
-module Parent = Algaeff.Reader.Make(struct type t = Tree.identity end)
 
 (* TODO: remove this in favor of https://github.com/ocaml/ocaml/pull/13760 *)
 let edit_distance ~cutoff x y =
@@ -176,22 +175,16 @@ let rec observe_expand : Code.t -> Syn.t = function
       {node with value = Group (d, x)} :: observe_expand rest
     | Subtree (addr, nodes) ->
       let forest = F.get () in
-      let parent_uri = Parent.read () in
       let identity =
         match addr with
         | Some addr -> Tree.URI (URI_scheme.named_uri ~base: forest.config.url addr)
         | None -> Tree.Anonymous
       in
-      let subtree =
-        expand_tree_inner @@
-          Tree.{
-            identity;
-            timestamp = None;
-            origin = Subtree {parent = parent_uri};
-            nodes
-          }
+      let nodes =
+        let@ () = Sc.section [] in
+        observe_expand nodes
       in
-      {node with value = Syn.Subtree (addr, subtree.nodes)} :: observe_expand rest
+      {node with value = Syn.Subtree (addr, nodes)} :: observe_expand rest
     | Math (m, x) ->
       let x = observe_expand x in
       {node with value = Math (m, x)} :: observe_expand rest
@@ -397,21 +390,6 @@ and expand_lambda loc (xs, body) =
   in
   Range.{value = Syn.Fun (syms, observe_expand body); loc}
 
-and expand_tree_inner (code : Tree.code) : Tree.syn =
-  (* I think that we need to handle Parent.run somewhere in here, or else subtrees of subtrees will be wrong? Unless I a misunderstanding what this is for. --- JMS *)
-  let trace k =
-    match Tree.identity_to_uri code.identity with
-    | None -> k ()
-    | Some uri ->
-      let@ () = Reporter.tracef "when expanding tree %s" (URI.to_string uri) in
-      k ()
-  in
-  let@ () = trace in
-  let@ () = Sc.section [] in
-  let nodes = observe_expand code.nodes in
-  let exports = Sc.get_export () in
-  Tree.{nodes; identity = code.identity; code; units = exports;}
-
 let ignore_entered_range f x =
   let open Effect.Deep in
   try_with
@@ -426,10 +404,8 @@ let ignore_entered_range f x =
         | _ -> None
     }
 
-
 let expand (xs : Code.t) : Syn.t =
   ignore_entered_range observe_expand xs
-
 
 let builtins = [
   ["p"], Syn.Prim `P;
@@ -477,33 +453,42 @@ let builtins = [
   ["current-tree"], Syn.Current_tree;
 ]
 
-let expand_tree
-  : forest: State.t -> Tree.code -> Tree.syn * Reporter.Message.t Asai.Diagnostic.t list
-= fun ~forest code ->
+let expand_tree_inner (code : Tree.code) : Tree.syn =
+  (* I think that we need to handle Parent.run somewhere in here, or else subtrees of subtrees will be wrong? Unless I a misunderstanding what this is for. --- JMS *)
+  let trace k =
+    match Tree.identity_to_uri code.identity with
+    | None -> k ()
+    | Some uri ->
+      let@ () = Reporter.tracef "when expanding tree %s" (URI.to_string uri) in
+      k ()
+  in
+  let@ () = trace in
+  let@ () = Sc.section [] in
+  let nodes = observe_expand code.nodes in
+  let exports = Sc.get_export () in
+  Tree.{nodes; identity = code.identity; code; units = exports}
+
+let expand_tree ~(forest : State.t) (code : Tree.code) : Tree.syn * Reporter.Message.t Asai.Diagnostic.t list =
   let diagnostics = ref [] in
-  let push d = diagnostics := d :: !diagnostics in
-  Reporter.run
-    ~emit: push
-    ~fatal: (fun d ->
-      (* TODO: Use error type that allows us to recover *)
-      push d;
-      Tree.{
-        nodes = [];
-        identity = code.identity;
-        code = code;
-        units = Trie.empty;
-      },
-      !diagnostics
-    )
-    @@ fun () ->
-    let@ () = F.run ~init: forest in
-    let@ () = Parent.run ~env: code.identity in
-    let@ () = Sc.easy_run in
-    Builtins.register_builtins builtins;
-    Builtins.Transclude.alloc_expanded ();
-    Builtins.Transclude.alloc_show_heading ();
-    Builtins.Transclude.alloc_toc ();
-    Builtins.Transclude.alloc_numbered ();
-    Builtins.Transclude.alloc_show_metadata ();
-    let expanded_tree = ignore_entered_range expand_tree_inner code in
-    expanded_tree, !diagnostics
+  let emit d = diagnostics := d :: !diagnostics in
+  let fatal d =
+    emit d;
+    Tree.{
+      nodes = [];
+      identity = code.identity;
+      code = code;
+      units = Trie.empty;
+    },
+    !diagnostics
+  in
+  Reporter.run ~emit ~fatal @@ fun () ->
+  let@ () = F.run ~init: forest in
+  let@ () = Sc.easy_run in
+  Builtins.register_builtins builtins;
+  Builtins.Transclude.alloc_expanded ();
+  Builtins.Transclude.alloc_show_heading ();
+  Builtins.Transclude.alloc_toc ();
+  Builtins.Transclude.alloc_numbered ();
+  Builtins.Transclude.alloc_show_metadata ();
+  let expanded_tree = ignore_entered_range expand_tree_inner code in
+  expanded_tree, !diagnostics
