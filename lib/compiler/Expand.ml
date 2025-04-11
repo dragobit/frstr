@@ -145,7 +145,6 @@ let rec observe_expand : Code.t -> Syn.t = function
       in
       result @ observe_expand rest
     | Open path ->
-      let@ () = Sc.section path in (* TODO: wtf is this? *)
       Sc.modify_visible @@
         R.Lang.union
           [
