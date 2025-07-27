@@ -8,12 +8,12 @@ open Forester_prelude
 open Forester_core
 open Forester_frontend
 open Forester_compiler
-open Forester_server
+(* open Forester_server *)
 open Cmdliner
 
 module EP = Eio.Path
 
-let theme_location : string list = Theme_site.Sites.theme
+(* let theme_location : string list = Theme_site.Sites.theme *)
 
 let setup_logs style_renderer level =
   Fmt_tty.setup_std_outputs ?style_renderer ();
@@ -274,12 +274,12 @@ let lsp_cmd ~env =
       $ arg_config
     )
 
-let server ~env _ port config =
+(* let server ~env _ port config =
   let config = Config_parser.parse_forest_config_file config in
   let forest = Driver.batch_run ~env ~config ~dev: true in
-  Server.run ~env ~port ~forest theme_location
+  Server.run ~env ~port ~forest theme_location *)
 
-let app_cmd ~env =
+(* let app_cmd ~env =
   let open Cmdliner in
   let man = [
     `S Manpage.s_description;
@@ -306,7 +306,7 @@ let app_cmd ~env =
       $ arg_logs
       $ arg_port
       $ arg_config
-    )
+    ) *)
 
 let cmd ~env =
   let doc = "a tool for tending mathematical forests" in
@@ -327,7 +327,7 @@ let cmd ~env =
       init_cmd ~env;
       query_cmd ~env;
       lsp_cmd ~env;
-      app_cmd ~env;
+      (* app_cmd ~env; *)
     ]
 
 let () =
