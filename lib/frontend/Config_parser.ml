@@ -122,7 +122,8 @@ let parse lexbuf filename =
       in
       Reporter.emit (Uninterpreted_config_options keys)
     end;
-    Config.{url; assets; trees; foreign; home}
+    let theme = get tbl (forest |-- key "theme" |-- string) in
+    Config.{url; assets; trees; foreign; home; theme}
 
 let parse_forest_config_string str =
   let lexbuf = Lexing.from_string str in

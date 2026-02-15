@@ -26,6 +26,7 @@ let test_parsing () =
               include_in_manifest = true;
             };
           ];
+        theme = Some "theme";
       }
     begin
       Forester_core.Reporter.easy_run @@ fun () ->
@@ -36,6 +37,7 @@ let test_parsing () =
         foreign = [{path = "foreign/forest.json"}]
         url = "https://www.forester-notes.org/"
         home = "index"
+        theme = "theme"
         |}
     end
 
@@ -49,6 +51,7 @@ let test_missing_fields () =
         foreign = [];
         url = URI.of_string_exn "/";
         home = URI.of_string_exn "/index/";
+        theme = None;
       }
     ( Forester_core.Reporter.easy_run @@ fun () ->
       Config_parser.parse_forest_config_string

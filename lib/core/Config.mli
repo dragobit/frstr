@@ -13,6 +13,7 @@ type t = {
   foreign: foreign list;
   url: URI.t;
   home: URI.t;
+  theme: string option;
 }
 [@@deriving show]
 

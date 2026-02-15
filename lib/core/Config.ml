@@ -13,6 +13,7 @@ type t = {
   foreign: foreign list;
   url: URI.t;
   home: URI.t;
+  theme: string option;
 }
 [@@deriving show, repr]
 
@@ -25,6 +26,7 @@ let default ?(url = default_url) () : t =
     foreign = [];
     url;
     home = URI_scheme.named_uri ~base:url "index";
+    theme = None;
   }
 
 let home_uri config = config.home
