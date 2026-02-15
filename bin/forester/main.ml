@@ -64,7 +64,7 @@ let new_tree ~env config_filename dest_dir prefix template random =
   let new_tree =
     Forester.create_tree ~env ~dest_dir ~prefix ~template ~mode ~forest
   in
-  Format.printf "%s" new_tree
+  Format.printf "%s@." new_tree
 
 let complete ~env config_filename title =
   let@ () = Reporter.silence in
