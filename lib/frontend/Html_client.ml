@@ -32,6 +32,9 @@ let generate_id (frontmatter : T.(content frontmatter)) =
 let optional opt kont = match opt with None -> H.null [] | Some v -> kont v
 let optional_ opt kont = match opt with None -> H.null_ | Some v -> kont v
 
+let conditional test kont = if test then kont else H.null []
+let conditional_ test kont = if test then kont else H.null_
+
 let is_set_to test bopt = match bopt with None -> false | Some b -> b = test
 
 let get_meta (frontmatter : T.content T.frontmatter) meta =
@@ -51,9 +54,18 @@ let is_toc_node node =
   | T.Section _ -> true
   | _ -> false
 
-let should_render_toc mainmatter =
+let should_render_toc T.{mainmatter = Content mainmatter; _} =
   List.length @@ List.filter is_toc_node mainmatter > 0
+  && List.exists
+       (fun n ->
+         match n with
+         | T.Transclude
+             {target = Full {included_in_toc = Some true | None; _}; _} ->
+           true
+         | _ -> false)
+       mainmatter
 
+(* FIXME: Handle the case when users deploy forests to subdirectories *)
 let route ~env uri =
   let is_local = URI.host uri = URI.host env.forest.config.url in
   if is_local then Format.asprintf "%sindex.html" (URI.path_string uri)
@@ -101,7 +113,7 @@ let render_date ~env (date : Human_datetime.t) =
   in
   let content =
     [
-      Option.value ~default:(H.null []) month;
+      optional month Fun.id;
       (if Option.is_some month then P.txt " " else H.null []);
       day;
       (if Option.is_some month then P.txt ", " else H.null []);
@@ -439,7 +451,7 @@ and render_section ~env ({flags; mainmatter; frontmatter} : T.content T.section)
     flags
   in
   let id = generate_id frontmatter in
-  let open_ = if not @@ is_set_to false expanded then H.open_ else H.null_ in
+  let open_ = conditional_ (not @@ is_set_to false expanded) H.open_ in
   if hidden_when_empty = Some true && mainmatter = T.Content [] then H.null []
   else
     H.section
@@ -546,9 +558,8 @@ let render_article ~env (article : T.content T.article) : P.node =
                   article.mainmatter
             @ [render_bibtex ~env article.frontmatter]);
         ];
-      (if should_render_backmatter then
-         H.footer [] [render_backmatter ~env article.backmatter]
-       else H.null []);
+      conditional should_render_backmatter
+      @@ H.footer [] [render_backmatter ~env article.backmatter];
     ]
 
 let rec render_toc_item ~env node =
@@ -626,7 +637,10 @@ let render_article_as_div ~(forest : State.t) (article : T.content T.article) :
     (List.map render_xmlns_prefix reserved)
     [H.null @@ render_content ~env article.mainmatter]
 
-let page_template ~is_home ~title:ttl ?htmx c =
+(* I don't want these optional arguments to accumulate, but for now they are
+   necessary in order to keep the template agnostic but also allow modification
+   based on the content.*)
+let page_template ~is_home ~title:ttl ?htmx ?source_path c =
   let open H in
   html []
     [
@@ -638,10 +652,10 @@ let page_template ~is_home ~title:ttl ?htmx c =
           link [rel "stylesheet"; href "/style.css"];
           link [rel "stylesheet"; href "/katex.min.css"];
           (* script [type_ "module"; src "/forester.js"] ""; *)
+          optional source_path (fun path ->
+              script [type_ "module"] "window.sourcePath = '%s'" path);
           script [type_ "module"; src "/min.js"] "";
-          (match htmx with
-          | None -> H.null []
-          | _ -> script [type_ "module"; src "/htmx.js"] "");
+          optional htmx (fun _ -> script [type_ "module"; src "/htmx.js"] "");
           H.title [] "%s" ttl;
         ];
       body []
@@ -694,18 +708,17 @@ let render_page ~forest
   in
   let open H in
   let is_home = is_home ~env frontmatter.uri in
-  page_template ~is_home ~title:ttl
+  page_template ~is_home ~title:ttl ?source_path:frontmatter.source_path
     [
       render_article ~env tree;
-      (if should_render_toc mainmatter then
-         nav
+      conditional (should_render_toc tree)
+      @@ nav
            [id "toc"]
            [
              div
                [class_ "block"]
                [h1 [] [P.txt "Table of Contents"]; render_toc ~env mainmatter];
-           ]
-       else null []);
+           ];
     ]
 
 let html_redirect ~path =
