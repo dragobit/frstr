@@ -35,7 +35,7 @@ let version =
   in
   Format.asprintf "%s" major
 
-let build ~env _ config_filename dev no_theme =
+let build ~env _ config_filename dev no_theme emit_legacy_xml =
   Reporter.easy_run @@ fun () ->
   let config = Config_parser.parse_forest_config_file config_filename in
   Logs.debug (fun m -> m "Parsed config file %s" config_filename);
@@ -53,7 +53,7 @@ let build ~env _ config_filename dev no_theme =
     Forester.copy_contents_of_dir ~env ~forest
     @@ Eio_util.path_of_dir ~env theme_dir
   end;
-  Forester.render_forest ~dev ~forest;
+  Forester.render_forest ~dev ~forest ~emit_legacy_xml;
   Logs.app (fun m -> m "Success!")
 
 let new_tree ~env config_filename dest_dir prefix template random =
@@ -171,6 +171,10 @@ let build_cmd ~env:env_ =
     let doc = "Build without copying the theme directory" in
     Arg.value @@ Arg.flag @@ Arg.info ["no-theme"] ~doc
   in
+  let arg_emit_legacy_xml =
+    let doc = "Emit Forester's legacy XML format" in
+    Arg.value @@ Arg.flag @@ Arg.info ["emit-legacy-xml"] ~doc
+  in
   let doc = "Build the forest" in
   let man =
     [
@@ -187,7 +191,8 @@ let build_cmd ~env:env_ =
   let info = Cmd.info "build" ~version ~doc ~man in
   Cmd.v info
     Term.(
-      const (build ~env:env_) $ arg_logs $ arg_config $ arg_dev $ arg_no_theme)
+      const (build ~env:env_)
+      $ arg_logs $ arg_config $ arg_dev $ arg_no_theme $ arg_emit_legacy_xml)
 
 let new_tree_cmd ~env:env_ =
   let arg_prefix =

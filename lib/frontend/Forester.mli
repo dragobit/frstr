@@ -10,7 +10,7 @@ type env = Eio_unix.Stdenv.base
 type dir = Eio.Fs.dir_ty Eio.Path.t
 type target = HTML | JSON | XML | STRING
 
-val render_forest : dev:bool -> forest:State.t -> unit
+val render_forest : dev:bool -> emit_legacy_xml:bool -> forest:State.t -> unit
 val copy_contents_of_dir : env:env -> forest:State.t -> dir -> unit
 
 val create_tree :

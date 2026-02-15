@@ -98,24 +98,15 @@ let json_manifest ~dev ~(forest : State.t) : string =
   |> (fun t -> `List t)
   |> Yojson.Safe.to_string
 
-let outputs_for_article ~(forest : State.t) (article : _ T.article) =
+let outputs_for_article ~(forest : State.t) ~emit_legacy_xml
+    (article : _ T.article) =
   match article.frontmatter.uri with
   | None -> []
   | Some uri ->
-    let xml_route =
-      URI.with_path_components
-        (URI.append_path_component (URI.path_components uri) "index.xml")
-        uri
-    in
     let html_route =
       URI.with_path_components
         (URI.append_path_component (URI.path_components uri) "index.html")
         uri
-    in
-    let xml_content =
-      Format.asprintf "%a"
-        (Legacy_xml_client.pp_xml ~forest ~stylesheet:"default.xsl")
-        article
     in
     let html_content =
       Pure_html.to_string @@ Html_client.render_page ~forest article
@@ -128,11 +119,20 @@ let outputs_for_article ~(forest : State.t) (article : _ T.article) =
     let debug_content =
       Format.asprintf "%a" Types.(pp_article pp_content) article
     in
-    [
-      (xml_route, xml_content);
-      (html_route, html_content);
-      (debug_route, debug_content);
-    ]
+    (if emit_legacy_xml then
+       let xml_route =
+         URI.with_path_components
+           (URI.append_path_component (URI.path_components uri) "index.xml")
+           uri
+       in
+       let xml_content =
+         Format.asprintf "%a"
+           (Legacy_xml_client.pp_xml ~forest ~stylesheet:"default.xsl")
+           article
+       in
+       [(xml_route, xml_content)]
+     else [])
+    @ [(html_route, html_content); (debug_route, debug_content)]
 
 let outputs_for_asset (asset : T.asset) =
   let route = asset.uri in
@@ -171,18 +171,19 @@ let outputs_for_syndication ~(forest : State.t) = function
   | T.Atom_feed syndication ->
     outputs_for_atom_feed_syndication ~forest syndication
 
-let outputs_for_resource ~(forest : State.t) (evaluated : Tree.evaluated) =
+let outputs_for_resource ~(forest : State.t) ~emit_legacy_xml
+    (evaluated : Tree.evaluated) =
   if not evaluated.route_locally then []
   else
     match evaluated.resource with
-    | T.Article article -> outputs_for_article ~forest article
+    | T.Article article -> outputs_for_article ~forest ~emit_legacy_xml article
     | T.Asset asset -> outputs_for_asset asset
     | T.Syndication syndication -> outputs_for_syndication ~forest syndication
 
 let uri_to_local_path ~(forest : State.t) uri =
   String.concat "/" @@ Legacy_xml_client.local_path_components forest.config uri
 
-let render_forest ~dev ~(forest : State.t) : unit =
+let render_forest ~dev ~emit_legacy_xml ~(forest : State.t) : unit =
   let cwd = Eio.Stdenv.cwd forest.env in
   let all_resources = forest |> State.get_all_evaluated in
   Logs.debug (fun m -> m "Rendering %i resources" (Seq.length all_resources));
@@ -211,7 +212,7 @@ let render_forest ~dev ~(forest : State.t) : unit =
       Eio.Fiber.List.map ~max_fibers:40 @~ List.of_seq all_resources
     in
     let@ () = Reporter.easy_run in
-    outputs_for_resource ~forest resource
+    outputs_for_resource ~forest ~emit_legacy_xml resource
   in
   Logs.debug (fun m -> m "Writing %i files to output" (List.length jobs));
   begin
