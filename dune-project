@@ -14,7 +14,7 @@
 
 (maintainers "Jonathan Sterling")
 
-(version 5.0)
+(version 6.0~dev)
 
 (generate_opam_files true)
 
