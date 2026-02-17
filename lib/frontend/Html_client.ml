@@ -376,7 +376,9 @@ and render_bibtex ~env frontmatter =
   optional (get_meta frontmatter "bibtex") (fun c ->
       H.pre [] (render_content ~env c))
 
-and render_tree_taxon_with_number ~env:_ _article = H.null []
+and render_tree_taxon_with_number ~env (T.{taxon; _} : T.(content frontmatter))
+    =
+  optional taxon (fun content -> H.null @@ render_content ~env content)
 
 and render_title ~env (frontmatter : T.(content frontmatter)) =
   render_content ~env
