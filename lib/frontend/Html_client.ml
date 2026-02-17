@@ -71,11 +71,6 @@ let route ~env uri =
   if is_local then Format.asprintf "%sindex.html" (URI.path_string uri)
   else Format.asprintf "%a" URI.pp uri
 
-let _get_expanded_title ~env frontmatter forest =
-  State.get_expanded_title ?scope:env.scope
-    ~flags:T.{empty_when_untitled = true}
-    frontmatter forest
-
 let render_date ~env (date : Human_datetime.t) =
   let href_attr =
     let str =
