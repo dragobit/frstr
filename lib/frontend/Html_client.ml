@@ -605,7 +605,7 @@ let rec render_toc_item ~env node =
             [render_tree_taxon_with_number ~env frontmatter];
           H.null @@ render_title ~env frontmatter;
         ];
-      render_toc ~env mainmatter;
+      render_toc ~env:{env with scope = uri} mainmatter;
     ]
 
 and render_toc ~env mainmatter =
