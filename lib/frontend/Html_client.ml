@@ -613,7 +613,7 @@ and render_toc ~env mainmatter =
   let items =
     List.filter_map (fun node -> render_toc_item ~env node) mainmatter
   in
-  if List.length items > 0 then H.ul [H.class_ "block"] items else H.null []
+  conditional (List.length items > 0) @@ H.ul [H.class_ "block"] items
 
 (* Just used by the atom client *)
 let render_article_as_div ~(forest : State.t) (article : T.content T.article) :
