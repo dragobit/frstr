@@ -43,6 +43,7 @@ let compute L.CodeActionParams.{range; textDocument = {uri}; _} :
     match forest.config.trees with
     | [] -> []
     | dir :: _ ->
+      let dir = Sys.getcwd () ^ dir in
       let sequential =
         L.CodeAction.create
           ~title:(Format.asprintf "create new tree (sequential address)")
