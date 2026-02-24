@@ -638,7 +638,7 @@ let render_article_as_div ~(forest : State.t) (article : T.content T.article) :
 (* I don't want these optional arguments to accumulate, but for now they are
    necessary in order to keep the template agnostic but also allow modification
    based on the content.*)
-let page_template ~is_home ~title:ttl ?htmx ?source_path c =
+let page_template ~is_home ~dev ~title:ttl ?htmx ?source_path c =
   let open H in
   html []
     [
@@ -661,23 +661,33 @@ let page_template ~is_home ~title:ttl ?htmx ?source_path c =
           P.std_tag "ninja-keys"
             [placeholder "Start typing a note title or ID"]
             [];
-          (if is_home then null []
-           else
-             header
-               [class_ "header"]
-               [
-                 nav
-                   [class_ "nav"]
-                   [
-                     div
+          header
+            [class_ "header"]
+            [
+              nav
+                [class_ "nav"]
+                [
+                  conditional (not is_home)
+                    (div
                        [class_ "logo"]
                        [
                          a
                            [href "/index/index.html"; title_ "home"]
                            [P.txt "« Home"];
-                       ];
-                   ];
-               ]);
+                       ]);
+                  conditional dev
+                    (div
+                       [class_ "nav-right"]
+                       [
+                         a
+                           [
+                             href "/foreign/forester-docs/index";
+                             class_ "docs-button link local";
+                           ]
+                           [P.txt "Docs"];
+                       ]);
+                ];
+            ];
           div [id "grid-wrapper"] c;
         ];
     ]
@@ -706,7 +716,8 @@ let render_page ~forest
   in
   let open H in
   let is_home = is_home ~env frontmatter.uri in
-  page_template ~is_home ~title:ttl ?source_path:frontmatter.source_path
+  let dev = forest.dev in
+  page_template ~dev ~is_home ~title:ttl ?source_path:frontmatter.source_path
     [
       render_article ~env tree;
       conditional (should_render_toc tree)

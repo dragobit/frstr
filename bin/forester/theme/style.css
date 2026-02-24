@@ -376,6 +376,7 @@ nav#toc li {
 
 a.link.local,
 .link.local a,
+a.docs-button.link.local,
 a.slug {
   box-shadow: none;
   text-decoration-line: underline;
@@ -621,4 +622,21 @@ ol li ol li ol {
 .info {
  background-color: #bbb;
  color: white;
+}
+
+nav.nav {
+  display: flex;
+  padding: 0.5rem 0;
+}
+
+nav.nav .nav-right {
+  margin-left: auto;
+}
+
+nav.nav a.docs-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6em 1.2em;
+  text-decoration: none;
 }
