@@ -38,6 +38,22 @@ let version =
 let build ~env _ config_filename dev no_theme emit_legacy_xml =
   Reporter.easy_run @@ fun () ->
   let config = Config_parser.parse_forest_config_file config_filename in
+  let config =
+    if dev then
+      let doc_json_blob = List.hd Theme_site.Sites.docs ^ "/forest/docs.json" in
+      {
+        config with
+        foreign =
+          [
+            {
+              path = doc_json_blob;
+              route_locally = true;
+              include_in_manifest = true;
+            };
+          ];
+      }
+    else config
+  in
   Logs.debug (fun m -> m "Parsed config file %s" config_filename);
   let forest = Driver.batch_run ~env ~dev ~config in
   forest.diagnostics
