@@ -376,9 +376,10 @@ and render_bibtex ~env frontmatter =
   optional (get_meta frontmatter "bibtex") (fun c ->
       H.pre [] (render_content ~env c))
 
-and render_tree_taxon_with_number ~env (T.{taxon; _} : T.(content frontmatter))
-    =
-  optional taxon (fun content -> H.null @@ render_content ~env content)
+and render_tree_taxon_with_number ~env ~suffix
+    (T.{taxon; _} : T.(content frontmatter)) =
+  optional taxon (fun content ->
+      H.null @@ render_content ~env content @ [suffix])
 
 and render_title ~env (frontmatter : T.(content frontmatter)) =
   render_content ~env
@@ -415,7 +416,7 @@ and render_frontmatter ~env (frontmatter : _ T.frontmatter) : P.node =
         [
           H.span
             [H.class_ "taxon"]
-            [render_tree_taxon_with_number ~env frontmatter];
+            [render_tree_taxon_with_number ~env ~suffix:(P.txt " ") frontmatter];
           H.null @@ render_title ~env frontmatter;
           P.txt " ";
           render_display_uri ~env ~slug:true frontmatter.uri;
@@ -604,7 +605,7 @@ let rec render_toc_item ~env node =
         [
           H.span
             [H.class_ "taxon"]
-            [render_tree_taxon_with_number ~env frontmatter];
+            [render_tree_taxon_with_number ~env ~suffix:(P.txt " ") frontmatter];
           H.null @@ render_title ~env frontmatter;
         ];
       render_toc ~env:{env with scope = uri} mainmatter;
