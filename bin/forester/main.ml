@@ -44,13 +44,12 @@ let build ~env _ config_filename dev no_theme emit_legacy_xml =
       {
         config with
         foreign =
-          [
-            {
-              path = doc_json_blob;
-              route_locally = true;
-              include_in_manifest = true;
-            };
-          ];
+          {
+            path = doc_json_blob;
+            route_locally = true;
+            include_in_manifest = true;
+          }
+          :: config.foreign;
       }
     else config
   in
