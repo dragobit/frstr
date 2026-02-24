@@ -45,8 +45,10 @@ let () =
       | Some trees ->
         List.filter
           (fun Tree.{title; _} ->
+            (* FIXME: We are currently only matching on the title.*)
             let re = Regexp.create ~flags:(Jstr.v "gi") (Jstr.v query) in
-            Option.is_some @@ Regexp.match' re (Jstr.v title))
+            Option.is_some
+            @@ Regexp.match' re (Jstr.v (Option.value ~default:"" title)))
           trees
       | None -> []
     in

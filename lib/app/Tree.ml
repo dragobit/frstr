@@ -9,7 +9,7 @@ type t = {
   route: string;
   tags: string list;
   taxon: string option;
-  title: string;
+  title: string option;
   uri: string;
 }
 
@@ -36,7 +36,7 @@ let jsont =
       |> mem "route" string ~enc:route
       |> mem "tags" (list string) ~enc:tags
       |> mem "taxon" string_null_is_none ~enc:taxon
-      |> mem "title" string ~enc:title
+      |> mem "title" string_null_is_none ~enc:title
       |> mem "uri" string ~enc:uri |> finish))
 
 let forest_jsont = Jsont.list jsont

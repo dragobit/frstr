@@ -29,7 +29,11 @@ let render_results t ~on_select =
     let item_els =
       List.mapi
         (fun idx item ->
-          let li = El.li [El.txt' item.Tree.title] in
+          let li =
+            match item.Tree.title with
+            | Some title -> El.li [El.txt' title]
+            | None -> El.li [El.txt' item.Tree.uri]
+          in
           El.set_class (Jstr.v "search-modal-result") true li;
           if idx = t.selected_idx then El.set_class (Jstr.v "selected") true li;
           ignore
