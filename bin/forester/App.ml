@@ -10,12 +10,15 @@ open Brr
 let () = Jsont.Error.disable_ansi_styler ()
 
 let () =
+  (* Using this ref is necessary so we can define the on_search handler before
+     passing it to Search_modal.create *)
   let modal = ref None in
   let forest = ref None in
 
   ignore
     begin
       let open Brr_io.Fetch in
+      (* FIXME: Handle the case when users deploy to subdirectories *)
       let req = Request.(v ~init:(init ()) (Jstr.v "/forest.json")) in
       Fut.await (request req) (fun res ->
           match res with
