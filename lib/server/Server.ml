@@ -26,12 +26,12 @@ type theme = {
 let load_theme ~env theme_location =
   assert (List.length theme_location = 1);
   let base_dir = List.hd theme_location in
-  let theme_dir = EP.(env#fs / base_dir / "theme") in
+  let theme_dir = EP.(env#fs / base_dir / "default") in
   let load_file f = EP.(load (theme_dir / f)) in
   let stylesheet = load_file "style.css" in
   let htmx = load_file "htmx.js" in
   let favicon = load_file "favicon.ico" in
-  let js_bundle = EP.(load (env#fs / base_dir / "min.js")) in
+  let js_bundle = load_file "min.js" in
   let font_dir = EP.(native_exn @@ (theme_dir / "fonts")) in
   {stylesheet; htmx; js_bundle; font_dir; favicon}
 
@@ -273,4 +273,20 @@ let run ~env ~port ~forest theme_location =
   and server =
     Cohttp_eio.Server.make ~callback:(handler ~env ~theme ~forest) ()
   in
-  Cohttp_eio.Server.run socket server ~on_error:log_warning
+  Eio.Fiber.both
+    (fun () -> Cohttp_eio.Server.run socket server ~on_error:log_warning)
+    (fun () ->
+      let local_url = Format.sprintf "locahost:%i" !port in
+      try
+        let browser =
+          match Sys.os_type with
+          | "Unix" -> Sys.getenv "BROWSER"
+          | "Win32" | "Cygwin" -> "cmd.exe /c start"
+          | _ -> assert false
+        in
+        Logs.app (fun m -> m "Opening %s in your browser." local_url);
+        let proc_mgr = Eio.Stdenv.process_mgr env in
+        Eio.Process.run proc_mgr [browser; local_url]
+      with _exn ->
+        Logs.app (fun m ->
+            m "To view your forest, open %s in your browser." local_url))
