@@ -8,6 +8,8 @@
 
 (using dune_site 0.1)
 
+(using directory-targets 0.1)
+
 (name forester)
 
 (authors "Jonathan Sterling")
@@ -35,7 +37,8 @@
  (name forester)
  (synopsis "A tool for tending mathematical forests")
  (sites
-  (share themes))
+  (share themes)
+  (man docs))
  (depends
   (menhir
    (>= 20240715))
@@ -99,5 +102,5 @@
   spelll
   (odoc
    (>= 2.4.4 :with-doc))
-  alcotest
+  (alcotest :with-test)
   jsont))

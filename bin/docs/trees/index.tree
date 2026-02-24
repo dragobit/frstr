@@ -1,0 +1,9 @@
+\title{Forester}
+\p{Forester is a markup language for creating mathematical hypertexts.}
+
+\transclude{introduction}
+\transclude{getting-started}
+\transclude{query-system}
+\transclude{configuration}
+\transclude{syndication}
+\transclude{language-reference}

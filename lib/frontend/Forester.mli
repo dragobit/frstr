@@ -5,6 +5,7 @@
  *)
 
 open Forester_compiler
+open Forester_core
 
 type env = Eio_unix.Stdenv.base
 type dir = Eio.Fs.dir_ty Eio.Path.t
@@ -24,3 +25,8 @@ val create_tree :
 
 val json_manifest : dev:bool -> forest:State.t -> string
 val complete : forest:State.t -> string -> (string * string) List.t
+
+val outputs_for_json_blob_syndication :
+  forest:State.t ->
+  Types.(content json_blob_syndication) ->
+  (URI.t * string) list

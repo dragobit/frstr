@@ -1,0 +1,32 @@
+(executable
+ (public_name forester-docs)
+ (name forester_docs)
+ (preprocess
+  (pps ppx_deriving.show))
+ (libraries
+  eio_main
+  eio
+  eio.unix
+  logs
+  logs.fmt
+  forester.prelude
+  forester.core
+  forester.parser
+  forester.frontend
+  forester.compiler))
+
+(rule
+ (targets
+  (dir output))
+ (deps
+  ./forester_docs.exe
+  (source_tree trees))
+ (action
+  (run ./forester_docs.exe)))
+
+(install
+ (section
+  (site
+   (forester docs)))
+ (dirs
+  (output as forest)))
