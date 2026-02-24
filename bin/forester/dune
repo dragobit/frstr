@@ -34,8 +34,6 @@
   (:standard -g))
  (link_flags
   (:standard -g))
- (preprocess
-  (pps ppx_deriving.show))
  (modules main theme_site)
  (libraries
   forester.prelude
