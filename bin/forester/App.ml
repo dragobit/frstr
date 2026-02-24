@@ -7,6 +7,8 @@
 open Forester_app
 open Brr
 
+let () = Jsont.Error.disable_ansi_styler ()
+
 let () =
   let modal = ref None in
   let forest = ref None in
