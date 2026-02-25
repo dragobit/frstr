@@ -16,7 +16,7 @@ let () =
   let@ env = Eio_main.run in
   let@ () = Reporter.easy_run in
   let dev = true in
-  let config = Config.default ~url:(URI.of_string_exn "http://docs") () in
+  let config = Config.(default ~url:docs_url) () in
   let init = State.make ~env ~config ~dev ~index () in
   let forest =
     init
@@ -30,7 +30,7 @@ let () =
          ]
   in
   let syndication =
-    let blob_uri = URI.of_string_exn "http://docs/index" in
+    let blob_uri = URI.append_path_component Config.docs_url "index" in
     let query =
       Datalog_expr.
         {
