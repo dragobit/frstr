@@ -102,28 +102,16 @@ let outputs_for_article ~(forest : State.t) ~emit_legacy_xml
   match article.frontmatter.uri with
   | None -> []
   | Some uri ->
-    let html_route =
-      URI.with_path_components
-        (URI.append_path_component (URI.path_components uri) "index.html")
-        uri
-    in
+    let html_route = URI.append_path_component uri "index.html" in
     let html_content =
       Pure_html.to_string @@ Html_client.render_page ~forest article
     in
-    let debug_route =
-      URI.with_path_components
-        (URI.append_path_component (URI.path_components uri) "index.tree")
-        uri
-    in
+    let debug_route = URI.append_path_component uri "index.tree" in
     let debug_content =
       Format.asprintf "%a" Types.(pp_article pp_content) article
     in
     (if emit_legacy_xml then
-       let xml_route =
-         URI.with_path_components
-           (URI.append_path_component (URI.path_components uri) "index.xml")
-           uri
-       in
+       let xml_route = URI.append_path_component uri "index.xml" in
        let xml_content =
          Format.asprintf "%a"
            (Legacy_xml_client.pp_xml ~forest ~stylesheet:"default.xsl")
@@ -193,13 +181,7 @@ let render_forest ~dev ~emit_legacy_xml ~(forest : State.t) : unit =
     EP.save ~create:(`Or_truncate 0o644) json_path json_string
   end;
   let jobs =
-    let home_route =
-      URI.with_path_components
-        (URI.append_path_component
-           (URI.path_components forest.config.url)
-           "index.html")
-        forest.config.url
-    in
+    let home_route = URI.append_path_component forest.config.url "index.html" in
     let home_content =
       Pure_html.to_string
       @@ Html_client.html_redirect

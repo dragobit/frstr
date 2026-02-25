@@ -384,12 +384,7 @@ and eval_node ~env node : Value.t =
     end
   | Syndicate_current_tree_as_atom_feed ->
     let source_uri = get_current_uri ~env ~loc:node.loc in
-    let feed_uri =
-      let components =
-        URI.append_path_component (URI.path_components source_uri) "atom.xml"
-      in
-      URI.with_path_components components source_uri
-    in
+    let feed_uri = URI.append_path_component source_uri "atom.xml" in
     let job = Job.Syndicate (Atom_feed {source_uri; feed_uri}) in
     Stack.push (Range.locate_opt loc job) env.jobs;
     process_tape ~env

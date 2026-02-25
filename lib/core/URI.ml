@@ -40,9 +40,6 @@ module Basics = struct
   let stripped_path_components x = strip_path_components @@ path_components x
   let path_string x = String.concat "/" @@ path_components x
 
-  let append_path_component xs x =
-    List.rev @@ (x :: strip_path_components (List.rev xs))
-
   let equal = ( = )
   let compare = compare
   let resolve ~base x = dehydrate @@ Uri.resolve "" (hydrate base) (hydrate x)
@@ -53,6 +50,11 @@ module Basics = struct
     dehydrate @@ Uri.canonicalize
     @@ Uri.with_path (hydrate uri)
     @@ String.concat "/" xs
+
+  let append_path_component uri x =
+    let xs = path_components uri in
+    let components = List.rev @@ (x :: strip_path_components (List.rev xs)) in
+    with_path_components components uri
 
   let pp (fmt : Format.formatter) (uri : t) =
     Format.fprintf fmt "%s" @@ Uri.pct_decode @@ Uri.to_string @@ hydrate uri
