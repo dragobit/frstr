@@ -389,16 +389,18 @@ and render_display_uri ~env ?(slug = false) uri : P.node =
   match uri with
   | None -> H.null []
   | Some uri ->
-    (* let uri_str = Format.asprintf "%a" URI.pp uri in *)
+    let path_string =
+      if URI.host uri = Some "docs" then begin
+        let path_string = URI.display_path_string ~base:Config.docs_url uri in
+        Format.asprintf "docs/%s" path_string
+      end
+      else URI.display_path_string ~base:env.forest.config.url uri
+    in
     H.a
       [
         (if slug then H.class_ "slug" else H.null_); H.href "%s" (route ~env uri);
       ]
-      [
-        P.txt "[";
-        P.txt "%s" @@ URI.display_path_string ~base:env.forest.config.url uri;
-        P.txt "]";
-      ]
+      [P.txt "["; P.txt "%s" path_string; P.txt "]"]
 
 and render_source_path (frontmatter : T.(content frontmatter)) =
   (* TODO: Check dev mode *)
@@ -681,7 +683,7 @@ let page_template ~is_home ~dev ~title:ttl ?htmx ?source_path c =
                        [
                          a
                            [
-                             href "/foreign/forester-docs/index";
+                             href "/foreign/docs/index";
                              class_ "docs-button link local";
                            ]
                            [P.txt "Docs"];

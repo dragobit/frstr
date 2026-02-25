@@ -16,9 +16,7 @@ let () =
   let@ env = Eio_main.run in
   let@ () = Reporter.easy_run in
   let dev = true in
-  let config =
-    Config.default ~url:(URI.of_string_exn "http://forester-docs") ()
-  in
+  let config = Config.default ~url:(URI.of_string_exn "http://docs") () in
   let init = State.make ~env ~config ~dev ~index () in
   let forest =
     init
@@ -32,7 +30,7 @@ let () =
          ]
   in
   let syndication =
-    let blob_uri = URI.of_string_exn "http://forester-docs/index" in
+    let blob_uri = URI.of_string_exn "http://docs/index" in
     let query =
       Datalog_expr.
         {
@@ -43,9 +41,7 @@ let () =
                 rel = Builtin_relation.in_host;
                 args =
                   [
-                    Var "X";
-                    Const
-                      (T.Content_vertex (T.Content [T.Text "forester-docs"]));
+                    Var "X"; Const (T.Content_vertex (T.Content [T.Text "docs"]));
                   ];
               };
             ];

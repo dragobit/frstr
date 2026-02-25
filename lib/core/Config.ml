@@ -18,6 +18,7 @@ type t = {
 [@@deriving show, repr]
 
 let default_url = URI.of_string_exn "http://forest.local/"
+let docs_url = URI.of_string_exn "http://docs"
 
 let default ?(url = default_url) () : t =
   {
