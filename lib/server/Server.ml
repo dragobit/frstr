@@ -43,7 +43,7 @@ let mimetype : Router.static -> string =
     | ".woff2" -> "font/woff2"
     | _ -> assert false)
 
-(* Routes that don depend on a forest*)
+(* Routes that don't depend on a forest*)
 let static_handler ~env : Router.static -> Cohttp_eio.Server.response =
  fun route ->
   let load_file f = EP.(load (theme_dir ~env / f)) in
