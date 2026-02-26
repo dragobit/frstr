@@ -18,11 +18,11 @@ let compute (params : L.DidChangeConfigurationParams.t) =
   | `Assoc xs -> begin
     match List.assoc_opt "configuration_file" xs with
     | Some (`String f) -> begin
-      try
-        let config = Config_parser.parse_forest_config_file f in
+      match Config_parser.parse_forest_config_file f with
+      | Ok config ->
         Lsp_state.modify @@ fun state ->
         {state with forest = {state.forest with config}}
-      with _ -> Eio.traceln "failed to parse configuration file"
+      | Error _ -> ()
     end
     | _ -> Eio.traceln "invalid value for configuration_file"
     (* RPC.Response.Error.raise *)

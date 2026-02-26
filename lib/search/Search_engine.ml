@@ -59,7 +59,9 @@ let test_search (forest : State.t) =
   Format.printf "got %i results@." (List.length results)
 
 let main ~env () =
-  let config = Config_parser.parse_forest_config_file "forest.toml" in
+  let config =
+    Result.get_ok @@ Config_parser.parse_forest_config_file "forest.toml"
+  in
   let dev = true in
   let forest = Driver.batch_run ~env ~dev ~config in
   let articles = List.of_seq @@ State.get_all_articles forest in

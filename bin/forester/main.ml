@@ -40,61 +40,71 @@ let version =
 
 let build ~env _ config_filename dev no_theme emit_legacy_xml =
   Reporter.easy_run @@ fun () ->
-  let config = Config_parser.parse_forest_config_file config_filename in
-  let config =
-    if dev then
-      let doc_json_blob = List.hd Theme_site.Sites.docs ^ "/forest/docs.json" in
-      {
-        config with
-        foreign =
-          {
-            path = doc_json_blob;
-            route_locally = true;
-            include_in_manifest = true;
-          }
-          :: config.foreign;
-      }
-    else config
-  in
-  Logs.debug (fun m -> m "Parsed config file %s" config_filename);
-  let forest = Driver.batch_run ~env ~dev ~config in
-  forest.diagnostics
-  |> URI.Tbl.iter (fun _ d -> List.iter Reporter.Tty.display d);
-  if not no_theme then begin
-    let@ () = Reporter.trace "when copying theme directory" in
-    let theme_dir =
-      Option.value
-        ~default:(List.hd Theme_site.Sites.themes ^ "/default")
-        config.theme
+  match Config_parser.parse_forest_config_file config_filename with
+  | Error exn -> Logs.err (fun m -> m "%a" Eio.Exn.pp exn)
+  | Ok config ->
+    let config =
+      if dev then
+        let doc_json_blob =
+          List.hd Theme_site.Sites.docs ^ "/forest/docs.json"
+        in
+        {
+          config with
+          foreign =
+            {
+              path = doc_json_blob;
+              route_locally = true;
+              include_in_manifest = true;
+            }
+            :: config.foreign;
+        }
+      else config
     in
-    Forester.copy_contents_of_dir ~env ~forest
-    @@ Eio_util.path_of_dir ~env theme_dir
-  end;
-  Forester.render_forest ~dev ~forest ~emit_legacy_xml;
-  Logs.app (fun m -> m "Success!")
+    Logs.debug (fun m -> m "Parsed config file %s" config_filename);
+    let forest = Driver.batch_run ~env ~dev ~config in
+    forest.diagnostics
+    |> URI.Tbl.iter (fun _ d -> List.iter Reporter.Tty.display d);
+    if not no_theme then begin
+      let@ () = Reporter.trace "when copying theme directory" in
+      let theme_dir =
+        Option.value
+          ~default:(List.hd Theme_site.Sites.themes ^ "/default")
+          config.theme
+      in
+      Forester.copy_contents_of_dir ~env ~forest
+      @@ Eio_util.path_of_dir ~env theme_dir
+    end;
+    Forester.render_forest ~dev ~forest ~emit_legacy_xml;
+    Logs.app (fun m -> m "Success!")
 
 let new_tree ~env config_filename dest_dir prefix template random =
   let@ () = Reporter.silence in
-  let config = Config_parser.parse_forest_config_file config_filename in
-  let forest = Driver.batch_run ~env ~dev:true ~config in
-  let mode = if random then `Random else `Sequential in
-  let new_tree =
-    Forester.create_tree ~env ~dest_dir ~prefix ~template ~mode ~forest
-  in
-  Format.printf "%s@." new_tree
+  match Config_parser.parse_forest_config_file config_filename with
+  | Error exn -> Logs.err (fun m -> m "%a" Eio.Exn.pp exn)
+  | Ok config ->
+    let forest = Driver.batch_run ~env ~dev:true ~config in
+    let mode = if random then `Random else `Sequential in
+    let new_tree =
+      Forester.create_tree ~env ~dest_dir ~prefix ~template ~mode ~forest
+    in
+    Format.printf "%s@." new_tree
 
 let complete ~env config_filename title =
   let@ () = Reporter.silence in
-  let config = Config_parser.parse_forest_config_file config_filename in
-  let forest = Driver.batch_run ~env ~dev:true ~config in
-  let@ uri, title = List.iter @~ Forester.complete ~forest title in
-  Format.printf "%s, %s\n" uri title
+  match Config_parser.parse_forest_config_file config_filename with
+  | Error exn -> Logs.err (fun m -> m "%a" Eio.Exn.pp exn)
+  | Ok config ->
+    let forest = Driver.batch_run ~env ~dev:true ~config in
+    let@ uri, title = List.iter @~ Forester.complete ~forest title in
+    Format.printf "%s, %s\n" uri title
 
 let query_all ~env config_filename =
   let@ () = Reporter.silence in
-  let config = Config_parser.parse_forest_config_file config_filename in
-  let forest = Driver.batch_run ~env ~config ~dev:true in
-  Format.printf "%s" (Forester.json_manifest ~dev:true ~forest)
+  match Config_parser.parse_forest_config_file config_filename with
+  | Error exn -> Logs.err (fun m -> m "%a" Eio.Exn.pp exn)
+  | Ok config ->
+    let forest = Driver.batch_run ~env ~config ~dev:true in
+    Format.printf "%s" (Forester.json_manifest ~dev:true ~forest)
 
 let default_config_str =
   {|[forest]
@@ -285,8 +295,9 @@ let init_cmd ~env:env_ =
   Cmd.v info Term.(const (init ~env:env_) $ arg_dir)
 
 let lsp ~env _ config =
-  let config = Config_parser.parse_forest_config_file config in
-  Forester_lsp.start ~env ~config
+  match Config_parser.parse_forest_config_file config with
+  | Error exn -> Logs.err (fun m -> m "%a" Eio.Exn.pp exn)
+  | Ok config -> Forester_lsp.start ~env ~config
 
 let lsp_cmd ~env:env_ =
   let man =

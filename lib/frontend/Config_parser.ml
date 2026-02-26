@@ -136,7 +136,5 @@ let parse_forest_config_file filename =
     let lexbuf = Lexing.from_channel ch in
     let result = parse lexbuf filename in
     Sys.chdir @@ Filename.dirname filename;
-    result
-  with exn ->
-    Reporter.fatal Configuration_error
-      ~extra_remarks:[Asai.Diagnostic.loctextf "%a" Eio.Exn.pp exn]
+    Ok result
+  with exn -> Error exn
