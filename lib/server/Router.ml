@@ -6,33 +6,28 @@
 
 open Routes
 
-type route =
-  | Index
-  | Font of string
+(* Static content that should always be available *)
+type static =
   | Js_bundle
-  | Stylesheet
   | Favicon
-  | Tree of string
-  | Search
-  | Searchmenu
-  | Nil
-  | Home
-  | Query
+  | Search_menu
   | Htmx
+  | Stylesheet
+  | Font of string
+
+type route = Static of static | Index | Tree of string | Home | Search | Query
 
 let routes : route router =
   one_of
     [
       route Routes.nil Index;
-      route (s "fonts" / str /? nil) (fun s -> Font s);
-      route (s "style.css" /? nil) Stylesheet;
-      route (s "min.js" /? nil) Js_bundle;
-      route (s "favicon.ico" /? nil) Favicon;
+      route (s "fonts" / str /? nil) (fun s -> Static (Font s));
+      route (s "style.css" /? nil) (Static Stylesheet);
+      route (s "min.js" /? nil) (Static Js_bundle);
+      route (s "favicon.ico" /? nil) (Static Favicon);
       route (s "trees" / str /? nil) (fun s -> Tree s);
       route (s "search" /? nil) Search;
-      route (s "searchmenu" /? nil) Searchmenu;
-      route (s "nil" /? nil) Nil;
+      route (s "searchmenu" /? nil) (Static Search_menu);
       route (s "home" /? nil) Home;
-      route (s "query" /? nil) Query;
-      route (s "htmx.js" /? nil) Htmx;
+      route (s "htmx.js" /? nil) (Static Htmx);
     ]

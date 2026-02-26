@@ -10,6 +10,10 @@ open Forester_frontend
 open Pure_html
 open HTML
 
+open struct
+  module Env = Html_client.Env
+end
+
 let v =
   let markup =
     div
@@ -57,7 +61,7 @@ let v =
   in
   Pure_html.to_string markup
 
-let results ~(env : Html_client.env) (links : URI.t list) =
+let results ~(env : Env.t) (links : URI.t list) =
   Pure_html.to_string
   @@ ul
        [id "search-results"]

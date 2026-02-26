@@ -1,0 +1,9 @@
+(library
+ (name Pages)
+ (public_name forester.server.pages)
+ (instrumentation
+  (backend bisect_ppx))
+ (preprocess
+  (pps ppx_deriving.show ppx_repr))
+ (libraries
+   pure-html))

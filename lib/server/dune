@@ -17,6 +17,7 @@
   forester.frontend
   forester.search
   forester.xml_names
+  forester.server.pages
   pure-html
   logs
   eio

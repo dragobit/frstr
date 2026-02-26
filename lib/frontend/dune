@@ -2,6 +2,10 @@
 ;;;
 ;;; SPDX-License-Identifier: GPL-3.0-or-later
 
+(generate_sites_module
+ (module theme_site)
+ (sites forester))
+
 (library
  (name Forester_frontend)
  (public_name forester.frontend)
@@ -10,6 +14,7 @@
  (preprocess
   (pps ppx_deriving.show ppx_repr))
  (libraries
+  dune-site
   logs.fmt
   http
   cohttp-eio

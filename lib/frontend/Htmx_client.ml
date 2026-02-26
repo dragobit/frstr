@@ -12,6 +12,7 @@ open Forester_xml_names
 open struct
   module T = Types
   module P = Pure_html
+  module Env = Html_client.Env
   let render_date = Html_client.render_date
   let render_attributions = Html_client.render_attributions
 end
@@ -121,38 +122,23 @@ let default_toc_config ?(suffix = "") ?(taxon = "") ?(number = "")
     implicitly_unnumbered = false;
   }
 
-let rec render_article ~(forest : State.t) (article : T.content T.article) :
+let render_article ~forest ({frontmatter; _} as article : T.content T.article) :
     node =
-  (* FIXME: What should reserved be here? *)
-  let reserved = [{prefix = ""; xmlns = "http://www.w3.org/1999/xhtml"}] in
-  let env : Html_client.env =
-    {
-      forest;
-      scope = article.frontmatter.uri;
-      loops = Loop_detection.empty;
-      xmlns = Xmlns.init ~reserved;
-      in_backmatter = false;
-    }
+  let env =
+    let reserved = [{prefix = ""; xmlns = "http://www.w3.org/1999/xhtml"}] in
+    Env.
+      {
+        forest;
+        scope = frontmatter.uri;
+        loops = Loop_detection.empty;
+        xmlns = Xmlns.init ~reserved;
+        in_backmatter = false;
+        htmx = true;
+      }
   in
-  HTML.article
-    [id "tree-container"]
-    [
-      (* FIXME: Should be reusing render_section *)
-      HTML.section
-        [class_ "block"]
-        [
-          details [(* TODO: check if expanded*) open_]
-          @@ summary [] [render_frontmatter ~env article.frontmatter]
-             :: render_content ~env article.mainmatter;
-        ];
-      (match article.frontmatter.uri with
-      | None -> footer [] @@ render_backmatter ~env article.backmatter
-      | Some uri ->
-        if URI.equal (Config.home_uri env.forest.config) uri then null []
-        else footer [] @@ render_backmatter ~env article.backmatter);
-    ]
+  Html_client.render_page_raw ~env article
 
-and render_section ~env (section : T.content T.section) : node =
+let rec render_section ~env (section : T.content T.section) : node =
   match section with
   | {frontmatter; mainmatter; flags} ->
     let test k = function
@@ -185,13 +171,8 @@ and render_section ~env (section : T.content T.section) : node =
         (* null @@ render_content forest mainmatter; *)
       ]
 
-(* Same as render_section, but adds the backmatter-section class *)
-and render_backmatter ~env backmatter =
-  let@ node = List.map @~ render_content ~env backmatter in
-  let attrs = Format.asprintf "%s backmatter-section" node.@["class"] in
-  node +@ class_ "%s" attrs
-
-and render_frontmatter ~env (frontmatter : T.content T.frontmatter) : node =
+and render_frontmatter ~(env : Env.t) (frontmatter : T.content T.frontmatter) :
+    node =
   let taxon =
     Option.value ~default:[]
     @@
@@ -434,7 +415,7 @@ and _tree_taxon_with_number (_tree : T.content T.section) cfg =
   (*TODO: Implement.*)
   contextual_number _tree cfg
 
-and _render_toc_item ~(env : Html_client.env) (item : T.content T.section) =
+and _render_toc_item ~(env : Env.t) (item : T.content T.section) =
   let to_str =
     Plain_text_client.string_of_content ~forest:env.forest
       ~router:(Legacy_xml_client.route env.forest)
@@ -495,7 +476,7 @@ let render_query_result ~forest (vs : Vertex_set.t) =
     let string_of_content =
       Plain_text_client.string_of_content ~forest ~router:(route forest)
   end) in
-  let env : Html_client.env =
+  let env : Env.t =
     {
       forest;
       scope = None;
@@ -504,6 +485,7 @@ let render_query_result ~forest (vs : Vertex_set.t) =
         Xmlns.init
           ~reserved:[{prefix = ""; xmlns = "http://www.w3.org/1999/xhtml"}];
       in_backmatter = false;
+      htmx = true;
     }
   in
   let make_section =
@@ -525,5 +507,4 @@ let render_query_result ~forest (vs : Vertex_set.t) =
     |> List.sort C.compare_article
     |> List.map (Fun.compose (render_section ~env) make_section)
   in
-  if List.length nodes = 0 then None
-  else Some (div [class_ "tree-content"] nodes)
+  div [class_ "tree-content"] nodes

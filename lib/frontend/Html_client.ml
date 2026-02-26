@@ -17,13 +17,29 @@ open struct
   module H = P.HTML
 end
 
-type env = {
-  forest: State.t;
-  scope: URI.t option;
-  loops: Loop_detection.t;
-  xmlns: Xmlns.t;
-  in_backmatter: bool;
-}
+module Env = struct
+  type t = {
+    forest: State.t;
+    scope: URI.t option;
+    loops: Loop_detection.t;
+    xmlns: Xmlns.t;
+    in_backmatter: bool;
+    htmx: bool;
+  }
+  let default ~forest =
+    {
+      forest;
+      scope = None;
+      loops = Loop_detection.empty;
+      xmlns =
+        Xmlns.init
+          ~reserved:[{prefix = ""; xmlns = "http://www.w3.org/1999/xhtml"}];
+      in_backmatter = false;
+      htmx = false;
+    }
+end
+
+open Env
 
 let generate_id (frontmatter : T.(content frontmatter)) =
   let id = Hashtbl.hash frontmatter in
@@ -631,6 +647,7 @@ let render_article_as_div ~(forest : State.t) (article : T.content T.article) :
       loops = Loop_detection.empty;
       xmlns = Xmlns.init ~reserved;
       in_backmatter = false;
+      htmx = false;
     }
   in
   H.div
@@ -694,7 +711,23 @@ let page_template ~is_home ~dev ~title:ttl ?htmx ?source_path c =
         ];
     ]
 
-let render_page ~forest
+let render_page_raw ~env
+    ({mainmatter = T.Content mainmatter; _} as tree : _ T.article) =
+  let open H in
+  null
+    [
+      render_article ~env tree;
+      conditional (should_render_toc tree)
+      @@ nav
+           [id "toc"]
+           [
+             div
+               [class_ "block"]
+               [h1 [] [P.txt "Table of Contents"]; render_toc ~env mainmatter];
+           ];
+    ]
+
+let render_page ~forest ?htmx
     ({frontmatter; mainmatter = T.Content mainmatter; _} as tree : _ T.article)
     : P.node =
   let reserved = [{prefix = ""; xmlns = "http://www.w3.org/1999/xhtml"}] in
@@ -705,6 +738,7 @@ let render_page ~forest
       loops = Loop_detection.empty;
       xmlns = Xmlns.init ~reserved;
       in_backmatter = false;
+      htmx = Option.value ~default:false htmx;
     }
   in
   let ttl =
@@ -720,6 +754,7 @@ let render_page ~forest
   let is_home = is_home ~env frontmatter.uri in
   let dev = forest.dev in
   page_template ~dev ~is_home ~title:ttl ?source_path:frontmatter.source_path
+    ~htmx
     [
       render_article ~env tree;
       conditional (should_render_toc tree)

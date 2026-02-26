@@ -2,10 +2,6 @@
 ;;;
 ;;; SPDX-License-Identifier: GPL-3.0-or-later
 
-(generate_sites_module
- (module theme_site)
- (sites forester))
-
 (install
  (section
   (site
@@ -34,7 +30,7 @@
   (:standard -g))
  (link_flags
   (:standard -g))
- (modules main theme_site)
+ (modules main)
  (libraries
   forester.prelude
   forester.core
@@ -47,7 +43,6 @@
   logs.cli
   cmdliner
   dune-build-info
-  dune-site
   asai
   eio
   eio.core

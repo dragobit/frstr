@@ -310,6 +310,42 @@ let lsp_cmd ~env:env_ =
   let info = Cmd.info "lsp" ~version ~doc ~man in
   Cmd.v info Term.(const (lsp ~env:env_) $ arg_logs $ arg_config)
 
+let start ~env _arg_logs config port dev no_browser : unit =
+  Forester_server.serve ~env ~port ~dev ~no_browser ~config ()
+
+let start_doc = "Start the Forester application."
+let start_term ~env:env_ =
+  let doc = start_doc in
+  let arg_port =
+    Arg.(value & opt int 8080 & info ["p"; "port"] ~doc ~docv:"PORT")
+  in
+  let arg_dev =
+    let doc =
+      "Run forester in development mode; this will attach source file \
+       locations to the generated json."
+    in
+    Arg.value @@ Arg.flag @@ Arg.info ["dev"] ~doc
+  in
+  let arg_no_browser =
+    let doc = "Start forester without opening the browser" in
+    Arg.(value @@ flag @@ info ["no-browser"] ~doc)
+  in
+  Term.(
+    const (start ~env:env_)
+    $ arg_logs $ arg_config $ arg_port $ arg_dev $ arg_no_browser)
+
+let start_cmd ~env =
+  let man =
+    [
+      `S Manpage.s_description;
+      `P
+        "The $(tname) command builds the forest in the same manner as $(b, \
+         forester build) and serves the forest via HTTP";
+    ]
+  in
+  let info = Cmd.info "start" ~version ~doc:start_doc ~man in
+  Cmd.v info (start_term ~env)
+
 let cmd ~env =
   let doc = "a tool for tending mathematical forests" in
   let man =
@@ -322,7 +358,7 @@ let cmd ~env =
     ]
   in
   let info = Cmd.info "forester" ~version ~doc ~man in
-  Cmd.group info
+  Cmd.group ~default:(start_term ~env) info
     [
       build_cmd ~env;
       new_tree_cmd ~env;
@@ -330,6 +366,7 @@ let cmd ~env =
       init_cmd ~env;
       query_cmd ~env;
       lsp_cmd ~env;
+      start_cmd ~env;
     ]
 
 let () =
