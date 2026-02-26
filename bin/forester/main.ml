@@ -307,6 +307,7 @@ let cmd ~env =
       `P "Email bug reports to <~jonsterling/forester-discuss@lists.sr.ht>.";
       `S Manpage.s_authors;
       `P "Jonathan Sterling";
+      `P "Kento Okura";
     ]
   in
   let info = Cmd.info "forester" ~version ~doc ~man in
