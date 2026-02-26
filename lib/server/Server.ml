@@ -128,6 +128,35 @@ let query_handler ~forest ~resource =
       respond_html ~status:`OK ~body ()
   end
 
+let search_handler ~(request : Http.Request.t) ~forest ~body =
+  if request.meth = `POST then
+    let body = Eio.Flow.read_all body in
+    let get_param key =
+      Option.map (String.concat "")
+      @@ Option.map snd
+      @@ List.find_opt (fun (s, _) -> s = key) (Uri.query_of_encoded body)
+    in
+    let _search_term = Option.value ~default:"" @@ get_param "search" in
+    let search_for = get_param "search-for" in
+    let search_results =
+      match search_for with
+      | None -> []
+      | Some "title-text" ->
+        (* Forester_search.Index.search *)
+        (*   forest.search_index *)
+        (*   search_term *)
+        []
+      | Some "full-text" ->
+        (* Forester_search.Index.search *)
+        (*   forest.search_index *)
+        (*   search_term *)
+        []
+      | Some _ -> assert false
+    in
+    let env = Env.default ~forest in
+    Search_menu.results ~env (List.map snd search_results)
+  else ""
+
 let handler :
     env:< fs : [> Eio.Fs.dir_ty] Eio.Path.t ; .. > ->
     forest:State.t option ref ->
@@ -135,7 +164,7 @@ let handler :
     Http.Request.t ->
     Cohttp_eio.Body.t ->
     Cohttp_eio.Server.response =
- fun ~env ~forest _socket request _body ->
+ fun ~env ~forest _socket request request_body ->
   let resource = Uri.of_string request.resource in
   let path = Uri.path resource in
   let request_headers = Http.Request.headers request in
@@ -160,7 +189,12 @@ let handler :
         | Home ->
           tree_handler ~forest ~headers:request_headers
             (URI.path_string forest.config.home)
-        | Search -> Cohttp_eio.Server.respond_string ~body:"" ~status:`OK ()
+        | Search ->
+          let status =
+            if not (request.meth = `POST) then `OK else `Method_not_allowed
+          in
+          let body = search_handler ~request ~forest ~body:request_body in
+          Cohttp_eio.Server.respond_string ~body ~status ()
         | Query -> query_handler ~forest ~resource
       end
     end
