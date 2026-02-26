@@ -11,21 +11,24 @@ open Forester_compiler
 open Cmdliner
 module EP = Eio.Path
 
-let setup_logs style_renderer level =
-  Fmt_tty.setup_std_outputs ?style_renderer ();
-  Logs.set_level level;
-  Logs.set_reporter (Logs_fmt.reporter ());
-  ()
+let arg_logs =
+  let setup_logs style_renderer level =
+    Fmt_tty.setup_std_outputs ?style_renderer ();
+    Logs.set_level level;
+    Logs.set_reporter (Logs_fmt.reporter ());
+    ()
+  in
 
-let verbosity =
-  let env = Cmd.Env.info "PART_LOGS" in
-  Logs_cli.level ~env ~docs:Manpage.s_common_options ()
+  let verbosity =
+    let env = Cmd.Env.info "PART_LOGS" in
+    Logs_cli.level ~env ~docs:Manpage.s_common_options ()
+  in
 
-let renderer =
-  let env = Cmd.Env.info "PART_FMT" in
-  Fmt_cli.style_renderer ~docs:Manpage.s_common_options ~env ()
-
-let arg_logs = Term.(const setup_logs $ renderer $ verbosity)
+  let renderer =
+    let env = Cmd.Env.info "PART_FMT" in
+    Fmt_cli.style_renderer ~docs:Manpage.s_common_options ~env ()
+  in
+  Term.(const setup_logs $ renderer $ verbosity)
 
 let version =
   let major =
