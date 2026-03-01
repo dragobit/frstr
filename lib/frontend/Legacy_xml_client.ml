@@ -135,9 +135,7 @@ and render_frontmatter ~env (frontmatter : T.content T.frontmatter) : P.node =
             @@ URI.display_path_string ~base:env.forest.config.url uri)
           frontmatter.uri;
         X.optional (X.route [] "%s")
-        @@ Option.map
-             (Fun.compose URI.to_string (route env.forest))
-             frontmatter.uri;
+        @@ Option.map (route env.forest >>> URI.to_string) frontmatter.uri;
         begin match frontmatter.title with
         | None -> X.null []
         | Some _ ->

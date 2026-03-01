@@ -73,8 +73,7 @@ let tree_handler ~(forest : State.t) ~headers uri =
   let content =
     match Headers.parse_content_target headers with
     | Some target ->
-      Option.map
-        (Fun.compose H.null render)
+      Option.map (render >>> H.null)
         (State.get_content_of_transclusion ~forest {target; href})
     | None ->
       Option.map

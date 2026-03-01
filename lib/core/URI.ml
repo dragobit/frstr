@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *)
 
+open Forester_prelude
+
 module Basics = struct
   type t = {
     scheme: string option;
@@ -60,7 +62,7 @@ module Basics = struct
     Format.fprintf fmt "%s" @@ Uri.pct_decode @@ Uri.to_string @@ hydrate uri
 
   let to_string x = Uri.pct_decode @@ Uri.to_string @@ hydrate x
-  let t = Repr.map Repr.string (Fun.compose dehydrate Uri.of_string) to_string
+  let t = Repr.map Repr.string (Uri.of_string >>> dehydrate) to_string
   let of_string_exn str = dehydrate @@ Uri.canonicalize @@ Uri.of_string str
 
   let make ?scheme ?user ?host ?port ?path () =

@@ -6,3 +6,4 @@
 
 let ( let@ ) = ( @@ )
 let ( @~ ) f x y = f y x
+let ( >>> ) g f = Fun.compose f g
