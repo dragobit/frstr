@@ -191,7 +191,7 @@ let handler :
             (URI.path_string forest.config.home)
         | Search ->
           let status =
-            if not (request.meth = `POST) then `OK else `Method_not_allowed
+            if request.meth = `POST then `OK else `Method_not_allowed
           in
           let body = search_handler ~request ~forest ~body:request_body in
           Cohttp_eio.Server.respond_string ~body ~status ()
