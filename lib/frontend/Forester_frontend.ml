@@ -11,10 +11,10 @@ module Forester = Forester
 module DSL = DSL
 module Loop_detection = Loop_detection
 module Html_client = Html_client
-module Htmx_client = Htmx_client
 module Plain_text_client = Plain_text_client
 module Legacy_xml_client = Legacy_xml_client
 module Json_manifest_client = Json_manifest_client
+module Router = Router
 
 module Theme_site : sig
   module Sites : sig

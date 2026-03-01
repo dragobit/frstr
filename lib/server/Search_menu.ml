@@ -11,7 +11,7 @@ open Pure_html
 open HTML
 
 open struct
-  module Env = Html_client.Env
+  type env = Html_client.env
 end
 
 let v =
@@ -61,7 +61,7 @@ let v =
   in
   Pure_html.to_string markup
 
-let results ~(env : Env.t) (links : URI.t list) =
+let results ~(env : env) (links : URI.t list) =
   Pure_html.to_string
   @@ ul
        [id "search-results"]
@@ -80,6 +80,6 @@ let results ~(env : Env.t) (links : URI.t list) =
                     Hx.target "#tree-container";
                     Hx.swap "outerHTML";
                   ]
-                @@ Htmx_client.render_content ~env t)
+                @@ Html_client.render_content ~env t)
               title)
           links)

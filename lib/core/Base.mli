@@ -50,3 +50,4 @@ type origin =
 val pp_origin : Format.formatter -> origin -> unit
 val show_origin : origin -> string
 val visibility_t : visibility Repr.t
+type mode = Static | Dynamic

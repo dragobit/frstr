@@ -12,6 +12,7 @@ open struct
   module M = URI.Map
   module T = Types
   module EP = Eio.Path
+  module P = Pure_html
 end
 
 type env = Eio_unix.Stdenv.base
@@ -19,6 +20,10 @@ type dir = Eio.Fs.dir_ty EP.t
 type target = HTML | JSON | XML | STRING
 
 let output_dir_name = "output"
+
+module Theme_site = Theme_site
+
+include Forest_util
 
 let create_tree ~env ~dest_dir ~prefix ~template ~mode ~(forest : State.t) =
   let next = URI_util.next_uri ~prefix ~mode ~forest in
@@ -103,9 +108,7 @@ let outputs_for_article ~(forest : State.t) ~emit_legacy_xml
   | None -> []
   | Some uri ->
     let html_route = URI.append_path_component uri "index.html" in
-    let html_content =
-      Pure_html.to_string @@ Html_client.render_page ~forest article
-    in
+    let html_content = P.to_string @@ Html_client.render_page ~forest article in
     let debug_route = URI.append_path_component uri "index.tree" in
     let debug_content =
       Format.asprintf "%a" Types.(pp_article pp_content) article
@@ -147,9 +150,7 @@ let outputs_for_atom_feed_syndication ~(forest : State.t)
     Atom_client.render_feed forest ~source_uri:syndication.source_uri
       ~feed_uri:syndication.feed_uri
   in
-  let atom_content =
-    Format.asprintf "%a" (Pure_html.pp_xml ~header:true) atom_nodes
-  in
+  let atom_content = Format.asprintf "%a" (P.pp_xml ~header:true) atom_nodes in
   [(syndication.feed_uri, atom_content)]
 
 let outputs_for_syndication ~(forest : State.t) = function
@@ -183,7 +184,7 @@ let render_forest ~dev ~emit_legacy_xml ~(forest : State.t) : unit =
   let jobs =
     let home_route = URI.append_path_component forest.config.url "index.html" in
     let home_content =
-      Pure_html.to_string
+      P.to_string
       @@ Html_client.html_redirect
            ~path:(uri_to_local_path ~forest forest.config.home)
     in

@@ -27,6 +27,7 @@
   forester.xml_names
   forester.parser
   forester.search
+  forester.frontend.templates
   ocamlgraph
   toml
   eio
@@ -41,4 +42,5 @@
   lsp
   pure-html
   logs
-  uri))
+  uri
+  routes))

@@ -17,9 +17,11 @@
   forester.frontend
   forester.search
   forester.xml_names
-  forester.server.pages
+  forester.human_datetime
+  forester.frontend.templates
   pure-html
   logs
+  logs.fmt
   eio
   eio.core
   eio.unix
@@ -27,4 +29,5 @@
   cohttp-eio
   uri
   fmt
-  spelll))
+  spelll
+  yojson))

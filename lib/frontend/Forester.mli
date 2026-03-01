@@ -30,3 +30,6 @@ val outputs_for_json_blob_syndication :
   forest:State.t ->
   Types.(content json_blob_syndication) ->
   (URI.t * string) list
+
+val get_sorted_articles :
+  forest:State.t -> Vertex_set.t -> Types.(content article) list

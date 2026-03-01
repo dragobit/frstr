@@ -8,18 +8,28 @@ open Forester_prelude
 open Forester_core
 open Forester_compiler
 open Forester_frontend
+open State.Syntax
 
 open struct
   module T = Types
   module EP = Eio.Path
-  module Env = Html_client.Env
+  module P = Pure_html
   module H = Pure_html.HTML
+  module Hx = Pure_html.Hx
+  type env = Html_client.env
 end
+
+let respond_string = Cohttp_eio.Server.respond_string
 
 let respond_html ~status ~body =
   let body = Pure_html.to_string body in
   let headers = Http.Header.of_list [("Content-Type", "text/html")] in
-  Cohttp_eio.Server.respond_string ~headers ~status ~body
+  respond_string ~headers ~status ~body
+
+let respond_json ~status ~body =
+  let body = Yojson.Safe.to_string body in
+  let headers = Http.Header.of_list [("Content-Type", "application/json")] in
+  respond_string ~headers ~status ~body
 
 let theme_dir ~env =
   let theme_site : string list = Theme_site.Sites.themes in
@@ -31,10 +41,10 @@ let mimetype : Router.static -> string =
  fun route ->
   match route with
   | Favicon -> "image/x-icon"
-  | Stylesheet -> "text/css"
+  | Stylesheet | KaTeX_style -> "text/css"
   | Search_menu -> "text/html"
   | Htmx -> "application/javascript"
-  | Js_bundle -> "application/javascript"
+  | Js_bundle | KaTeX_bundle -> "application/javascript"
   | Font fontname -> (
     let ext = Filename.extension fontname in
     match ext with
@@ -56,22 +66,24 @@ let static_handler ~env : Router.static -> Cohttp_eio.Server.response =
       let font_dir = EP.(native_exn @@ (theme_dir ~env / "fonts")) in
       EP.(load (env#fs / font_dir / fontname))
     | Js_bundle -> load_file "min.js"
+    | KaTeX_bundle -> load_file "katex.min.js"
+    | KaTeX_style -> load_file "katex.min.css"
     | Search_menu -> Search_menu.v
     | Htmx -> load_file "htmx.js"
     | Stylesheet -> load_file "style.css"
   in
-  Cohttp_eio.Server.respond_string ~headers ~status:`OK ~body ()
+  respond_string ~headers ~status:`OK ~body ()
 
-let tree_handler ~(forest : State.t) ~headers uri =
+let tree_handler ~(forest : State.t) ~request_headers uri =
   let href = URI_scheme.named_uri ~base:forest.config.url uri in
-  let htmx = Option.is_some @@ Http.Header.get headers "Hx-Request" in
-  let env = Env.{(default ~forest) with htmx} in
-  let render =
-    if htmx then Htmx_client.render_content ~env
-    else Html_client.render_content ~env
+  let htmx = Option.is_some @@ Http.Header.get request_headers "Hx-Request" in
+  let env =
+    Html_client.
+      {(default_env ~forest) with mode = (if htmx then Dynamic else Static)}
   in
+  let render = Html_client.render_content ~env in
   let content =
-    match Headers.parse_content_target headers with
+    match Headers.parse_content_target request_headers with
     | Some target ->
       Option.map (render >>> H.null)
         (State.get_content_of_transclusion ~forest {target; href})
@@ -82,13 +94,13 @@ let tree_handler ~(forest : State.t) ~headers uri =
   in
   let status = match content with None -> `Not_found | Some _ -> `OK in
   match content with
-  | None -> Cohttp_eio.Server.respond_string ~status ~body:"" ()
+  | None -> respond_string ~status ~body:"" ()
   | Some body -> respond_html ~status ~body ()
 
-let query_handler ~forest ~resource =
+let query_handler ~(env : env) ~resource =
   let query_parser =
-    Repr.of_json_string
-      Datalog_expr.(query_t Repr.string (T.vertex_t T.content_t))
+    let open Repr in
+    of_json_string @@ Datalog_expr.query_t string T.(vertex_t content_t)
   in
   let query =
     Option.bind (Uri.get_query_param resource "query") (fun query ->
@@ -99,8 +111,7 @@ let query_handler ~forest ~resource =
     match result with Query_results vertex_set -> Some vertex_set | _ -> None
   in
   match query with
-  | None ->
-    Cohttp_eio.Server.respond_string ~status:`Bad_request ~body:"bad query" ()
+  | None -> respond_string ~status:`Bad_request ~body:"bad query" ()
   | Some query -> begin
     let delete_section_headers =
       (* NOTE: When computing the backmatter, we will sometimes run queries
@@ -112,49 +123,93 @@ let query_handler ~forest ~resource =
           ("Hx-Swap", "delete");
         ]
     in
-    match run_query ~forest query with
+    match run_query ~forest:env.forest query with
     | None ->
-      Cohttp_eio.Server.respond_string ~status:`Internal_server_error
+      respond_string ~status:`Internal_server_error
         ~body:
           "Internal error: Running query returned something unexpected. This \
            is a bug. Something is wrong with Driver.update"
         ()
     | Some vs when Vertex_set.cardinal vs = 0 ->
-      Cohttp_eio.Server.respond_string ~headers:delete_section_headers
-        ~status:`OK ~body:"" ()
+      respond_string ~headers:delete_section_headers ~status:`OK ~body:"" ()
     | Some vertex_set ->
-      let body = Htmx_client.render_query_result ~forest vertex_set in
+      let to_section =
+        T.article_to_section
+          ~flags:
+            {
+              T.default_section_flags with
+              expanded = Some false;
+              numbered = Some false;
+              included_in_toc = Some false;
+              metadata_shown = Some true;
+            }
+      in
+      let body =
+        H.div []
+        @@ List.map
+             (to_section >>> Html_client.render_section ~env)
+             (Forester.get_sorted_articles ~forest:env.forest vertex_set)
+      in
       respond_html ~status:`OK ~body ()
   end
 
-let search_handler ~(request : Http.Request.t) ~forest ~body =
-  if request.meth = `POST then
-    let body = Eio.Flow.read_all body in
-    let get_param key =
-      Option.map (String.concat "")
-      @@ Option.map snd
-      @@ List.find_opt (fun (s, _) -> s = key) (Uri.query_of_encoded body)
+let search_handler ~forest ~body =
+  let body = Eio.Flow.read_all body in
+  let get_param key =
+    Option.map (String.concat "")
+    @@ Option.map snd
+    @@ List.find_opt (fun (s, _) -> s = key) (Uri.query_of_encoded body)
+  in
+  let _search_term = Option.value ~default:"" @@ get_param "search" in
+  let search_for = get_param "search-for" in
+  let search_results =
+    match search_for with
+    | None -> []
+    | Some "title-text" ->
+      (* Forester_search.Index.search *)
+      (*   forest.search_index *)
+      (*   search_term *)
+      []
+    | Some "full-text" ->
+      (* Forester_search.Index.search *)
+      (*   forest.search_index *)
+      (*   search_term *)
+      []
+    | Some _ -> assert false
+  in
+  let env = Html_client.default_env ~forest in
+  Search_menu.results ~env (List.map snd search_results)
+
+(* Allows the user to enter a config file name and loads the forest *)
+let config_handler ~env request_headers request_body forest =
+  let _, form = Form.parse request_headers (Eio.Flow.read_all request_body) in
+  match Form.get_field "config_name" form with
+  | None ->
+    let body = H.div [Hx.target "config-input"] [] in
+    respond_html ~body ~status:`Bad_request ()
+  | Some filename ->
+    let body, status =
+      (* This expects an absolute path, we should handle the case when
+         the user enters ~/forest/forest.toml *)
+      match Config_parser.parse_forest_config_file filename with
+      | Error exn ->
+        let error = Format.asprintf "%a" Eio.Exn.pp exn in
+        (H.div [] [P.txt "%s" error], `OK)
+      | Ok config ->
+        let@ () = Reporter.easy_run in
+        let f = Driver.batch_run ~env ~config ~dev:true in
+        forest := Some f;
+        let home =
+          match f.@{Config.home_uri config} with
+          | Some (Article article) -> article
+          | _ -> assert false
+        in
+        ( Html_client.render_article
+            ~env:Html_client.{(default_env ~forest:f) with mode = Dynamic}
+            home,
+          `OK )
     in
-    let _search_term = Option.value ~default:"" @@ get_param "search" in
-    let search_for = get_param "search-for" in
-    let search_results =
-      match search_for with
-      | None -> []
-      | Some "title-text" ->
-        (* Forester_search.Index.search *)
-        (*   forest.search_index *)
-        (*   search_term *)
-        []
-      | Some "full-text" ->
-        (* Forester_search.Index.search *)
-        (*   forest.search_index *)
-        (*   search_term *)
-        []
-      | Some _ -> assert false
-    in
-    let env = Env.default ~forest in
-    Search_menu.results ~env (List.map snd search_results)
-  else ""
+    respond_html ~body ~status ()
 
 let handler :
     env:< fs : [> Eio.Fs.dir_ty] Eio.Path.t ; .. > ->
@@ -168,33 +223,42 @@ let handler :
   let path = Uri.path resource in
   let request_headers = Http.Request.headers request in
   match Routes.match' ~target:path Router.routes with
-  | NoMatch -> Cohttp_eio.Server.respond_string ~status:`Not_found ~body:"" ()
+  | NoMatch -> respond_string ~status:`Not_found ~body:"" ()
   | Routes.FullMatch route | Routes.MatchWithTrailingSlash route -> begin
     match route with
     | Static route -> static_handler ~env route
+    | Config -> config_handler ~env request_headers request_body forest
     | _ -> begin
       match !forest with
-      | None ->
-        let body = Pure_html.to_string Pages.config_picker in
-        Cohttp_eio.Server.respond_string ~body ~status:`OK ()
+      | None -> begin
+        match route with
+        | Json_manifest -> respond_json ~status:`OK ~body:(`List []) ()
+        | _ ->
+          let body = Templates.(page ~mode:Dynamic [no_config_found]) in
+          respond_html ~body ~status:`OK ()
+      end
       | Some forest -> begin
         match route with
-        | Static _ -> assert false
+        | Static _ | Config -> assert false
         | Index ->
-          let headers = Http.Header.of_list [("Content-Type", "text/html")] in
-          let body = Pure_html.to_string (Pages.index ()) in
-          Cohttp_eio.Server.respond_string ~headers ~status:`OK ~body ()
-        | Tree uri -> tree_handler ~forest ~headers:request_headers uri
+          let body = Templates.index in
+          respond_html ~status:`OK ~body ()
+        | Json_manifest -> respond_json ~status:`OK ~body:(`List []) ()
+        | Tree uri -> tree_handler ~forest ~request_headers uri
+        (* FIXME: *)
+        | Foreign_tree uri -> tree_handler ~forest ~request_headers uri
         | Home ->
-          tree_handler ~forest ~headers:request_headers
+          tree_handler ~forest ~request_headers
             (URI.path_string forest.config.home)
         | Search ->
           let status =
             if request.meth = `POST then `OK else `Method_not_allowed
           in
-          let body = search_handler ~request ~forest ~body:request_body in
-          Cohttp_eio.Server.respond_string ~body ~status ()
-        | Query -> query_handler ~forest ~resource
+          let body = search_handler ~forest ~body:request_body in
+          respond_string ~body ~status ()
+        | Query ->
+          let env = Html_client.dynamic_env ~forest in
+          query_handler ~env ~resource
       end
     end
   end
@@ -230,11 +294,16 @@ let run ~env ~port ~no_browser ~dev ?config () =
   let local_url = Format.sprintf "http://localhost:%i" port in
   if no_browser then begin
     Logs.app (fun m -> m "Forester is running on %s" local_url);
+    let () = Logs.set_reporter (Logs_fmt.reporter ())
+    and () = Logs.Src.set_level Cohttp_eio.src (Some App) in
     Cohttp_eio.Server.run socket server ~on_error:log_warning
   end
   else
     Eio.Fiber.both
-      (fun () -> Cohttp_eio.Server.run socket server ~on_error:log_warning)
+      (fun () ->
+        let () = Logs.set_reporter (Logs_fmt.reporter ())
+        and () = Logs.Src.set_level Cohttp_eio.src (Some Debug) in
+        Cohttp_eio.Server.run socket server ~on_error:log_warning)
       (fun () ->
         try start_browser ~env local_url
         with _exn ->

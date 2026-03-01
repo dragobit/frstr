@@ -30,3 +30,5 @@ type origin =
   | Subtree of {parent: identity}
   | Undefined
 [@@deriving show]
+
+type mode = Static | Dynamic

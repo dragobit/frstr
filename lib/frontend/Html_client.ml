@@ -9,47 +9,48 @@ open Forester_core
 open Forester_compiler
 open Forester_xml_names
 open State.Syntax
+open Templates
+open Combinators
 
 open struct
   module T = Types
+  module PT = Plain_text_client
   module P = Pure_html
   module X = Xml_forester
   module H = P.HTML
+  module Hx = P.Hx
+
+  type query = (string, T.content T.vertex) Forester_core.Datalog_expr.query
+  [@@deriving repr]
 end
 
-module Env = struct
-  type t = {
-    forest: State.t;
-    scope: URI.t option;
-    loops: Loop_detection.t;
-    xmlns: Xmlns.t;
-    in_backmatter: bool;
-    htmx: bool;
-  }
-  let default ~forest =
-    {
-      forest;
-      scope = None;
-      loops = Loop_detection.empty;
-      xmlns =
-        Xmlns.init
-          ~reserved:[{prefix = ""; xmlns = "http://www.w3.org/1999/xhtml"}];
-      in_backmatter = false;
-      htmx = false;
-    }
-end
+type 'a control =
+  | Transclusion : T.transclusion -> T.transclusion control
+  | Link : T.(content link) -> T.(content link) control
+  | Query : query -> query control
 
-open Env
+type 'a client = 'a control -> P.node
+
+type env = {
+  forest: State.t;
+  scope: URI.t option;
+  loops: Loop_detection.t;
+  xmlns: Xmlns.t;
+  in_backmatter: bool;
+  mode: mode;
+}
+
+let htmx_router : type a. a control -> string * Yojson.Safe.t = function
+  | Transclusion {target; href} ->
+    ( Routes.sprintf Router.(trees ()) URI.(path_string href),
+      Headers.of_content_target target )
+  | Link {href; _} ->
+    (Routes.sprintf Router.(trees ()) URI.(path_string href), `Assoc [])
+  | Query _ -> (Routes.sprintf Router.(query ()), `Assoc [])
 
 let generate_id (frontmatter : T.(content frontmatter)) =
   let id = Hashtbl.hash frontmatter in
   Format.asprintf "id%i" id
-
-let optional opt kont = match opt with None -> H.null [] | Some v -> kont v
-let optional_ opt kont = match opt with None -> H.null_ | Some v -> kont v
-
-let conditional test kont = if test then kont else H.null []
-let conditional_ test kont = if test then kont else H.null_
 
 let is_set_to test bopt = match bopt with None -> false | Some b -> b = test
 
@@ -82,9 +83,13 @@ let should_render_toc T.{mainmatter = Content mainmatter; _} =
        mainmatter
 
 (* FIXME: Handle the case when users deploy forests to subdirectories *)
+(* Also clean this up, its ugly*)
 let route ~env uri =
   let is_local = URI.host uri = URI.host env.forest.config.url in
+  let is_docs = URI.host uri = Some "docs" in
   if is_local then Format.asprintf "%sindex.html" (URI.path_string uri)
+  else if is_docs then
+    Format.asprintf "/foreign/docs%sindex.html" (URI.path_string uri)
   else Format.asprintf "%a" URI.pp uri
 
 let render_date ~env (date : Human_datetime.t) =
@@ -147,16 +152,79 @@ let render_xml_qname qname =
   | _ -> Format.sprintf "%s:%s" qname.prefix qname.uname
 
 let render_xml_attr ~env T.{key; value} =
-  let str_value =
-    Plain_text_client.string_of_content ~forest:env.forest value
-  in
+  let str_value = PT.string_of_content ~forest:env.forest value in
   P.string_attr (render_xml_qname key) "%s" str_value
 
 let render_xmlns_prefix ({prefix; xmlns} : Forester_xml_names.xmlns_attr) =
   let attr = match prefix with "" -> "xmlns" | _ -> "xmlns:" ^ prefix in
   P.string_attr attr "%s" xmlns
 
-let rec render_content ~env (Content content : T.content) : P.node list =
+let rec render_control : type a. env:env -> a client =
+  let htmx : type a. env:env -> a client =
+   fun ~env -> function
+     | Transclusion {href; target} as t ->
+       let headers =
+         Yojson.Safe.to_string @@ Headers.of_content_target target
+       in
+       let route, _ = htmx_router t in
+       H.span
+         [
+           Hx.get "%s" route;
+           Hx.trigger "load";
+           Hx.target "this";
+           Hx.swap "outerHTML";
+           Hx.headers "%s" headers;
+         ]
+         [P.txt "transclusion: %s" (Format.asprintf "%a" URI.pp href)]
+     | Link {href; content} ->
+       let is_local = URI.host href = URI.host env.forest.config.url in
+       let href =
+         if is_local then
+           H.href "%s" (Routes.sprintf Router.(trees ()) URI.(path_string href))
+         else H.href "%s" (Format.asprintf "%a" URI.pp href)
+       in
+       H.span
+         [
+           (if is_local then H.class_ "link local" else H.class_ "link external");
+         ]
+         [H.a [href] @@ render_content ~env content]
+     | Query q ->
+       H.span
+         [
+           Hx.get "/query";
+           Hx.trigger "load";
+           Hx.swap "outerHTML";
+           Hx.target "this";
+           Hx.vals "%s" Repr.(to_json_string ~minify:true query_t q);
+         ]
+         []
+  and html : type a. env:env -> a client =
+   fun ~env -> function
+     | Transclusion t -> begin
+       match State.get_content_of_transclusion ~forest:env.forest t with
+       | None -> Reporter.fatal (Resource_not_found t.href)
+       | Some content -> H.null @@ render_content ~env content
+     end
+     | Link link -> render_link ~env link
+     | Query q -> render_query_result ~env q |> H.null
+  in
+  fun ~env -> match env.mode with Static -> html ~env | Dynamic -> htmx ~env
+
+and default_env ~forest =
+  {
+    forest;
+    scope = None;
+    loops = Loop_detection.empty;
+    xmlns =
+      Xmlns.init
+        ~reserved:[{prefix = ""; xmlns = "http://www.w3.org/1999/xhtml"}];
+    in_backmatter = false;
+    mode = Static;
+  }
+
+and dynamic_env ~forest = {(default_env ~forest) with mode = Dynamic}
+
+and render_content ~env (Content content : T.content) : P.node list =
   match content with
   | T.Text txt0 :: T.Text txt1 :: content ->
     render_content ~env @@ Content (T.Text (txt0 ^ txt1) :: content)
@@ -199,26 +267,28 @@ and render_content_node ~env (node : _ T.content_node) : P.node list =
   | KaTeX (_, content) -> [P.HTML.code [] @@ render_content ~env content]
   | Artefact artefact -> render_content ~env @@ artefact.content
   | Section section -> [render_section ~env section]
-  | Transclude transclusion -> render_transclusion ~env transclusion
-  | Link link -> [render_link ~env link]
-  | Results_of_datalog_query q ->
-    let article_to_section =
-      T.article_to_section
-        ~flags:
-          {
-            T.default_section_flags with
-            expanded = Some false;
-            numbered = Some false;
-            included_in_toc = Some false;
-            metadata_shown = Some true;
-          }
-    in
-    let results = Forest.run_datalog_query env.forest.graphs q in
-    let@ article =
-      List.map @~ Forest_util.get_sorted_articles ~forest:env.forest results
-    in
-    render_section ~env @@ article_to_section article
+  | Transclude t -> [render_control ~env (Transclusion t)]
+  | Link link -> [render_control ~env (Link link)]
+  | Results_of_datalog_query q -> [render_control ~env (Query q)]
   | Datalog_script _ -> []
+
+and render_query_result ~env q =
+  let to_section =
+    T.article_to_section
+      ~flags:
+        {
+          T.default_section_flags with
+          expanded = Some false;
+          numbered = Some false;
+          included_in_toc = Some false;
+          metadata_shown = Some true;
+        }
+  in
+  let results = Forest.run_datalog_query env.forest.graphs q in
+  let@ article =
+    List.map @~ Forest_util.get_sorted_articles ~forest:env.forest results
+  in
+  render_section ~env @@ to_section article
 
 and render_link ~env (link : T.content T.link) : P.node =
   let is_local = URI.host link.href = URI.host env.forest.config.url in
@@ -229,11 +299,6 @@ and render_link ~env (link : T.content T.link) : P.node =
   H.span
     [(if is_local then H.class_ "link local" else H.class_ "link external")]
     [H.a [href] @@ render_content ~env link.content]
-
-and render_transclusion ~env (transclusion : T.transclusion) : P.node list =
-  match State.get_content_of_transclusion ~forest:env.forest transclusion with
-  | None -> Reporter.fatal (Resource_not_found transclusion.href)
-  | Some content -> render_content ~env content
 
 and _render_section_for_atom_client ~env (section : T.content T.section) :
     P.node list =
@@ -262,36 +327,6 @@ and _render_section_for_atom_client ~env (section : T.content T.section) :
         end;
       ];
   ]
-
-and render_attributions ~env (attributions : T.content T.attribution list) =
-  let render_attribution attribution =
-    match attribution with
-    | T.{vertex; _} -> (
-      match vertex with
-      | T.Uri_vertex href ->
-        let content =
-          T.Content
-            [T.Transclude {href; target = Title {empty_when_untitled = false}}]
-        in
-        render_link ~env T.{href; content}
-      | T.Content_vertex content -> H.null @@ render_content ~env content)
-  in
-  let authors, contributors =
-    attributions
-    |> List.partition_map @@ fun a ->
-       match T.(a.role) with T.Author -> Left a | Contributor -> Right a
-  in
-  H.li
-    [H.class_ "meta-item"]
-    [
-      H.address [H.class_ "author"]
-      @@ List.map render_attribution authors
-      @ begin if List.length contributors > 0 then
-        [P.txt "with contributions from "]
-      else []
-      end
-      @ List.map render_attribution contributors;
-    ]
 
 and default_meta_item ~env frontmatter meta =
   optional (get_meta frontmatter meta) (fun content ->
@@ -343,7 +378,7 @@ and render_source ~env frontmatter = default_meta_item ~env frontmatter "source"
 
 and render_doi ~env frontmatter =
   optional (get_meta frontmatter "doi") (fun c ->
-      let doi = Plain_text_client.string_of_content ~forest:env.forest c in
+      let doi = PT.string_of_content ~forest:env.forest c in
       H.li
         [H.class_ "meta-item"]
         [
@@ -354,7 +389,7 @@ and render_doi ~env frontmatter =
 
 and render_orcid ~env frontmatter =
   optional (get_meta frontmatter "orcid") (fun c ->
-      let orcid = Plain_text_client.string_of_content ~forest:env.forest c in
+      let orcid = PT.string_of_content ~forest:env.forest c in
       H.li
         [H.class_ "meta-item"]
         [
@@ -365,7 +400,7 @@ and render_orcid ~env frontmatter =
 
 and render_external ~env frontmatter =
   optional (get_meta frontmatter "external") (fun c ->
-      let link = Plain_text_client.string_of_content ~forest:env.forest c in
+      let link = PT.string_of_content ~forest:env.forest c in
       H.li
         [H.class_ "meta-item"]
         [
@@ -376,14 +411,14 @@ and render_external ~env frontmatter =
 
 and render_slides ~env frontmatter =
   optional (get_meta frontmatter "slides") (fun c ->
-      let link = Plain_text_client.string_of_content ~forest:env.forest c in
+      let link = PT.string_of_content ~forest:env.forest c in
       H.li
         [H.class_ "meta-item"]
         [H.a [H.class_ "link external"; H.href "%s" link] [P.txt "Slides"]])
 
 and render_video ~env frontmatter =
   optional (get_meta frontmatter "video") (fun c ->
-      let link = Plain_text_client.string_of_content ~forest:env.forest c in
+      let link = PT.string_of_content ~forest:env.forest c in
       H.li
         [H.class_ "meta-item"]
         [H.a [H.class_ "link external"; H.href "%s" link] [P.txt "Video"]])
@@ -603,9 +638,7 @@ let rec render_toc_item ~env node =
             | _ -> H.href "%s" id)
             uri;
           optional_ title (fun title ->
-              let title =
-                Plain_text_client.string_of_content ~forest:env.forest title
-              in
+              let title = PT.string_of_content ~forest:env.forest title in
               let display_uri =
                 Option.value ~default:""
                 @@ Option.map
@@ -640,107 +673,15 @@ and render_toc ~env mainmatter =
 let render_article_as_div ~(forest : State.t) (article : T.content T.article) :
     P.node =
   let reserved = [{prefix = ""; xmlns = "http://www.w3.org/1999/xhtml"}] in
-  let env =
-    {
-      forest;
-      scope = article.frontmatter.uri;
-      loops = Loop_detection.empty;
-      xmlns = Xmlns.init ~reserved;
-      in_backmatter = false;
-      htmx = false;
-    }
-  in
+  let env = {(default_env ~forest) with scope = article.frontmatter.uri} in
   H.div
     (List.map render_xmlns_prefix reserved)
     [H.null @@ render_content ~env article.mainmatter]
 
-(* I don't want these optional arguments to accumulate, but for now they are
-   necessary in order to keep the template agnostic but also allow modification
-   based on the content.*)
-let page_template ~is_home ~dev ~title:ttl ?htmx ?source_path c =
-  let open H in
-  html []
-    [
-      head []
-        [
-          meta [http_equiv `content_type; content "text/html"; charset "UTF-8"];
-          meta
-            [name "viewport"; content "width=device-width, initial-scale=1.0"];
-          link [rel "stylesheet"; href "/style.css"];
-          link [rel "stylesheet"; href "/katex.min.css"];
-          (* script [type_ "module"; src "/forester.js"] ""; *)
-          optional source_path (fun path ->
-              script [type_ "module"] "window.sourcePath = '%s'" path);
-          script [type_ "module"; src "/min.js"] "";
-          optional htmx (fun _ -> script [type_ "module"; src "/htmx.js"] "");
-          H.title [] "%s" ttl;
-        ];
-      body []
-        [
-          P.std_tag "ninja-keys"
-            [placeholder "Start typing a note title or ID"]
-            [];
-          header
-            [class_ "header"]
-            [
-              nav
-                [class_ "nav"]
-                [
-                  conditional (not is_home)
-                    (div
-                       [class_ "logo"]
-                       [
-                         a
-                           [href "/index/index.html"; title_ "home"]
-                           [P.txt "« Home"];
-                       ]);
-                  conditional dev
-                    (div
-                       [class_ "nav-right"]
-                       [
-                         a
-                           [
-                             href "/foreign/docs/index";
-                             class_ "docs-button link local";
-                           ]
-                           [P.txt "Docs"];
-                       ]);
-                ];
-            ];
-          div [id "grid-wrapper"] c;
-        ];
-    ]
-
-let render_page_raw ~env
-    ({mainmatter = T.Content mainmatter; _} as tree : _ T.article) =
-  let open H in
-  null
-    [
-      render_article ~env tree;
-      conditional (should_render_toc tree)
-      @@ nav
-           [id "toc"]
-           [
-             div
-               [class_ "block"]
-               [h1 [] [P.txt "Table of Contents"]; render_toc ~env mainmatter];
-           ];
-    ]
-
-let render_page ~forest ?htmx
+let render_page ~forest ?(mode = Static)
     ({frontmatter; mainmatter = T.Content mainmatter; _} as tree : _ T.article)
     : P.node =
-  let reserved = [{prefix = ""; xmlns = "http://www.w3.org/1999/xhtml"}] in
-  let env =
-    {
-      forest;
-      scope = frontmatter.uri;
-      loops = Loop_detection.empty;
-      xmlns = Xmlns.init ~reserved;
-      in_backmatter = false;
-      htmx = Option.value ~default:false htmx;
-    }
-  in
+  let env = {(default_env ~forest) with scope = frontmatter.uri; mode} in
   let ttl =
     match frontmatter.title with
     | None -> (* FIXME: *) ""
@@ -748,24 +689,26 @@ let render_page ~forest ?htmx
       let title =
         State.get_expanded_title ?scope:env.scope frontmatter env.forest
       in
-      Plain_text_client.string_of_content ~forest:env.forest title
+      PT.string_of_content ~forest:env.forest title
   in
-  let open H in
   let is_home = is_home ~env frontmatter.uri in
   let dev = forest.dev in
-  page_template ~dev ~is_home ~title:ttl ?source_path:frontmatter.source_path
-    ~htmx
+  let content =
     [
       render_article ~env tree;
-      conditional (should_render_toc tree)
-      @@ nav
-           [id "toc"]
-           [
-             div
-               [class_ "block"]
-               [h1 [] [P.txt "Table of Contents"]; render_toc ~env mainmatter];
-           ];
+      (conditional (should_render_toc tree)
+      @@ H.(
+           nav
+             [id "toc"]
+             [
+               div
+                 [class_ "block"]
+                 [h1 [] [P.txt "Table of Contents"]; render_toc ~env mainmatter];
+             ]));
     ]
+  in
+  Templates.page ~render_header:true ~dev ~is_home ~title_string:ttl
+    ~source_path:frontmatter.source_path ~mode content
 
 let html_redirect ~path =
   H.html []
