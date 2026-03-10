@@ -4,18 +4,20 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *)
 
-open Forester_prelude
 open Forester_core
 open Forester_frontend
 open Forester_compiler
 open Cmdliner
 module EP = Eio.Path
+open Grace
+open Message
 
 let arg_logs =
   let setup_logs style_renderer level =
     Fmt_tty.setup_std_outputs ?style_renderer ();
     Logs.set_level level;
     Logs.set_reporter (Logs_fmt.reporter ());
+    Logs_threaded.enable ();
     ()
   in
 
@@ -39,9 +41,11 @@ let version =
   Format.asprintf "%s" major
 
 let build ~env _ config_filename dev no_theme emit_legacy_xml =
-  Reporter.easy_run @@ fun () ->
   match Config_parser.parse_forest_config_file config_filename with
-  | Error exn -> Logs.err (fun m -> m "%a" Eio.Exn.pp exn)
+  | Error exn ->
+    Format.printf "%a@."
+      Grace_ansi_renderer.(pp_diagnostic ?config:None ?code_to_string:None)
+      exn
   | Ok config ->
     let config =
       if dev then
@@ -63,45 +67,64 @@ let build ~env _ config_filename dev no_theme emit_legacy_xml =
     Logs.debug (fun m -> m "Parsed config file %s" config_filename);
     let forest = Driver.batch_run ~env ~dev ~config in
     forest.diagnostics
-    |> URI.Tbl.iter (fun _ d -> List.iter Reporter.Tty.display d);
+    |> URI.Tbl.iter (fun _ d ->
+        List.iter
+          (Format.printf "%a@."
+             Grace_ansi_renderer.(
+               pp_diagnostic ?config:None ?code_to_string:None))
+          d);
     if not no_theme then begin
-      let@ () = Reporter.trace "when copying theme directory" in
       let theme_dir =
         Option.value
           ~default:(List.hd Theme_site.Sites.themes ^ "/default")
           config.theme
       in
-      Forester.copy_contents_of_dir ~env ~forest
-      @@ Eio_util.path_of_dir ~env theme_dir
+      match Eio_util.path_of_dir ~env theme_dir with
+      | Ok path -> Forester.copy_contents_of_dir ~env ~forest path
+      | Error exn ->
+        Format.printf "%a@."
+          Grace_ansi_renderer.(pp_diagnostic ?config:None ?code_to_string:None)
+          exn
     end;
     Forester.render_forest ~dev ~forest ~emit_legacy_xml;
     Logs.app (fun m -> m "Success!")
 
 let new_tree ~env config_filename dest_dir prefix template random =
-  let@ () = Reporter.silence in
   match Config_parser.parse_forest_config_file config_filename with
-  | Error exn -> Logs.err (fun m -> m "%a" Eio.Exn.pp exn)
-  | Ok config ->
+  | Error exn ->
+    Format.printf "%a@."
+      Grace_ansi_renderer.(pp_diagnostic ?config:None ?code_to_string:None)
+      exn
+  | Ok config -> begin
     let forest = Driver.batch_run ~env ~dev:true ~config in
     let mode = if random then `Random else `Sequential in
-    let new_tree =
+    match
       Forester.create_tree ~env ~dest_dir ~prefix ~template ~mode ~forest
-    in
-    Format.printf "%s@." new_tree
+    with
+    | Ok tree -> Format.printf "%s@." tree
+    | Error exn ->
+      Format.printf "%a@."
+        Grace_ansi_renderer.(pp_diagnostic ?config:None ?code_to_string:None)
+        exn
+  end
 
 let complete ~env config_filename title =
-  let@ () = Reporter.silence in
   match Config_parser.parse_forest_config_file config_filename with
-  | Error exn -> Logs.err (fun m -> m "%a" Eio.Exn.pp exn)
+  | Error exn ->
+    Format.printf "%a@."
+      Grace_ansi_renderer.(pp_diagnostic ?config:None ?code_to_string:None)
+      exn
   | Ok config ->
     let forest = Driver.batch_run ~env ~dev:true ~config in
     let@ uri, title = List.iter @~ Forester.complete ~forest title in
     Format.printf "%s, %s\n" uri title
 
 let query_all ~env config_filename =
-  let@ () = Reporter.silence in
   match Config_parser.parse_forest_config_file config_filename with
-  | Error exn -> Logs.err (fun m -> m "%a" Eio.Exn.pp exn)
+  | Error exn ->
+    Format.printf "%a@."
+      Grace_ansi_renderer.(pp_diagnostic ?config:None ?code_to_string:None)
+      exn
   | Ok config ->
     let forest = Driver.batch_run ~env ~config ~dev:true in
     Format.printf "%s" (Forester.json_manifest ~dev:true ~forest)
@@ -124,6 +147,7 @@ let index_tree_str =
 }
 |}
 
+(* This needs to be revamped in face of changes to how themes are handled. *)
 let init ~env dir =
   let default_theme_url =
     "https://git.sr.ht/~jonsterling/forester-base-theme"
@@ -135,9 +159,10 @@ let init ~env dir =
     | Some d ->
       begin try EP.mkdir ~perm:0o755 EP.(Eio.Stdenv.cwd env / d)
       with _ ->
-        Reporter.emit Initialization_warning
-          ~extra_remarks:
-            [Asai.Diagnostic.loctextf "Directory `%s` already exists" d]
+        Format.printf "%a@."
+          Grace_ansi_renderer.(pp_diagnostic ?config:None ?code_to_string:None)
+        @@ Diagnostic.createf Error ~code:Initialization_warning
+             "Directory `%s` already exists" d
       end;
       EP.(Eio.Stdenv.cwd env / d)
   in
@@ -154,36 +179,37 @@ let init ~env dir =
     in
     Eio.Process.run ~cwd proc_mgr cmd
   with exn ->
-    Reporter.fatal Configuration_error
-      ~extra_remarks:
-        [
-          Asai.Diagnostic.loctextf
-            {|
+    let _ =
+      Diagnostic.createf Error ~code:Configuration_error
+        {|
 Failed to set up theme: %a. To perform this step manually, run the commands
 
 git init
 git submodule add %s
 git -C theme checkout %s
         |}
-            Eio.Exn.pp exn default_theme_url theme_version;
-        ]
+        Eio.Exn.pp exn default_theme_url theme_version
+    in
+    ()
   end;
-  ["trees"; "assets"] |> List.iter (Eio_util.try_create_dir ~cwd);
-  Eio_util.try_create_file ~cwd ~content:default_config_str "forest.toml";
-  Eio_util.try_create_file ~cwd ~content:"output/" ".gitignore";
-  Eio_util.try_create_file ~cwd ~content:"" "assets/.gitkeep";
-  Eio_util.try_create_file ~cwd ~content:index_tree_str "trees/index.tree";
-  Reporter.emit Log
-    ~extra_remarks:
-      [
-        Asai.Diagnostic.loctextf "%s"
-          "Initialized forest, try editing `trees/index.tree` and running \
-           `forester build`. Afterwards, you can open `output/index.html` in \
-           your browser to view your forest.";
-      ]
+  ["trees"; "assets"]
+  |> List.iter (Eio_util.try_create_dir ~cwd >>> Result.get_ok);
+  Result.get_ok
+  @@ Eio_util.try_create_file ~cwd ~content:default_config_str "forest.toml";
+  Result.get_ok @@ Eio_util.try_create_file ~cwd ~content:"output/" ".gitignore";
+  Result.get_ok @@ Eio_util.try_create_file ~cwd ~content:"" "assets/.gitkeep";
+  Result.get_ok
+  @@ Eio_util.try_create_file ~cwd ~content:index_tree_str "trees/index.tree";
+  let _todo =
+    Diagnostic.createf Note ~code:Log
+      "Initialized forest, try editing `trees/index.tree` and running \
+       `forester build`. Afterwards, you can open `output/index.html` in your \
+       browser to view your forest."
+  in
+  ()
 
 let arg_config =
-  let doc = "A TOML file like $(i,forest.toml)" in
+  let doc = "A TOML file like $(i,forest.toml)." in
   Arg.(value & pos 0 file "forest.toml" & info [] ~docv:"FOREST" ~doc)
 
 let build_cmd ~env:env_ =
@@ -296,7 +322,10 @@ let init_cmd ~env:env_ =
 
 let lsp ~env _ config =
   match Config_parser.parse_forest_config_file config with
-  | Error exn -> Logs.err (fun m -> m "%a" Eio.Exn.pp exn)
+  | Error exn ->
+    Format.printf "%a@."
+      Grace_ansi_renderer.(pp_diagnostic ?config:None ?code_to_string:None)
+      exn
   | Ok config -> Forester_lsp.start ~env ~config
 
 let lsp_cmd ~env:env_ =
@@ -373,6 +402,10 @@ let () =
   Random.self_init ();
   Printexc.record_backtrace true;
   Logs.set_reporter (Logs_fmt.reporter ());
+  Logs.warn (fun m ->
+      m
+        "You are running a development build of forester. There is ongoing \
+         work on a built-in editor. It may do unexpected things to your \
+         forest, so make sure it is backed up!@.");
   let@ env = Eio_main.run in
-  let@ () = Forester_core.Reporter.easy_run in
   exit @@ Cmd.eval ~catch:false @@ cmd ~env

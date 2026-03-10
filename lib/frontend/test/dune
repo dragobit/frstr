@@ -13,7 +13,6 @@
   (pps ppx_deriving.show ppx_yojson_conv))
  (libraries
   alcotest
-  asai
   bwd
   fmt
   eio_main

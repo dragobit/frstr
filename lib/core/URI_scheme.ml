@@ -6,14 +6,6 @@
 
 open Forester_prelude
 
-let named_uri ~base name =
-  URI.resolve ~base
-  @@
-  let path = if Filename.extension name = "" then [name; ""] else [name] in
-  URI.make ~path ()
-
-let last_segment str = str |> String.split_on_char '/' |> List.rev |> List.hd
-
 let name (uri : URI.t) : string option =
   uri |> URI.path_components
   |> List.filter (fun x -> not (x = ""))
@@ -37,12 +29,9 @@ let split_addr (uri : URI.t) : (string option * int) option =
       let@ key = Option.map @~ BaseN.Base36.int_of_string name in
       (None, key)
 
-let lsp_uri_to_uri ~(base : URI.t) (uri : Lsp.Uri.t) : URI.t =
-  let uri =
-    uri |> Lsp.Uri.to_path |> Filename.chop_extension |> last_segment
-    |> named_uri ~base
-  in
-  uri
+let lsp_uri_to_uri ~(base : URI.t) =
+  Lsp.Uri.to_path >>> Filename.chop_extension >>> URI.last_segment
+  >>> URI.named_uri ~base
 
-let path_to_uri ~(base : URI.t) str =
-  str |> last_segment |> Filename.chop_extension |> named_uri ~base
+let path_to_uri ~(base : URI.t) =
+  URI.last_segment >>> Filename.chop_extension >>> URI.named_uri ~base

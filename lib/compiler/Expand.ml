@@ -4,13 +4,16 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *)
 
-open Forester_prelude
 open Forester_core
 open State.Syntax
 module Unit_map = URI.Map
+open Message
+
+let emit = Collect_errors.yield
 
 open struct
   module R = Resolver
+  module T = Types
   module Sc = R.Scope
 end
 
@@ -25,20 +28,20 @@ module Builtins = struct
 end
 
 let rec expand_method_calls (base : Syn.t) : Code.t -> Syn.t * Code.t = function
-  | {value = Hash_ident x; loc} :: rest ->
-    let base = [Range.{value = Syn.Call (base, x); loc}] in
+  | {value = Hash_ident x; range} :: rest ->
+    let base = [Range.{value = Syn.Call (base, x); range}] in
     expand_method_calls base rest
   | rest -> (base, rest)
 
 type 'a Effect.t += Entered_range : Range.t option -> unit Effect.t
 
-let entered_range (loc : Range.t option) : unit =
-  Effect.perform @@ Entered_range loc
+let entered_range (range : Range.t option) : unit =
+  Effect.perform @@ Entered_range range
 
 let rec expand_eff ~(forest : State.t) : Code.t -> Syn.t = function
   | [] -> []
   | node :: rest -> begin
-    entered_range node.loc;
+    entered_range node.range;
     match node.value with
     | Hash_ident x ->
       {node with value = Text ("#" ^ x)} :: expand_eff ~forest rest
@@ -55,16 +58,16 @@ let rec expand_eff ~(forest : State.t) : Code.t -> Syn.t = function
       expand_eff ~forest rest
     | Group (Squares, x) -> begin
       match x with
-      | [{value = Group (Squares, y); loc = yloc}] ->
-        entered_range yloc;
+      | [{value = Group (Squares, y); range = yrange}] ->
+        entered_range yrange;
         let y = expand_eff ~forest y in
         {node with value = Link {dest = y; title = None}}
         :: expand_eff ~forest rest
       | _ ->
         let x = expand_eff ~forest x in
         begin match rest with
-        | {value = Group (Parens, y); loc = yloc} :: rest ->
-          entered_range yloc;
+        | {value = Group (Parens, y); range = yrange} :: rest ->
+          entered_range yrange;
           let y = expand_eff ~forest y in
           (* TODO: merge the ranges *)
           {node with value = Link {dest = y; title = Some x}}
@@ -85,10 +88,10 @@ let rec expand_eff ~(forest : State.t) : Code.t -> Syn.t = function
       let x = expand_eff ~forest x in
       {node with value = Math (m, x)} :: expand_eff ~forest rest
     | Ident path ->
-      let out, rest = expand_method_calls (expand_ident node.loc path) rest in
+      let out, rest = expand_method_calls (expand_ident node.range path) rest in
       out @ expand_eff ~forest rest
     | Xml_ident (prefix, uname) ->
-      let qname = expand_xml_ident node.loc (prefix, uname) in
+      let qname = expand_xml_ident node.range (prefix, uname) in
       let attrs, rest = get_xml_attrs ~forest [] rest in
       let arg_opt, rest = get_arg_opt ~forest rest in
       {
@@ -105,24 +108,24 @@ let rec expand_eff ~(forest : State.t) : Code.t -> Syn.t = function
     | Alloc x ->
       let symbol = Symbol.named x in
       Sc.include_singleton x
-        (Term [Range.locate_opt node.loc (Syn.Sym symbol)], node.loc);
+        (Term [Range.locate_opt node.range (Syn.Sym symbol)], node.range);
       expand_eff ~forest rest
     | Put (k, v) ->
-      let k = expand_ident node.loc k in
+      let k = expand_ident node.range k in
       let v = expand_eff ~forest v in
-      (* TODO: merge locations! the resulting location is narrowed to the 'put'
-         node, and therefore breaks the nesting of locations. That could lead to
+      (* TODO: merge rangeations! the resulting rangeation is narrowed to the 'put'
+         node, and therefore breaks the nesting of rangeations. That could lead to
          trouble in the future. *)
       [{node with value = Put (k, v, expand_eff ~forest rest)}]
     | Default (k, v) ->
-      let k = expand_ident node.loc k in
+      let k = expand_ident node.range k in
       let v = expand_eff ~forest v in
-      (* TODO: merge locations! the resulting location is narrowed to the 'put'
-         node, and therefore breaks the nesting of locations. That could lead to
+      (* TODO: merge rangeations! the resulting rangeation is narrowed to the 'put'
+         node, and therefore breaks the nesting of rangeations. That could lead to
          trouble in the future. *)
       [{node with value = Default (k, v, expand_eff ~forest rest)}]
     | Get k ->
-      let k = expand_ident node.loc k in
+      let k = expand_ident node.range k in
       {node with value = Get k} :: expand_eff ~forest rest
     | Dx_var name -> {node with value = Dx_var name} :: expand_eff ~forest rest
     | Dx_const_content x ->
@@ -144,30 +147,30 @@ let rec expand_eff ~(forest : State.t) : Code.t -> Syn.t = function
       let prems = List.map (expand_eff ~forest) prems in
       {node with value = Dx_sequent (concl, prems)} :: expand_eff ~forest rest
     | Fun (xs, body) ->
-      let lam = expand_lambda ~forest node.loc (xs, body) in
+      let lam = expand_lambda ~forest node.range (xs, body) in
       lam :: expand_eff ~forest rest
     | Let (x, ys, def) ->
-      let lam = expand_lambda ~forest node.loc (ys, def) in
+      let lam = expand_lambda ~forest node.range (ys, def) in
       let@ () = Sc.section [] in
-      Sc.import_singleton x (Term [lam], node.loc);
+      Sc.import_singleton x (Term [lam], node.range);
       expand_eff ~forest rest
     | Def (x, ys, def) ->
-      let lam = expand_lambda ~forest node.loc (ys, def) in
-      Sc.include_singleton x (Term [lam], node.loc);
+      let lam = expand_lambda ~forest node.range (ys, def) in
+      Sc.include_singleton x (Term [lam], node.range);
       expand_eff ~forest rest
     | Decl_xmlns (prefix, xmlns) ->
       let path = ["xmlns"; prefix] in
-      Sc.include_singleton path (Xmlns {prefix; xmlns}, node.loc);
+      Sc.include_singleton path (Xmlns {prefix; xmlns}, node.range);
       expand_eff ~forest rest
     | Object {self; methods} ->
       let methods =
         let@ () = Sc.section [] in
         begin
           let@ self = Option.iter @~ self in
-          let var = Range.{value = Syn.Var self; loc = node.loc} in
-          (* TODO: correct the location *)
-          Sc.import_singleton [self] (Term [var], node.loc)
-          (* TODO: correct the location*)
+          let var = Range.{value = Syn.Var self; range = node.range} in
+          (* TODO: correct the rangeation *)
+          Sc.import_singleton [self] (Term [var], node.range)
+          (* TODO: correct the rangeation*)
         end;
         List.map (expand_method ~forest) methods
       in
@@ -179,10 +182,10 @@ let rec expand_eff ~(forest : State.t) : Code.t -> Syn.t = function
         begin
           let@ self = Option.iter @~ self in
           let self_var = Range.locate_opt None @@ Syn.Var self in
-          Sc.import_singleton [self] (Term [self_var], node.loc);
+          Sc.import_singleton [self] (Term [self_var], node.range);
           let@ super = Option.iter @~ super in
           let super_var = Range.locate_opt None @@ Syn.Var super in
-          Sc.import_singleton [super] (Term [super_var], node.loc)
+          Sc.import_singleton [super] (Term [super_var], node.range)
         end;
         List.map (expand_method ~forest) methods
       in
@@ -192,15 +195,21 @@ let rec expand_eff ~(forest : State.t) : Code.t -> Syn.t = function
       let obj = expand_eff ~forest obj in
       {node with value = Call (obj, meth)} :: expand_eff ~forest rest
     | Import (vis, dep) ->
-      let dep_uri = URI_scheme.named_uri ~base:forest.config.url dep in
-      begin match forest./{dep_uri} with
-      | None -> Reporter.emit ?loc:node.loc (Import_not_found dep_uri)
-      | Some tree -> begin
-        match vis with
-        | Public -> Sc.include_subtree [] tree
-        | Private -> Sc.import_subtree [] tree
-      end
-      end;
+      let dep_uri = URI.named_uri ~base:forest.config.url dep in
+      let _ =
+        Result.get_ok
+        @@ begin match forest./{dep_uri} with
+        | None ->
+          let range = node.range in
+          let _ = dep_uri in
+          error @@ Diagnostic.createf Error ~code:Import_not_found ""
+        | Some tree -> begin
+          match vis with
+          | Public -> ok @@ Sc.include_subtree [] tree
+          | Private -> ok @@ Sc.import_subtree [] tree
+        end
+        end
+      in
       expand_eff ~forest rest
     | Comment _ | Error _ ->
       ignore @@ assert false;
@@ -208,73 +217,76 @@ let rec expand_eff ~(forest : State.t) : Code.t -> Syn.t = function
   end
 
 and get_xml_attrs ~forest acc = function
-  | {value = Group (Squares, [{value = Text key; loc = loc1}]); _}
-    :: {value = Group (Braces, value); loc = loc2}
+  | {value = Group (Squares, [{value = Text key; range = range1}]); _}
+    :: {value = Group (Braces, value); range = range2}
     :: rest ->
-    entered_range loc1;
-    entered_range loc2;
+    entered_range range1;
+    entered_range range2;
     let qname =
-      expand_xml_ident loc1 @@ Forester_xml_names.split_xml_qname key
+      expand_xml_ident range1 @@ Forester_xml_names.split_xml_qname key
     in
     let value = expand_eff ~forest value in
     get_xml_attrs ~forest (acc @ [(qname, value)]) rest
   | rest -> (acc, rest)
 
 and get_arg_opt ~forest : Code.t -> _ = function
-  | {value = Group (Braces, arg); loc} :: rest ->
-    entered_range loc;
+  | {value = Group (Braces, arg); range} :: rest ->
+    entered_range range;
     (Some (expand_eff ~forest arg), rest)
   | rest -> (None, rest)
 
-and expand_ident loc path =
+and expand_ident range path : Syn.t =
   match Sc.resolve path with
   | None ->
     let visible = Sc.get_visible () in
-    [Range.{value = Syn.Unresolved_ident (visible, path); loc}]
+    [Range.{value = Syn.Unresolved_ident (visible, path); range}]
   | Some (Term x, _) ->
-    let relocate Range.{value; _} = Range.{value; loc} in
+    let relocate Range.{value; _} = Range.{value; range} in
     List.map relocate x
   | Some (Xmlns {xmlns; prefix}, _) ->
     let visible = Sc.get_visible () in
-    Reporter.fatal ?loc
-      ~extra_remarks:
-        [
-          Asai.Diagnostic.loctextf
-            "path %a resolved to xmlns:%s=\"%s\" instead of term" Sc.pp_path
-            path xmlns prefix;
-        ]
-      (Unresolved_identifier (visible, path))
+    let msg =
+      Format.asprintf "path %a resolved to xmlns:%s=\"%s\" instead of term"
+        Sc.pp_path path xmlns prefix
+    in
+    let _ = (visible, path) in
+    emit @@ Diagnostic.createf Error ~code:Unresolved_identifier "";
+    []
+(*"%s" msg*)
 (* TODO: This should be perhaps a different error *)
 
-and expand_xml_ident loc (prefix, uname) : Types.xml_qname =
+and expand_xml_ident range (prefix, uname) : T.xml_qname =
   match prefix with
-  | None -> {xmlns = None; prefix = ""; uname}
+  | None -> T.{xmlns = None; prefix = ""; uname}
   | Some prefix -> (
     match Sc.resolve ["xmlns"; prefix] with
-    | Some (Xmlns {xmlns; prefix}, _) -> {xmlns = Some xmlns; prefix; uname}
+    | Some (Xmlns {xmlns; prefix}, _) -> T.{xmlns = Some xmlns; prefix; uname}
     | _ ->
-      Reporter.fatal ?loc (Unresolved_xmlns prefix)
-        ~extra_remarks:
-          [
-            Asai.Diagnostic.loctextf "expected path `%s` to resolve to xmlns"
+      let _ = prefix in
+      let _ = range in
+      emit @@ Diagnostic.createf Error ~code:Unresolved_xmlns ~notes:[] "";
+      T.{xmlns = None; prefix; uname}
+      (*
+            Asai.Diagnostic.rangetextf "expected path `%s` to resolve to xmlns"
               prefix;
-            Asai.Diagnostic.loctextf
+            Asai.Diagnostic.rangetextf
               "You may fix this by defining an XML namespace:@.   \
                \\xmlns:%s{...}"
               prefix;
-          ])
+              *)
+    )
 
 and expand_method ~forest (key, body) = (key, expand_eff ~forest body)
 
-and expand_lambda ~forest loc (xs, body) =
+and expand_lambda ~forest range (xs, body) =
   let@ () = Sc.section [] in
   let xs =
     let@ strategy, x = List.map @~ xs in
     let var = Range.locate_opt None @@ Syn.Var x in
-    Sc.import_singleton [x] (Term [var], loc);
+    Sc.import_singleton [x] (Term [var], range);
     (strategy, x)
   in
-  Range.{value = Syn.Fun (xs, expand_eff ~forest body); loc}
+  Range.{value = Syn.Fun (xs, expand_eff ~forest body); range}
 
 let ignore_entered_range f x =
   let open Effect.Deep in
@@ -1083,29 +1095,17 @@ let initial_visible_trie : (Syn.resolver_data, Range.t option) Trie.t =
   Yuujinchou.Trie.of_seq builtins
 
 let expand_tree_inner ~forest (code : Tree.code) : Tree.syn =
-  let trace k =
-    match identity_to_uri code.identity with
-    | None -> k ()
-    | Some uri ->
-      let@ () = Reporter.tracef "when expanding tree %s" (URI.to_string uri) in
-      k ()
-  in
-  let@ () = trace in
   let@ () = Sc.section [] in
   let nodes = expand_eff ~forest code.nodes in
   let exports = Sc.get_export () in
   Tree.{nodes; identity = code.identity; code; units = exports}
 
-let expand_tree ~(forest : State.t) (code : Tree.code) :
-    Tree.syn * Reporter.Message.t Asai.Diagnostic.t list =
-  let diagnostics = ref [] in
-  let emit d = diagnostics := d :: !diagnostics in
-  let fatal d =
-    emit d;
-    ( Tree.{nodes = []; identity = code.identity; code; units = Trie.empty},
-      !diagnostics )
+let expand_tree ~(forest : State.t) (code : Tree.code) : Tree.syn * error list =
+  let result = ref None in
+  let errors =
+    let@ () = Collect_errors.run in
+    Sc.run ~init_visible:initial_visible_trie @@ fun () ->
+    let expanded_tree = ignore_entered_range (expand_tree_inner ~forest) code in
+    result := Some expanded_tree
   in
-  Reporter.run ~emit ~fatal @@ fun () ->
-  Sc.run ~init_visible:initial_visible_trie @@ fun () ->
-  let expanded_tree = ignore_entered_range (expand_tree_inner ~forest) code in
-  (expanded_tree, !diagnostics)
+  (Option.get !result, List.of_seq errors)

@@ -21,7 +21,7 @@ val create_tree :
   template:string option ->
   mode:[`Sequential | `Random] ->
   forest:State.t ->
-  string
+  string res
 
 val json_manifest : dev:bool -> forest:State.t -> string
 val complete : forest:State.t -> string -> (string * string) List.t

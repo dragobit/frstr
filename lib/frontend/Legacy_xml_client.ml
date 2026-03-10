@@ -4,11 +4,11 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *)
 
-open Forester_prelude
 open Forester_xml_names
 open Forester_core
 open Forester_compiler
 open State.Syntax
+open Message
 
 open struct
   module T = Types
@@ -50,10 +50,7 @@ type env = {
 let range ~env =
   let@ uri = Option.bind env.uri in
   let@ path = Option.map @~ State.source_path_of_uri uri env.forest in
-  let position =
-    Range.{source = `File path; offset = 0; start_of_line = 0; line_num = 0}
-  in
-  Range.make (position, position)
+  Range.initial (`File path)
 
 let render_xml_qname qname =
   match qname.prefix with
@@ -255,7 +252,9 @@ and render_resource_source source =
 and render_transclusion ~env (transclusion : T.transclusion) : P.node list =
   match State.get_content_of_transclusion ~forest:env.forest transclusion with
   | None ->
-    Reporter.fatal ?loc:(range ~env) (Resource_not_found transclusion.href)
+    let loc = range ~env in
+    let warning = Diagnostic.createf Warning ~code:Resource_not_found "" in
+    []
   | Some content -> render_content ~env content
 
 and render_link ~env (link : T.content T.link) : P.node list =
@@ -263,12 +262,18 @@ and render_link ~env (link : T.content T.link) : P.node list =
   let attrs =
     match article_opt with
     | None ->
-      begin if not env.in_backmatter then
-        match State.suggestion_for_uri link.href env.forest with
-        | Ok -> ()
-        | Not_found {suggestion} ->
-          Reporter.emit ?loc:(range ~env)
-          @@ Broken_link {uri = link.href; suggestion}
+      begin
+        Result.get_ok
+        @@
+        if not env.in_backmatter then
+          match State.suggestion_for_uri link.href env.forest with
+          | Ok -> ok ()
+          | Not_found {suggestion} ->
+            let _ = failwith "use suggestion" in
+            (*{uri = link.href; suggestion})*)
+            (*let loc = ?loc:(range ~env) in*)
+            error @@ Diagnostic.createf Error ~code:Broken_link ""
+        else ok ()
       end;
       [
         X.href "%s" @@ URI.to_string @@ route env.forest link.href;
@@ -323,7 +328,7 @@ and render_date ~env (date : Human_datetime.t) =
     let str =
       Format.asprintf "%a" Human_datetime.pp (Human_datetime.drop_time date)
     in
-    let uri = URI_scheme.named_uri ~base:config.url str in
+    let uri = URI.named_uri ~base:config.url str in
     match State.get_article ~forest:env.forest uri with
     | None -> X.null_
     | Some _ -> X.href "%s" @@ URI.to_string @@ route env.forest uri

@@ -5,24 +5,25 @@
  *)
 
 open Eio
+open Forester_core
 
 (* val ( / ) : ([> Fs.dir_ty ] as 'a) Path.t -> string -> 'a Path.t *)
 
 val path_of_dir :
-  env:< fs : ([> Fs.dir_ty] as 'a) Path.t ; .. > -> string -> 'a Path.t
+  env:< fs : ([> Fs.dir_ty] as 'a) Path.t ; .. > -> string -> 'a Path.t res
 
 val paths_of_dirs :
   env:< fs : ([> Fs.dir_ty] as 'a) Path.t ; .. > ->
   string list ->
-  'a Path.t list
+  error list * 'a Path.t list
 
 val path_of_file :
-  env:< fs : ([> Fs.dir_ty] as 'a) Path.t ; .. > -> string -> 'a Path.t
+  env:< fs : ([> Fs.dir_ty] as 'a) Path.t ; .. > -> string -> 'a Path.t res
 
 val paths_of_files :
   env:< fs : ([> Fs.dir_ty] as 'a) Path.t ; .. > ->
   string list ->
-  'a Path.t list
+  error list * 'a Path.t list
 
 val null_sink : unit -> Flow.sink_ty Resource.t
 
@@ -44,10 +45,10 @@ val run_process :
   unit
 
 val file_exists : [> Fs.dir_ty] Path.t -> bool
-val try_create_dir : cwd:[> Fs.dir_ty] Path.t -> string -> unit
+val try_create_dir : cwd:[> Fs.dir_ty] Path.t -> string -> unit res
 
 val try_create_file :
-  cwd:[> Fs.dir_ty] Path.t -> ?content:string -> string -> unit
+  cwd:[> Fs.dir_ty] Path.t -> ?content:string -> string -> unit res
 
 val copy_to_dir :
   env:< process_mgr : [> [> `Generic] Process.mgr_ty] Process.mgr ; .. > ->

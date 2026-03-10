@@ -51,7 +51,6 @@ val meta : std_tag
 val name : _ string_attr
 val tex : _ text_tag
 val display : _ string_attr
-val ref : void_tag
 val number_ : _ string_attr
 val img : void_tag
 val src : _ string_attr

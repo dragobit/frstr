@@ -26,7 +26,7 @@ let default ?(url = default_url) () : t =
     assets = [];
     foreign = [];
     url;
-    home = URI_scheme.named_uri ~base:url "index";
+    home = URI.named_uri ~base:url "index";
     theme = None;
   }
 

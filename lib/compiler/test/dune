@@ -4,6 +4,7 @@
 
 (tests
  (names
+  Test_errors
   Test_expansion
   Test_compiler
   Test_diagnostic_store
@@ -13,7 +14,6 @@
  (preprocess
   (pps ppx_deriving.show))
  (libraries
-  asai
   eio
   eio_main
   eio.core
@@ -23,6 +23,7 @@
   fmt
   lsp
   logs
+  grace
   logs.fmt
   yuujinchou
   ocamlgraph

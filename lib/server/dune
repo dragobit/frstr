@@ -30,4 +30,5 @@
   uri
   fmt
   spelll
-  yojson))
+  yojson
+  grace.ansi_renderer))

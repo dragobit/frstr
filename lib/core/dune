@@ -14,14 +14,18 @@
   forester.human_datetime
   datalog
   yuujinchou
-  asai
+  grace
+  grace.std
+  grace.ansi_renderer
+  fmt
   ocamlgraph
   bwd
   unix
   uri
   logs
   str
-  lsp)
+  lsp
+  algaeff)
  (public_name forester.core))
 
 (env

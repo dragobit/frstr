@@ -59,8 +59,6 @@
    (>= 1.1))
   (ptime
    (>= 1.1.0))
-  (asai
-   (>= 0.3.0))
   (yuujinchou
    (>= 5.2.0))
   (bwd
@@ -103,4 +101,6 @@
   (odoc
    (>= 2.4.4 :with-doc))
   (alcotest :with-test)
-  jsont))
+  jsont
+  (grace
+   (>= 0.3))))

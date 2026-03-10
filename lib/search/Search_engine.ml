@@ -4,7 +4,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *)
 
-open Forester_prelude
 open Forester_core
 open Forester_compiler
 open Forester_search
@@ -38,10 +37,7 @@ let ranked_search : ?fuzz:int -> State.t -> string -> (URI.t * float) list =
       uris
 
 let test_ranked (forest : State.t) =
-  let ranked_results =
-    Reporter.profile "Ranked search" @@ fun () ->
-    ranked_search ~fuzz:2 forest "hyprtext format"
-  in
+  let ranked_results = ranked_search ~fuzz:2 forest "hyprtext format" in
   Format.printf "got %i ranked results.@." (List.length ranked_results);
   List.iter
     (fun (uri, score) ->
@@ -52,10 +48,7 @@ let test_ranked (forest : State.t) =
 
 let test_search (forest : State.t) =
   let s = read_line () in
-  let results =
-    (* Reporter.profile "Searching" @@ fun () -> *)
-    Index.search ~fuzz:1 forest.search_index s
-  in
+  let results = Index.search ~fuzz:1 forest.search_index s in
   Format.printf "got %i results@." (List.length results)
 
 let main ~env () =
@@ -65,10 +58,7 @@ let main ~env () =
   let dev = true in
   let forest = Driver.batch_run ~env ~dev ~config in
   let articles = List.of_seq @@ State.get_all_articles forest in
-  let index =
-    (* Reporter.profile "Building index" @@ fun () -> *)
-    Index.create articles
-  in
+  let index = Index.create articles in
   let size = Obj.reachable_words @@ Obj.repr index in
   Format.printf "index size: %i@." size;
   let forest = {forest with search_index = index} in
@@ -78,5 +68,4 @@ let main ~env () =
 
 let () =
   let@ env = Eio_main.run in
-  let@ () = Forester_core.Reporter.easy_run in
   main ~env ()

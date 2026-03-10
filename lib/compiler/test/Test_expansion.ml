@@ -4,13 +4,13 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *)
 
-open Forester_prelude
 open Forester_core
 open Forester_compiler
 open Forester_test
 open Forester_lsp
 open Forester_frontend
 open Testables
+open Result.Syntax
 
 open struct
   module T = Types
@@ -32,9 +32,8 @@ let expand ~forest src =
   Expand.expand ~forest code
 
 let render ~forest expanded =
-  Result.map
-    (fun expanded ->
-      let Eval.{articles; _}, _ =
+  Result.bind expanded (fun expanded ->
+      let* Eval.{articles; _} =
         Eval.eval_tree ~config:(Config.default ())
           ~uri:(URI.of_string_exn "http://localhost/test")
           ~source_path:None expanded
@@ -59,11 +58,9 @@ let render ~forest expanded =
             Plain_text_client.string_of_content ~forest T.(article.mainmatter))
           articles
       in
-      String.concat "" rendered)
-    expanded
+      ok @@ String.concat "" rendered)
 
 let test_subtree ~env () =
-  let@ () = Reporter.easy_run in
   let forest = State.make ~env ~config ~dev:false () in
   let expanded =
     expand ~forest

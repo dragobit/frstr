@@ -9,6 +9,9 @@
 include Base
 (**@closed*)
 
+include Forester_prelude
+(**@closed*)
+
 module URI = URI
 module URI_scheme = URI_scheme
 module Config = Config
@@ -22,10 +25,6 @@ module Vertex = Vertex
 module Vertex_set = Vertex_set
 
 (** {1 Error handling}*)
-
-(** {2 Compiler diagnostics and other errors.}*)
-
-module Reporter = Reporter
 
 (** {2 Source locations}
     These are used by compiler diagnostics and the language server.*)
@@ -60,3 +59,5 @@ module Value = Value
 module Resolver = Resolver
 module Code = Code
 module Tree = Tree
+module Collect_errors = Collect_errors
+module Error = Error

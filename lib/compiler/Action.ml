@@ -26,7 +26,7 @@ type t =
   | Eval of URI.t
   | Query of (string, Vertex.t) Datalog_expr.query
   | Query_results of (Vertex_set.t[@opaque])
-  | Report_errors of ((Reporter.Message.t Asai.Diagnostic.t[@opaque]) list * t)
+  | Report_errors of ((Message.t Grace.Diagnostic.t[@opaque]) list * t)
   | Run_jobs of Job.job Range.located list
 [@@deriving show]
 

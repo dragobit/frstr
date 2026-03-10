@@ -4,9 +4,10 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *)
 
-open Forester_prelude
 open Forester_core
 open Forester_compiler
+open Message
+open Result.Syntax
 
 open struct
   module M = URI.Map
@@ -38,24 +39,21 @@ let create_tree ~env ~dest_dir ~prefix ~template ~mode ~(forest : State.t) =
   let body = Format.asprintf "\\date{%a}\n" Human_datetime.pp now in
   let create = `Exclusive 0o644 in
   (* If no dest_dir is passed, use the config *)
-  let dir =
+  let* dir =
     match dest_dir with
-    | Some dir -> dir
+    | Some dir -> ok dir
     | None -> (
       match forest.config.trees with
-      | dir :: _ -> dir
+      | dir :: _ -> ok dir
       | [] ->
-        Reporter.fatal Missing_argument
-          ~extra_remarks:
-            [
-              Asai.Diagnostic.loctext
-                "Unable to guess destination director for new tree; please \
-                 supply one.";
-            ])
+        error
+        @@ Diagnostic.createf Error ~code:Missing_argument
+             "Unable to guess destination director for new tree; please supply \
+              one.")
   in
   let path = EP.(env#fs / dir / fname) in
   EP.save ~create path @@ body ^ template_content;
-  EP.native_exn path
+  ok @@ EP.native_exn path
 
 let complete ~(forest : State.t) prefix : (string * string) List.t =
   let config = forest.config in
@@ -146,26 +144,27 @@ let outputs_for_json_blob_syndication ~(forest : State.t)
 
 let outputs_for_atom_feed_syndication ~(forest : State.t)
     (syndication : T.atom_feed_syndication) =
-  let atom_nodes =
+  let* atom_nodes =
     Atom_client.render_feed forest ~source_uri:syndication.source_uri
       ~feed_uri:syndication.feed_uri
   in
   let atom_content = Format.asprintf "%a" (P.pp_xml ~header:true) atom_nodes in
-  [(syndication.feed_uri, atom_content)]
+  ok [(syndication.feed_uri, atom_content)]
 
 let outputs_for_syndication ~(forest : State.t) = function
   | T.Json_blob syndication ->
-    outputs_for_json_blob_syndication ~forest syndication
+    ok @@ outputs_for_json_blob_syndication ~forest syndication
   | T.Atom_feed syndication ->
     outputs_for_atom_feed_syndication ~forest syndication
 
 let outputs_for_resource ~(forest : State.t) ~emit_legacy_xml
     (evaluated : Tree.evaluated) =
-  if not evaluated.route_locally then []
+  if not evaluated.route_locally then ok []
   else
     match evaluated.resource with
-    | T.Article article -> outputs_for_article ~forest ~emit_legacy_xml article
-    | T.Asset asset -> outputs_for_asset asset
+    | T.Article article ->
+      ok @@ outputs_for_article ~forest ~emit_legacy_xml article
+    | T.Asset asset -> ok @@ outputs_for_asset asset
     | T.Syndication syndication -> outputs_for_syndication ~forest syndication
 
 let uri_to_local_path ~(forest : State.t) uri =
@@ -191,17 +190,16 @@ let render_forest ~dev ~emit_legacy_xml ~(forest : State.t) : unit =
     List.cons [(home_route, home_content)]
     @@
     let@ resource =
-      Eio.Fiber.List.map ~max_fibers:40 @~ List.of_seq all_resources
+      Eio.Fiber.List.filter_map ~max_fibers:40 @~ List.of_seq all_resources
     in
-    let@ () = Reporter.easy_run in
-    outputs_for_resource ~forest ~emit_legacy_xml resource
+    let _ = failwith "we are dropping all errors here, handle them instead." in
+    Result.to_option @@ outputs_for_resource ~forest ~emit_legacy_xml resource
   in
   Logs.debug (fun m -> m "Writing %i files to output" (List.length jobs));
   begin
     (* Note: this part appears to be fast! *)
     let@ items = Eio.Fiber.List.iter ~max_fibers:20 @~ jobs in
     let@ (route : URI.t), content = List.iter @~ items in
-    let@ () = Reporter.easy_run in
     let path = EP.(cwd / output_dir_name / uri_to_local_path ~forest route) in
     Eio_util.ensure_context_of_path ~perm:0o755 path;
     EP.save ~create:(`Or_truncate 0o644) path content

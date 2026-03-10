@@ -9,32 +9,60 @@ open struct
   module L = Lsp.Types
 end
 
-module Loc = struct
-  let lsp_pos_of_pos (pos : Asai.Range.position) =
-    L.Position.create ~line:(pos.line_num - 1)
-      ~character:(pos.offset - pos.start_of_line)
+open Grace
 
-  let lsp_range_of_range (r : Asai.Range.t option) =
-    match r with
-    | Some r ->
-      let start, stop =
-        match Asai.Range.view r with
-        | `Range (start, stop) -> (start, stop)
-        | `End_of_file pos -> (pos, pos)
-      in
-      L.Range.create ~start:(lsp_pos_of_pos start) ~end_:(lsp_pos_of_pos stop)
-    | None ->
-      (* When we have a message without a location, we set it's location to the
-         start of the file, as we don't have any better choices. *)
-      let start_of_file = L.Position.create ~line:0 ~character:0 in
-      L.Range.create ~start:start_of_file ~end_:start_of_file
-end
+let lsp_pos_of_range (range : Range.t) : L.Position.t =
+  let source = Grace_source_reader.open_source @@ Range.source range in
+  let start, stop = Range.split range in
+  let start_line = Grace_source_reader.Line.of_byte_index source start in
+  let line = (start_line.idx :> int) in
+  let line_start = Grace_source_reader.Line.start start_line in
+  let character =
+    Grace_source_reader.(slicei source line_start start) |> String.length
+  in
+  L.Position.create ~line ~character
+
+let lsp_range_of_range (range : Range.t) : L.Range.t =
+  let source = Grace_source_reader.open_source @@ Range.source range in
+  let start, stop = Range.split range in
+
+  let start_line = Grace_source_reader.Line.of_byte_index source start in
+  let stop_line = Grace_source_reader.Line.of_byte_index source stop in
+
+  let start =
+    let line = (start_line.idx :> int) in
+    let line_start = Grace_source_reader.Line.start start_line in
+    let character =
+      Grace_source_reader.(slicei source line_start start) |> String.length
+    in
+    L.Position.create ~line ~character
+  in
+
+  let end_ =
+    let line = (stop_line.idx :> int) in
+    let line_start = Grace_source_reader.Line.start stop_line in
+    let character =
+      Grace_source_reader.(slicei source line_start stop) |> String.length
+    in
+    L.Position.create ~line ~character
+  in
+
+  L.Range.create ~start ~end_
+
+let location_of_range loc =
+  let source = Range.source loc in
+  match source with
+  | `String _ -> failwith "todo: source of string"
+  | `Reader _ -> failwith "todo: source of reader"
+  | `File path ->
+    let uri = Lsp.Uri.of_path path in
+    Option.some @@ L.Location.{range = lsp_range_of_range loc; uri}
 
 module Diagnostic = struct
-  let lsp_severity_of_severity :
-      Asai.Diagnostic.severity -> L.DiagnosticSeverity.t = function
-    | Hint -> Hint
-    | Info -> Information
+  let lsp_severity_of_severity : Diagnostic.Severity.t -> L.DiagnosticSeverity.t
+      = function
+    | Help -> Hint
+    | Note -> Information
     | Warning -> Warning
     | Error -> Error
     | Bug -> Error

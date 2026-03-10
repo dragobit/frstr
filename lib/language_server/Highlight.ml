@@ -5,7 +5,6 @@
  *
  *)
 
-open Forester_prelude
 open Forester_core
 open Forester_compiler
 
@@ -20,8 +19,9 @@ let compute (params : L.DocumentHighlightParams.t) =
     URI_scheme.lsp_uri_to_uri ~base:forest.config.url params.textDocument.uri
   in
   let@ tree = Option.map @~ State.get_code forest uri in
-  let@ Range.{loc; value} = List.map @~ tree.nodes in
-  let range = Lsp_shims.Loc.lsp_range_of_range loc in
+  let@ Range.{range; value} = List.filter_map @~ tree.nodes in
+  let@ range = Option.map @~ range in
+  let range = Lsp_shims.lsp_range_of_range range in
   let kind =
     match value with
     | Code.Text _ | Code.Verbatim _

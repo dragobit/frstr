@@ -4,7 +4,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *)
 
-open Forester_prelude
 open Forester_core
 open Forester_compiler
 open Forester_test
@@ -32,7 +31,6 @@ let test_batch_run ~env () =
   let forest, history =
     let@ path = with_test_forest ~raw_trees ~env ~config in
     Sys.chdir (Eio.Path.native_exn path);
-    let@ () = Reporter.easy_run in
     let forest = State.make ~env ~config ~dev:false () in
     Driver.run_with_history Load_all_configured_dirs forest
   in
@@ -50,23 +48,21 @@ let test_batch_run ~env () =
     history;
   Alcotest.(check @@ int)
     "no tree is unparsed" 0
-    (Seq.length (State.get_all_unparsed forest));
+    (Seq.length (State.get_all_unparsed ~forest));
   Alcotest.(check @@ int)
     "no tree is unexpanded" 0
-    (Seq.length (State.get_all_unexpanded forest));
+    (Seq.length (State.get_all_unexpanded ~forest));
   Alcotest.(check @@ int)
     "no tree is unevaluated" 0
-    (Seq.length (State.get_all_unevaluated forest));
+    (Seq.length (State.get_all_unevaluated ~forest));
   Alcotest.(check @@ int)
     "has correct number of articles" 8
     (Seq.length (State.get_all_articles forest))
 
 let test_includes_paths ~env () =
-  let@ () = Reporter.easy_run in
   let config = Config.default () in
   with_test_forest ~raw_trees ~env ~config (fun path ->
       Sys.chdir (Eio.Path.native_exn path);
-      let@ () = Reporter.easy_run in
       let forest, history =
         State.make ~env ~config ~dev:true ()
         |> Driver.run_with_history Load_all_configured_dirs
@@ -107,7 +103,6 @@ let test_reparsing ~env () =
   let@ tmp_path = with_test_forest ~raw_trees ~env ~config in
   Logs.app (fun m ->
       m "In temp dir %s" (Unix.realpath @@ Eio.Path.native_exn tmp_path));
-  let@ () = Reporter.easy_run in
   let forest =
     State.make ~env ~config ~dev:false ()
     |> Driver.run_until_done Load_all_configured_dirs
@@ -139,7 +134,6 @@ let test_reparsing ~env () =
     (Forest_graph.in_degree reparsed.import_graph vtx > 0)
 
 let test_omits_paths ~env () =
-  let@ () = Reporter.easy_run in
   let forest = Driver.batch_run ~env ~config ~dev:false in
   let path =
     match forest.@{URI.of_string_exn "http://forest.local/t8/"} with

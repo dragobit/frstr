@@ -4,10 +4,11 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *)
 
-open Forester_prelude
 open Forester_core
 open Tree
 open Forester_core
+open Grace
+open Message
 
 open struct
   module T = Types
@@ -20,13 +21,13 @@ type t = {
   dev: bool;
   config: Config.t;
   index: Tree.t URI.Tbl.t;
-  diagnostics: Reporter.Message.t Asai.Diagnostic.t list URI.Tbl.t;
+  diagnostics: Message.t Grace.Diagnostic.t list URI.Tbl.t;
   graphs: (module Forest_graphs.S);
   import_graph: Forest_graph.t;
   dependency_cache: Cache.t;
   resolver: string URI.Tbl.t;
   search_index: Forester_search.Index.t;
-  usages: (Tree.exports, URI.t Asai.Range.located) Hashtbl.t;
+  usages: (Tree.exports, URI.t Forester_core.Range.located) Hashtbl.t;
   history: Action.t list;
   hosts: (string, unit) Hashtbl.t;
   suggestions: URI.t URI.Tbl.t;
@@ -64,12 +65,9 @@ module Syntax = struct
     match state.={uri} with
     | None -> URI.Tbl.replace state.index uri tree
     | Some existing ->
-      let o1 = Tree.origin tree in
-      let o2 = Tree.origin existing in
-      if o1 <> o2 then begin
-        Reporter.emit (Duplicate_tree (o1, o2));
+      if Tree.origin tree <> Tree.origin existing then
+        let _ = Diagnostic.createf Error ~code:Duplicate_tree "" in
         URI.Tbl.replace state.index uri tree
-      end
       else URI.Tbl.replace state.index uri tree
   (* URI.Tbl.replace state.index uri item *)
 
@@ -78,20 +76,19 @@ module Syntax = struct
     Option.bind (URI.Tbl.find_opt state.index uri) Tree.get_units
 
   (* updating units*)
-  let ( ./{}<- ) state uri units =
-    let@ () = Reporter.tracef "when updating units for %a" URI.pp uri in
+  let ( ./{}<- ) state uri units : _ result =
     match URI.Tbl.find_opt state.index uri with
     | None ->
-      Reporter.fatal Internal_error
-        ~extra_remarks:
-          [Asai.Diagnostic.loctextf "Updating units: %a not found" URI.pp uri]
+      error
+      @@ Diagnostic.createf Error ~code:`Internal_error
+           "Updating units: %a not found" URI.pp uri
     | Some (Document _) | Some (Parsed _) ->
-      Reporter.fatal Internal_error
-        ~extra_remarks:
-          [Asai.Diagnostic.loctextf "%a has not been expanded yet" URI.pp uri]
+      error
+      @@ Diagnostic.createf Error ~code:`Internal_error
+           "%a has not been expanded yet" URI.pp uri
     | Some (Expanded expanded) ->
-      URI.Tbl.replace state.index uri (Expanded {expanded with units})
-    | Some (Resource _) -> ()
+      ok @@ URI.Tbl.replace state.index uri (Expanded {expanded with units})
+    | Some (Resource _) -> Ok ()
 
   (* ? for diagnostics*)
   let ( .?{} ) state uri =
@@ -116,20 +113,20 @@ let update_history ~forest action =
 let find_opt state uri = URI.Tbl.find_opt state.index uri
 let to_seq state = URI.Tbl.to_seq state.index
 
-let get_all_unparsed state =
-  state.index |> URI.Tbl.to_seq_values |> Seq.filter is_unparsed
+let get_all_unparsed ~forest =
+  forest.index |> URI.Tbl.to_seq_values |> Seq.filter is_unparsed
 
-let get_all_code state =
-  state.index |> URI.Tbl.to_seq_values |> Seq.filter_map to_code
+let get_all_code ~forest =
+  forest.index |> URI.Tbl.to_seq_values |> Seq.filter_map to_code
 
-let get_all_unexpanded state =
-  state.index |> URI.Tbl.to_seq_values |> Seq.filter is_unexpanded
+let get_all_unexpanded ~forest =
+  forest.index |> URI.Tbl.to_seq_values |> Seq.filter is_unexpanded
 
-let get_all_expanded state =
-  state.index |> URI.Tbl.to_seq_values |> Seq.filter_map to_syn
+let get_all_expanded ~forest =
+  forest.index |> URI.Tbl.to_seq_values |> Seq.filter_map to_syn
 
-let get_all_unevaluated state =
-  state.index |> URI.Tbl.to_seq_values |> Seq.filter is_unevaluated
+let get_all_unevaluated ~forest =
+  forest.index |> URI.Tbl.to_seq_values |> Seq.filter is_unevaluated
 
 let get_all_articles : t -> T.content T.article Seq.t =
  fun state -> state.index |> URI.Tbl.to_seq_values |> Seq.filter_map to_article
@@ -258,7 +255,7 @@ let suggestion_for_uri uri forest =
       ))
 
 let plant_resource ?(route_locally = true) ?(include_in_manifest = true)
-    resource forest =
+    resource ~forest =
   let module Graphs = (val forest.graphs) in
   Forest.analyse_resource forest.graphs resource;
   let@ uri = Option.iter @~ T.uri_for_resource resource in

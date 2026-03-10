@@ -5,22 +5,21 @@
  *)
 
 open Forester_core
-open Forester_prelude
 open Forester_compiler
 open Forester_test
 open Testables
 
+module type Source = sig
+  val v : Grace.Source.t
+end
+
+let source str = `String Grace.Source.{name = None; content = str}
+
 let parse_string str =
   let lexbuf = Lexing.from_string str in
-  let res = Parse.parse lexbuf in
+  let source = source str in
+  let res = Parse.parse source lexbuf in
   Result.map strip_code res
-
-let _test_parse_error_explanation src expect =
-  Alcotest.(check @@ result code string)
-    "" (Result.Error expect)
-    (parse_string src
-    |> Result.map_error (fun d ->
-        Asai.Diagnostic.string_of_text d.explanation.value))
 
 let raw_trees =
   [
@@ -28,23 +27,12 @@ let raw_trees =
     {path = "import_error.tree"; content = {|\import{nonexistent}|}};
   ]
 
-let check_diagnostic expect kont =
-  let fatal = fun d -> Alcotest.(check message) "" expect d.message in
-  let emit = Fun.const () in
-  Reporter.run ~fatal ~emit (fun () ->
-      kont ();
-      ())
-
 let () =
   let@ env = Eio_main.run in
   let config = Config.default () in
-  let _test () =
+  let test () =
     let@ tmp_dir = with_test_forest ~env ~raw_trees ~config in
     Sys.chdir (Eio.Path.native_exn tmp_dir);
-    let@ () =
-      check_diagnostic (Resource_not_found (URI.of_string_exn "asdf"))
-    in
-    let@ () = Reporter.easy_run in
     let forest = Driver.batch_run ~env ~config ~dev:false in
     Alcotest.(check @@ list action)
       ""
@@ -62,10 +50,8 @@ let () =
   in
   let open Alcotest in
   run "verify error reporting"
-    [ (* "parsing", *)
-      (* [ *)
-      (*   test_case "nonexistent tree" `Quick test; *)
-      (* ]; *)
+    [
+      ("parsing", [test_case "nonexistent tree" `Quick test]);
       (* "expanding", *)
       (* [ *)
       (* ]; *)
@@ -73,4 +59,5 @@ let () =
       (* [ *)
       (* ]; *)
       (* "driver", *)
-      (* []; *) ]
+      (* []; *)
+    ]

@@ -34,7 +34,6 @@
   forester.frontend
   forester.core
   logs.fmt
-  asai
   logs
   eio
   eio_main

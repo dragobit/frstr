@@ -5,7 +5,6 @@
  *
  *)
 
-open Forester_prelude
 open Forester_core
 open Forester_compiler
 
@@ -13,33 +12,27 @@ open struct
   module L = Lsp.Types
 
   let pp_path = Resolver.Scope.pp_path
+  let ( let* ) = Option.bind
 end
 
-let compute (params : L.DocumentSymbolParams.t) =
+let compute (params : L.DocumentSymbolParams.t) :
+    [> `DocumentSymbol of L.DocumentSymbol.t list] option =
   let uri = params.textDocument.uri in
   let Lsp_state.{forest; _} = Lsp_state.get () in
   match
     State.get_code forest
     @@ URI_scheme.lsp_uri_to_uri ~base:forest.config.url uri
   with
-  | None ->
-    URI.Tbl.iter
-      (fun uri _ -> Logs.debug (fun m -> m "%a" URI.pp uri))
-      forest.index;
-    Logs.debug (fun m -> m "%s" (Lsp.Uri.to_string uri));
-    Logs.debug (fun m ->
-        m "%a" URI.pp (URI_scheme.lsp_uri_to_uri ~base:forest.config.url uri));
-    assert false
+  | None -> assert false
   | Some {nodes; _} ->
-    let symbols =
-      let@ {loc; value} = List.filter_map @~ nodes in
+    let symbols : L.DocumentSymbol.t list =
+      let@ {range; value} = List.filter_map @~ nodes in
       let open Code in
-      let range = Lsp_shims.Loc.lsp_range_of_range loc in
+      let* range = Option.map Lsp_shims.lsp_range_of_range range in
       let selectionRange = range in
       match value with
       | Subtree (addr, _) ->
         let name = Option.value ~default:"anonymous" addr in
-        let range = Lsp_shims.Loc.lsp_range_of_range loc in
         (* TODO: What should the symbol kind of a subtree be? *)
         Option.some
         @@ L.DocumentSymbol.create ~name ~range ~selectionRange ~kind:Namespace

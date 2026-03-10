@@ -1,4 +1,3 @@
-open Forester_prelude
 open Forester_core
 open Forester_frontend
 open Forester_compiler
@@ -14,7 +13,6 @@ let index : Tree.t URI.Tbl.t = URI.Tbl.create 100
 let () =
   Logs.set_reporter (Logs_fmt.reporter ());
   let@ env = Eio_main.run in
-  let@ () = Reporter.easy_run in
   let dev = true in
   let config = Config.(default ~url:docs_url) () in
   let init = State.make ~env ~config ~dev ~index () in

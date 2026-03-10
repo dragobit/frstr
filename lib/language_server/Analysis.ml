@@ -5,7 +5,6 @@
  *
  *)
 
-open Forester_prelude
 open Forester_compiler
 open Forester_core
 
@@ -31,7 +30,7 @@ let paths_in_bindings = List.map (fun (_, x) -> [x])
 
 (* This function should not descend into the nodes!*)
 let paths : Code.node Range.located -> _ = function
-  | {value; loc} -> (
+  | {value; range} -> (
     match value with
     | Ident path
     | Open path
@@ -40,38 +39,37 @@ let paths : Code.node Range.located -> _ = function
     | Get path
     | Alloc path
     | Namespace (path, _) ->
-      Some ([path], loc)
+      Some ([path], range)
     | Def (path, bindings, _) | Let (path, bindings, _) ->
-      Some (path :: paths_in_bindings bindings, loc)
+      Some (path :: paths_in_bindings bindings, range)
     | Patch {self; _} | Object {self; _} ->
-      Option.map (fun x -> ([[x]], loc)) self
-    | Fun (bindings, _) -> Some (paths_in_bindings bindings, loc)
+      Option.map (fun x -> ([[x]], range)) self
+    | Fun (bindings, _) -> Some (paths_in_bindings bindings, range)
     | Subtree _ | Group _ | Scope _ | Math _ | Dx_sequent _ | Dx_const_uri _
     | Dx_const_content _ | Dx_query _ | Dx_prop _ | Text _ | Verbatim _
     | Hash_ident _ | Xml_ident _ | Call _ | Import _ | Decl_xmlns _ | Dx_var _
     | Comment _ | Error _ ->
       None)
 
-let extract_addr (node : Code.node Range.located) =
-  match node.value with
+let extract_addr ({value; range} : Code.node Range.located) =
+  match value with
   | Group (Braces, [{value = Text addr; _}])
   | Group (Parens, [{value = Text addr; _}])
   | Text addr (* SEEEMS DODGY!! *)
   | Import (_, addr) ->
-    Some Range.{value = addr; loc = node.loc}
-  | Subtree (addr, _) ->
-    Option.map (fun s -> Range.{value = s; loc = node.loc}) addr
+    Some Range.{value = addr; range}
+  | Subtree (addr, _) -> Option.map (fun s -> Range.{value = s; range}) addr
   | _ -> None
 
 let rec analyse (node : Code.node Range.located) =
   begin
-    let@ {value; loc} = Option.iter @~ extract_addr node in
-    S.yield {value = Item.addr value; loc}
+    let@ {value; range} = Option.iter @~ extract_addr node in
+    S.yield {value = Item.addr value; range}
   end;
   begin
-    let@ paths, loc = Option.iter @~ paths node in
+    let@ paths, range = Option.iter @~ paths node in
     let@ path = List.iter @~ paths in
-    S.yield {value = Item.path path; loc}
+    S.yield {value = Item.path path; range}
   end;
   let children = Code.children node in
   List.iter analyse children
@@ -80,6 +78,17 @@ let analyse_syntax nodes =
   let@ () = S.run in
   List.iter analyse nodes
 
+let contains ~(position : L.Position.t) (loc : Range.t option) =
+  Option.value ~default:false
+  @@
+  let@ loc = Option.map @~ loc in
+  let offset = Grace.Byte_index.of_int position.character in
+  let index =
+    Grace.Byte_index.(add (of_int position.line) (diff offset initial))
+  in
+  Range.contains loc index
+
+(*
 let contains =
  fun ~(position : Lsp.Types.Position.t) (loc : Range.t option) ->
   let L.Position.{line = cursor_line; character = cursor_character} =
@@ -87,8 +96,8 @@ let contains =
   in
   match loc with
   | Some loc -> begin
-    match Range.view loc with
-    | `Range (start, end_) ->
+    match Range.split loc with
+    | start, end_ ->
       let start_pos = Lsp_shims.Loc.lsp_pos_of_pos start in
       let end_pos = Lsp_shims.Loc.lsp_pos_of_pos end_ in
       let at_or_after_start =
@@ -104,6 +113,7 @@ let contains =
     | _ -> false
   end
   | None -> false
+  *)
 
 let rec node_at : type a.
     position:L.Position.t ->
@@ -111,7 +121,9 @@ let rec node_at : type a.
     a Range.located list ->
     a Range.located option =
  fun ~position ~children code ->
-  match List.find_opt (fun Range.{loc; _} -> contains ~position loc) code with
+  match
+    List.find_opt (fun Range.{range; _} -> contains ~position range) code
+  with
   | None -> None
   | Some n -> (
     match (node_at ~position ~children) (children n) with
@@ -121,17 +133,17 @@ let rec node_at : type a.
 let get_enclosing_code_group ~position tree =
   let rec go ~position nodes =
     match
-      List.find_opt (fun Range.{loc; _} -> contains ~position loc) nodes
+      List.find_opt (fun Range.{range; _} -> contains ~position range) nodes
     with
     | None -> None
-    | Some n -> (
-      match n.value with
+    | Some ({value; range} as node) -> (
+      match value with
       | Code.Group (delim, t) -> begin
         match go ~position t with
-        | None -> Some Asai.Range.{value = (delim, t); loc = n.loc}
+        | None -> Some Range.{value = (delim, t); range}
         | Some t -> Some t
       end
-      | _ -> (go ~position) (Code.children n))
+      | _ -> (go ~position) (Code.children node))
   in
   match Tree.to_code tree with
   | None -> None
@@ -140,17 +152,17 @@ let get_enclosing_code_group ~position tree =
 let get_enclosing_syn_group ~position tree =
   let rec go ~position nodes =
     match
-      List.find_opt (fun Range.{loc; _} -> contains ~position loc) nodes
+      List.find_opt (fun Range.{range; _} -> contains ~position range) nodes
     with
     | None -> None
-    | Some n -> (
-      match n.value with
+    | Some ({value; range} as node) -> (
+      match value with
       | Syn.Group (delim, children) -> begin
         match go ~position children with
-        | None -> Some Asai.Range.{value = (delim, children); loc = n.loc}
+        | None -> Some Range.{value = (delim, children); range}
         | Some t -> Some t
       end
-      | _ -> go ~position (Syn.children n))
+      | _ -> go ~position (Syn.children node))
   in
   match Tree.to_syn tree with
   | None -> None
@@ -162,20 +174,13 @@ let enclosing_group_start ~position
     (tree : Tree.t) =
   match enclosing_group ~position tree with
   | None -> Some position
-  | Some {loc; value = _} ->
-    let start =
-      Option.map (function
-        | `Range (start, _) -> start
-        | `End_of_file pos -> pos)
-      @@ Option.map Range.view loc
-    in
-    Option.map Lsp_shims.Loc.lsp_pos_of_pos start
+  | Some {range; value = _} -> Option.map Lsp_shims.lsp_pos_of_range range
 
 let find_with_prev ~position =
   let rec go prev = function
     | [] -> None
     | x :: xs ->
-      if contains ~position Asai.Range.(x.loc) then Some (prev, x)
+      if contains ~position Range.(x.range) then Some (prev, x)
       else go (Some x) xs
   in
   go None

@@ -3,6 +3,7 @@
 ;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (env
+  (dev (flags (:standard -warn-error -A -w -21 -w -20)))
  (static
   (link_flags
    (-ccopt -static))))

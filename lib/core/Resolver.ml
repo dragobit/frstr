@@ -6,7 +6,7 @@
 
 module P = struct
   type data = Syn.resolver_data
-  type tag = Asai.Range.t option
+  type tag = Grace.Range.t option
   type hook = unit (* for modifier hooks; unused here *)
   type context = unit (* for advanced printing and reporting; unused here *)
 end
@@ -38,8 +38,7 @@ module Scope = struct
     Format.(
       pp_print_seq
         (pp_print_pair Trie.pp_path
-           (pp_print_pair Syn.pp_resolver_data
-              (pp_print_option Asai.Range.dump))))
+           (pp_print_pair Syn.pp_resolver_data (pp_print_option Grace.Range.pp))))
 end
 
 module Lang = Yuujinchou.Language

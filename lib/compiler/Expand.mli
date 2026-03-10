@@ -22,9 +22,7 @@ end
 val expand : forest:State.t -> Code.t -> Syn.t
 
 val expand_tree :
-  forest:State.t ->
-  Tree.code ->
-  Tree.syn * Reporter.Message.t Asai.Diagnostic.t list
+  forest:State.t -> Tree.code -> Tree.syn * Message.t Grace.Diagnostic.t list
 
 type 'a Effect.t += Entered_range : Range.t option -> unit Effect.t
 

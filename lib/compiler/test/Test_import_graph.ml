@@ -6,7 +6,6 @@
 
 open Forester_core
 open Forester_compiler
-open Forester_prelude
 open Forester_test
 open Testables
 
@@ -15,7 +14,7 @@ open struct
 end
 
 let config = {(Config.default ()) with trees = ["imports"]}
-let mk_vertex v = T.Uri_vertex (URI_scheme.named_uri ~base:config.url v)
+let mk_vertex v = T.Uri_vertex (URI.named_uri ~base:config.url v)
 let has_edge g v w = Forest_graph.mem_edge g (mk_vertex v) (mk_vertex w)
 
 (*
@@ -61,7 +60,6 @@ let raw_trees =
   ]
 
 let test_import_graph ~env () =
-  let@ () = Reporter.easy_run in
   let@ tmp_dir = with_test_forest ~env ~config ~raw_trees in
   Sys.chdir (Eio.Path.native_exn tmp_dir);
   let forest, history =

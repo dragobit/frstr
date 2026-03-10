@@ -4,7 +4,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *)
 
-open Forester_prelude
 open Forester_core
 open Forester_compiler
 
@@ -13,18 +12,18 @@ open struct
 end
 
 let rec strip_syn (syn : Syn.t) : Syn.t =
-  let@ Asai.Range.{value; _} = List.map @~ syn in
-  Asai.Range.{value = Syn.map strip_syn value; loc = None}
+  let@ {value; _} = List.map @~ syn in
+  Range.{value = Syn.map strip_syn value; range = None}
 
 let rec strip_code (code : Code.t) : Code.t =
-  let@ Asai.Range.{value; _} = List.map @~ code in
-  Asai.Range.{value = Code.map strip_code value; loc = None}
+  let@ Range.{value; _} = List.map @~ code in
+  Range.{value = Code.map strip_code value; range = None}
 
 type raw_tree = {path: string; content: string}
 
 let parse_string str =
   let lexbuf = Lexing.from_string str in
-  Parse.parse lexbuf
+  Parse.parse (`String {content = str; name = None}) lexbuf
 
 let parse_string_no_loc str = Result.map strip_code @@ parse_string str
 
@@ -88,12 +87,11 @@ type test_env = {
 let find_tree ~env addr =
   let dirs = env.dirs in
   Eio.Path.native_exn @@ Option.get @@ Dir_scanner.find_tree dirs
-  @@ URI_scheme.named_uri ~base:env.config.url addr
+  @@ URI.named_uri ~base:env.config.url addr
 
 let find_doc (env : test_env) addr : L.TextDocumentIdentifier.t =
   let path =
     Eio.Path.native_exn @@ Option.get
-    @@ Dir_scanner.find_tree env.dirs
-         (URI_scheme.named_uri ~base:env.config.url addr)
+    @@ Dir_scanner.find_tree env.dirs (URI.named_uri ~base:env.config.url addr)
   in
   {uri = Lsp.Uri.of_path path}

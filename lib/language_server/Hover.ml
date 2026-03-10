@@ -5,11 +5,11 @@
  *
  *)
 
-open Forester_prelude
 open Forester_core
 open Forester_compiler
 open Forester_frontend
 open Forester_search
+open Message
 open State.Syntax
 
 open struct
@@ -30,17 +30,17 @@ let compute ({position; textDocument; _} : L.HoverParams.t) =
     @~
     match forest.={uri} with
     | None ->
-      Reporter.fatal Internal_error
-        ~extra_remarks:
-          [Asai.Diagnostic.loctextf "%a is not in the index" URI.pp uri]
+      assert false
+      (*error
+      @@ Diagnostic.createf Error ~code:Internal_error "%a is not in the index"
+           URI.pp uri
+           *)
     | Some tree -> (
       let* {nodes; _} = Tree.to_code tree in
       let* node = Analysis.node_at_code ~position nodes in
       let tree_under_cursor =
         let* {value = addr; _} = Analysis.extract_addr node in
-        let uri_under_cursor =
-          URI_scheme.named_uri ~base:forest.config.url addr
-        in
+        let uri_under_cursor = URI.named_uri ~base:forest.config.url addr in
         State.get_article ~forest uri_under_cursor
       in
       match tree_under_cursor with

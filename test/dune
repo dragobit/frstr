@@ -20,7 +20,8 @@
   eio
   eio_main
   eio.unix
-  asai
+  grace
+  grace.ansi_renderer
   bwd
   fmt
   lsp

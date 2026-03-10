@@ -5,7 +5,6 @@
  *
  *)
 
-open Forester_prelude
 open Forester_core
 open Forester_compiler
 open Forester_frontend
@@ -17,27 +16,17 @@ open struct
   let ( let* ) = Option.bind
 end
 
-let location_of_range loc =
-  let* view = Option.map Range.view loc in
-  match view with
-  | `End_of_file {source; _} | `Range ({source; _}, _) -> (
-    match source with
-    | `String _ | `File "" -> None
-    | `File path ->
-      let uri = Lsp.Uri.of_path path in
-      Option.some
-      @@ L.Location.{range = Lsp_shims.Loc.lsp_range_of_range loc; uri})
-
 let exports_to_symbols (exports : Tree.exports) =
   let@ path, (data, range) =
     List.filter_map @~ List.of_seq @@ Trie.to_seq exports
   in
-  let@ location = Option.map @~ location_of_range range in
+  let* location = Option.bind range Lsp_shims.location_of_range in
   match data with
   | Xmlns _ ->
-    L.SymbolInformation.create ~kind:Namespace ~location
-      ~name:(Format.asprintf "%a" Resolver.Scope.pp_path path)
-      ()
+    Some
+      (L.SymbolInformation.create ~kind:Namespace ~location
+         ~name:(Format.asprintf "%a" Resolver.Scope.pp_path path)
+         ())
   | Term syn ->
     let kind =
       match (List.hd syn).value with
@@ -70,9 +59,10 @@ let exports_to_symbols (exports : Tree.exports) =
       | Syn.Syndicate_query_as_json_blob | Syn.Current_tree ->
         Constant
     in
-    L.SymbolInformation.create ~kind ~location
-      ~name:(Format.asprintf "%a" Resolver.Scope.pp_path path)
-      ()
+    Some
+      (L.SymbolInformation.create ~kind ~location
+         ~name:(Format.asprintf "%a" Resolver.Scope.pp_path path)
+         ())
 
 let contains_substring_case_insensitive ~pattern text =
   let text = String.lowercase_ascii text

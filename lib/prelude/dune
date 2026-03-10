@@ -6,7 +6,7 @@
  (name Forester_prelude)
  (instrumentation
   (backend bisect_ppx))
- (libraries uucp bwd)
+ (libraries uucp bwd grace)
  (preprocess
-  (pps ppx_repr))
+  (pps ppx_repr ppx_deriving.show))
  (public_name forester.prelude))

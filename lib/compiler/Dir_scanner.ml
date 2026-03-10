@@ -4,7 +4,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *)
 
-open Forester_prelude
 open Forester_core
 module EP = Eio.Path
 
@@ -39,6 +38,10 @@ let matching_basename str fp =
   match EP.split fp with
   | None -> false
   | Some (_, basename) -> is_tree fp && Filename.chop_extension basename = str
+
+let scan_directory path =
+  let@ () = S.run in
+  process_dir is_tree path
 
 let scan_directories dirs =
   let@ () = S.run in

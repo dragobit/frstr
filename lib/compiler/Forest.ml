@@ -4,7 +4,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *)
 
-open Forester_prelude
 open Forester_core
 
 open struct
@@ -27,8 +26,6 @@ let execute_datalog_script graphs script =
 
 let run_datalog_query (graphs : env) (q : (string, Vertex.t) Dx.query) :
     Vertex_set.t =
-  let@ () = Reporter.trace "when running query" in
-  (* TODO: See above *)
   let () = execute_datalog_script graphs Builtin_relation.axioms in
   let module Graphs = (val graphs) in
   Datalog_eval.run_query Graphs.dl_db q

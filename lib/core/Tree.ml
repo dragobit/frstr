@@ -4,13 +4,16 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *)
 
+open Grace
+open Forester_prelude
+
 open struct
   module T = Types
   module R = Resolver
   include Base
 end
 
-type exports = (R.P.data, Asai.Range.t option) Trie.t
+type exports = (R.P.data, Grace.Range.t option) Trie.t
 
 type code = {
   nodes: Code.t;
@@ -59,19 +62,7 @@ let show_phase = function
   | Expanded _ -> "expanded"
   | Resource _ -> "resource"
 
-(* let get_uri ~base = fun t ->
-  let of_lsp_uri doc = Some (URI_scheme.lsp_uri_to_uri ~base (Lsp.Text_document.documentUri doc)) in
-  let uri_opt =
-    match t with
-    | Document doc -> of_lsp_uri doc
-    | Resource {tree; _} -> T.uri_for_resource tree
-    | Expanded {identity; _}
-    | Parsed {identity; _} ->
-      identity_to_uri identity
-  in
-  match uri_opt with
-  | Some uri -> uri
-  | None -> Reporter.fatal Internal_error ~extra_remarks: [Asai.Diagnostic.loctext "tried to get URI of an anonymous resource"] *)
+let of_lsp_uri ~base uri = URI_scheme.lsp_uri_to_uri ~base uri
 
 (* IDK if subtrees should resolve to their parent document*)
 let to_doc : t -> Lsp.Text_document.t option = function
@@ -155,24 +146,19 @@ let is_asset = function
   | Resource {resource; _} -> (
     match resource with T.Asset _ -> true | _ -> false)
 
-let update_units : t -> exports -> t =
+let update_units : t -> exports -> (t, [`Internal_error] Diagnostic.t) result =
  fun item units ->
   match item with
   | Document _ | Parsed _ ->
-    Reporter.fatal Internal_error
-      ~extra_remarks:
-        [
-          Asai.Diagnostic.loctext
-            "can't update units for this item. It has not been expanded yet";
-        ]
-  | Expanded e -> Expanded {e with units}
+    error
+    @@ Diagnostic.createf Error ~code:`Internal_error
+         "can't update units for this item. It has not been expanded yet"
+  | Expanded e -> ok @@ Expanded {e with units}
   | Resource ({expanded; _} as e) -> (
     match expanded with
     | None ->
-      Reporter.fatal Internal_error
-        ~extra_remarks:
-          [
-            Asai.Diagnostic.loctext
-              "can't update units for this item. It is not a tree.";
-          ]
-    | Some expanded -> Resource {e with expanded = Some {expanded with units}})
+      error
+      @@ Diagnostic.createf Error ~code:`Internal_error
+           "can't update units for this item. It is not a tree."
+    | Some expanded ->
+      ok @@ Resource {e with expanded = Some {expanded with units}})

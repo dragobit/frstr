@@ -6,7 +6,6 @@
 
 open Forester_core
 open Forester_compiler
-open Forester_prelude
 open Forester_frontend
 
 open struct

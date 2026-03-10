@@ -60,7 +60,6 @@ let name fmt = string_attr "name" fmt
 let tex attrs = f_text_tag ~raw:true "tex" attrs
 let display fmt = string_attr "display" fmt
 let title_ fmt = string_attr "title" fmt
-let ref = f_void_tag "ref"
 let number_ fmt = string_attr "number" fmt
 let img = html_void_tag "img"
 let src fmt = string_attr "src" fmt

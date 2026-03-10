@@ -5,64 +5,42 @@
  *
  *)
 
-open Forester_prelude
 open Forester_core
 
-(* TODO: remove this in favor of https://github.com/ocaml/ocaml/pull/13760 *)
-let edit_distance ~cutoff x y =
-  let len_x, len_y = (String.length x, String.length y) in
-  let grid = Array.make_matrix (len_x + 1) (len_y + 1) 0 in
-  for i = 1 to len_x do
-    grid.(i).(0) <- i
-  done;
-  for j = 1 to len_y do
-    grid.(0).(j) <- j
-  done;
-  for j = 1 to len_y do
-    for i = 1 to len_x do
-      let cost = if x.[i - 1] = y.[j - 1] then 0 else 1 in
-      let k = Int.min (grid.(i - 1).(j) + 1) (grid.(i).(j - 1) + 1) in
-      grid.(i).(j) <- Int.min k (grid.(i - 1).(j - 1) + cost)
-    done
-  done;
-  let result = grid.(len_x).(len_y) in
-  if result > cutoff then None else Some result
-
-let suggestions ?prefix ~(cutoff : int) (p : Trie.bwd_path) :
+let suggestions ?prefix ~(limit : int) (p : Trie.bwd_path) :
     ('data, 'tag) Trie.t -> ('data, int) Trie.t =
   let compare p d =
-    edit_distance ~cutoff
+    String.edit_distance ~limit
       (String.concat "" (Bwd.to_list p))
       (String.concat "" (Bwd.to_list d))
   in
   Trie.filter_map ?prefix @@ fun q (data, _) ->
-  let@ i = Option.bind @@ compare p q in
-  if i > cutoff then None else Some (data, i)
+  let i = compare p q in
+  if i > limit then None else Some (data, i)
 
 let suggestions ~visible path =
-  suggestions ~cutoff:2 (Bwd.of_list path) visible
+  suggestions ~limit:2 (Bwd.of_list path) visible
   |> Trie.to_seq
   |> Seq.map (fun (path, (data, distance)) -> (path, data, distance))
   |> List.of_seq
   |> List.sort (fun (_, _, a) (_, _, b) -> Int.compare a b)
 
-let create_suggestions ~visible path =
+let create_suggestions ~visible path : Diagnostic.Message.t list =
   let suggestions = suggestions ~visible path in
   let extra_remarks =
     if List.length suggestions > 0 then
       let path, data, _ = List.hd suggestions in
       let location_hint =
         match data with
-        | Syn.Term ({loc = Some loc; _} :: _) -> begin
-          match Range.view loc with
-          | `End_of_file {source; _} | `Range ({source; _}, _) -> (
-            match Range.title source with
-            | Some string -> [Asai.Diagnostic.loctextf "defined in %s" string]
-            | _ -> [])
+        | Syn.Term ({range = Some range; _} :: _) -> begin
+          match Range.source range with
+          | `File name | `Reader {name = Some name; _} ->
+            [Diagnostic.Message.createf "defined in %s" name]
+          | _ -> []
         end
         | _ -> []
       in
-      [Asai.Diagnostic.loctextf "Did you mean %a?" Trie.pp_path path]
+      [Diagnostic.Message.createf "Did you mean %a?" Trie.pp_path path]
       @ location_hint
     else []
   in

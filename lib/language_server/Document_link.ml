@@ -5,7 +5,6 @@
  *
  *)
 
-open Forester_prelude
 open Forester_core
 open Forester_frontend
 open Forester_compiler
@@ -32,14 +31,15 @@ let compute (params : L.DocumentLinkParams.t) =
     match Option.bind forest.={uri} Tree.to_code with
     | None -> []
     | Some tree -> (
-      let@ node = List.filter_map @~ tree.nodes in
-      match Range.(node.value) with
+      let@ Range.{range; value} = List.filter_map @~ tree.nodes in
+      match value with
       | Code.Group (Squares, [{value = Text addr; _}])
       | Code.Group (Parens, [{value = Text addr; _}])
       | Code.Group (Braces, [{value = Text addr; _}]) ->
         (* TODO: Need to analyse syn *)
-        let range = Lsp_shims.Loc.lsp_range_of_range node.loc in
-        let uri = URI_scheme.named_uri ~base:config.url addr in
+        let* range = range in
+        let range = Lsp_shims.lsp_range_of_range range in
+        let uri = URI.named_uri ~base:config.url addr in
         let* target =
           Option.map Lsp.Uri.of_path @@ URI.Tbl.find_opt forest.resolver uri
         in

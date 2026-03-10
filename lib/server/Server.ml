@@ -4,7 +4,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *)
 
-open Forester_prelude
 open Forester_core
 open Forester_compiler
 open Forester_frontend
@@ -75,7 +74,7 @@ let static_handler ~env : Router.static -> Cohttp_eio.Server.response =
   respond_string ~headers ~status:`OK ~body ()
 
 let tree_handler ~(forest : State.t) ~request_headers uri =
-  let href = URI_scheme.named_uri ~base:forest.config.url uri in
+  let href = URI.named_uri ~base:forest.config.url uri in
   let htmx = Option.is_some @@ Http.Header.get request_headers "Hx-Request" in
   let env =
     Html_client.
@@ -193,10 +192,14 @@ let config_handler ~env request_headers request_body forest =
          the user enters ~/forest/forest.toml *)
       match Config_parser.parse_forest_config_file filename with
       | Error exn ->
-        let error = Format.asprintf "%a" Eio.Exn.pp exn in
+        let error =
+          Format.asprintf "%a@."
+            Grace_ansi_renderer.(
+              pp_diagnostic ?config:None ?code_to_string:None)
+            exn
+        in
         (H.div [] [P.txt "%s" error], `OK)
       | Ok config ->
-        let@ () = Reporter.easy_run in
         let f = Driver.batch_run ~env ~config ~dev:true in
         forest := Some f;
         let home =

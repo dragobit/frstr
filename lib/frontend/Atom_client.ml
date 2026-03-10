@@ -4,9 +4,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *)
 
-open Forester_prelude
 open Forester_core
 open Forester_compiler
+open Message
 
 open struct
   module T = Types
@@ -146,9 +146,11 @@ let render_entry ~(forest : State.t) ?(scope : URI.t option)
     ]
 
 let render_feed (forest : State.t) ~(source_uri : URI.t) ~(feed_uri : URI.t) :
-    P.node =
+    P.node res =
   match State.get_article ~forest source_uri with
-  | None -> Reporter.fatal @@ Resource_not_found source_uri
+  | None ->
+    let _ = source_uri in
+    error @@ Diagnostic.createf Error ~code:Resource_not_found ""
   | Some blog ->
     let articles = get_embedded_articles forest blog in
     let all_dates =
@@ -156,17 +158,18 @@ let render_feed (forest : State.t) ~(source_uri : URI.t) ~(feed_uri : URI.t) :
       article.frontmatter.dates
     in
     let blog_uri_string = URI.to_string source_uri in
-    A.feed []
-      [
-        render_attributions forest blog.frontmatter.uri
-          blog.frontmatter.attributions;
-        render_updated_date all_dates;
-        render_title forest blog.frontmatter;
-        A.id [] "%s" blog_uri_string;
-        A.link [A.rel "alternate"; A.href "%s" blog_uri_string];
-        A.link [A.rel "self"; A.href "%s" @@ URI.to_string feed_uri];
-        (A.null
-        @@
-        let@ article = List.map @~ articles in
-        render_entry ~forest ~scope:source_uri article);
-      ]
+    ok
+    @@ A.feed []
+         [
+           render_attributions forest blog.frontmatter.uri
+             blog.frontmatter.attributions;
+           render_updated_date all_dates;
+           render_title forest blog.frontmatter;
+           A.id [] "%s" blog_uri_string;
+           A.link [A.rel "alternate"; A.href "%s" blog_uri_string];
+           A.link [A.rel "self"; A.href "%s" @@ URI.to_string feed_uri];
+           (A.null
+           @@
+           let@ article = List.map @~ articles in
+           render_entry ~forest ~scope:source_uri article);
+         ]

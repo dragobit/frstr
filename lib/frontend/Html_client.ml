@@ -4,10 +4,10 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *)
 
-open Forester_prelude
 open Forester_core
 open Forester_compiler
 open Forester_xml_names
+open Message
 open State.Syntax
 open Templates
 open Combinators
@@ -97,7 +97,7 @@ let render_date ~env (date : Human_datetime.t) =
     let str =
       Format.asprintf "%a" Human_datetime.pp (Human_datetime.drop_time date)
     in
-    let uri = URI_scheme.named_uri ~base:env.forest.config.url str in
+    let uri = URI.named_uri ~base:env.forest.config.url str in
     match State.get_article ~forest:env.forest uri with
     | None -> None
     | Some _ -> Some (H.href "%s" @@ route ~env uri)
@@ -202,7 +202,9 @@ let rec render_control : type a. env:env -> a client =
    fun ~env -> function
      | Transclusion t -> begin
        match State.get_content_of_transclusion ~forest:env.forest t with
-       | None -> Reporter.fatal (Resource_not_found t.href)
+       | None ->
+         let warning = Diagnostic.createf Warning ~code:Resource_not_found "" in
+         H.null []
        | Some content -> H.null @@ render_content ~env content
      end
      | Link link -> render_link ~env link

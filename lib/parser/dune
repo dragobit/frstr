@@ -5,9 +5,15 @@
 (ocamllex Lexer)
 
 (menhir
- (modules Grammar)
+ (modules Tokens)
+ (explain false)
+ (flags --only-tokens))
+
+(menhir
+ (modules Grammar Tokens)
+ (merge_into Grammar)
  (explain true)
- (flags --inspection --table --dump))
+ (flags --external-tokens Tokens))
 
 ; The target for saving menhir's stdout to Grammar_messages.ml
 
@@ -25,5 +31,5 @@
   (backend bisect_ppx))
  (preprocess
   (pps ppx_deriving.show ppx_repr))
- (libraries forester.prelude forester.core asai menhirLib)
+ (libraries forester.prelude forester.core grace menhirLib)
  (public_name forester.parser))

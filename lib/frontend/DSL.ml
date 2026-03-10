@@ -57,35 +57,9 @@ let artefact content =
 let link href content =
   T.Link {href = URI.of_string_exn href; content = T.Content content}
 
-module Code = struct
-  open Code
-  open Asai.Range
-
-  let import_private = Fun.compose (locate_opt None) @@ Code.import_private
-  let import_public = Fun.compose (locate_opt None) @@ Code.import_public
-  let inline_math = Fun.compose (locate_opt None) @@ Code.inline_math
-  let display_math = Fun.compose (locate_opt None) @@ Code.display_math
-  let parens = Fun.compose (locate_opt None) @@ Code.parens
-  let squares = Fun.compose (locate_opt None) @@ Code.squares
-  let braces = Fun.compose (locate_opt None) @@ Code.braces
-  let ident i = locate_opt None @@ Ident i
-  let hash_ident str = locate_opt None @@ Hash_ident str
-  let ul = ident ["ul"]
-  let li = ident ["li"]
-  let text str = locate_opt None @@ Text str
-  let verbatim str = locate_opt None @@ Verbatim str
-  let math mode nodes = locate_opt None @@ Math (mode, nodes)
-  let ident path = locate_opt None @@ Ident path
-  let scope nodes = locate_opt None @@ Scope nodes
-  let open_ path = locate_opt None @@ Open path
-  let group delim nodes = locate_opt None @@ Group (delim, nodes)
-  let def p b t = locate_opt None @@ Def (p, b, t)
-  let object_ t = locate_opt None @@ Code.Object t
-end
-
 module Syn = struct
+  (*
   open Forester_core.Syn
-  open Asai.Range
 
   let fun_ b t = locate_opt None @@ Fun (b, t)
   let prim p = locate_opt None @@ Prim p
@@ -94,4 +68,6 @@ module Syn = struct
   let squares e = locate_opt None @@ Group (Squares, e)
   let braces e = locate_opt None @@ Group (Braces, e)
   let tex_cs w = locate_opt None @@ TeX_cs (Word w)
+  *)
+
 end

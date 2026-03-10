@@ -5,35 +5,44 @@
  *)
 
 open Eio
-open Forester_prelude
 open Forester_core
+open Message
 
 let path_of_dir ~env dir =
   try
     let path = Path.(Eio.Stdenv.fs env / Unix.realpath dir) in
     assert (Path.is_directory path);
-    path
+    Ok path
   with
   | Unix.Unix_error (e, _, m) ->
-    Reporter.fatal IO_error
-      ~extra_remarks:
-        [Asai.Diagnostic.loctextf "%s: %s" (Unix.error_message e) m]
+    error
+    @@ Diagnostic.createf Error ~code:IO_error "%s: %s" (Unix.error_message e) m
   | Assert_failure (_, _, _) ->
-    Reporter.fatal Configuration_error
-      ~extra_remarks:[Asai.Diagnostic.loctextf "%s is not a directory" dir]
+    error
+    @@ Diagnostic.createf Error ~code:Configuration_error
+         "%s is not a directory" dir
 
 let path_of_file ~env file =
   try
     let path = Path.(Eio.Stdenv.fs env / Unix.realpath file) in
     assert (Path.is_file path);
-    path
+    Ok path
   with Unix.Unix_error (e, _, m) ->
-    Reporter.fatal Configuration_error
-      ~extra_remarks:
-        [Asai.Diagnostic.loctextf "%s: %s" (Unix.error_message e) m]
+    error
+    @@ Diagnostic.createf ~code:Configuration_error Error "%s: %s"
+         (Unix.error_message e) m
 
-let paths_of_dirs ~env = List.map (path_of_dir ~env)
-let paths_of_files ~env = List.map (path_of_file ~env)
+let paths_of_dirs ~env =
+  List.partition_map
+    ( path_of_dir ~env >>> function
+      | Ok path -> right path
+      | Error err -> left err )
+
+let paths_of_files ~env =
+  List.partition_map
+    ( path_of_file ~env >>> function
+      | Ok path -> right path
+      | Error err -> left err )
 
 module NullSink : Flow.Pi.SINK with type t = unit = struct
   type t = unit
@@ -87,32 +96,28 @@ let file_exists path =
 let try_create_dir ~cwd dname =
   let ( / ) = Path.( / ) in
   if Eio.Path.is_directory (cwd / dname) then
-    Reporter.emit Initialization_warning
-      ~extra_remarks:[Asai.Diagnostic.loctextf "`%s` already exists" dname]
+    error
+    @@ Diagnostic.createf Note ~code:Initialization_warning
+         "`%s` already exists" dname
   else
-    try Eio.Path.mkdir ~perm:0o755 (cwd / dname)
+    try ok @@ Eio.Path.mkdir ~perm:0o755 (cwd / dname)
     with exn ->
-      Forester_core.Reporter.emit Initialization_warning
-        ~extra_remarks:
-          [
-            Asai.Diagnostic.loctextf "Failed to create directory `%s`: %a" dname
-              Eio.Exn.pp exn;
-          ]
+      error
+      @@ Diagnostic.createf Note ~code:Initialization_warning
+           "Failed to create directory `%s`: %a" dname Eio.Exn.pp exn
 
 let try_create_file ~cwd ?(content = "") fname =
   let ( / ) = Path.( / ) in
   if Eio.Path.is_file (cwd / fname) then
-    Forester_core.Reporter.emit Initialization_warning
-      ~extra_remarks:[Asai.Diagnostic.loctextf "`%s` already exists" fname]
+    error
+    @@ Diagnostic.createf Error ~code:Initialization_warning
+         "`%s` already exists" fname
   else
-    try Eio.Path.save ~create:(`Exclusive 0o644) (cwd / fname) content
+    try ok @@ Eio.Path.save ~create:(`Exclusive 0o644) (cwd / fname) content
     with exn ->
-      Forester_core.Reporter.emit Initialization_warning
-        ~extra_remarks:
-          [
-            Asai.Diagnostic.loctextf "Failed to create file `%s`: %a" fname
-              Eio.Exn.pp exn;
-          ]
+      error
+      @@ Diagnostic.createf Error ~code:Initialization_warning
+           "Failed to create file `%s`: %a" fname Eio.Exn.pp exn
 
 (* TODO: test this! *)
 let copy_to_dir ~env ~cwd ~source ~dest_dir =

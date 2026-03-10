@@ -5,7 +5,6 @@
  *
  *)
 
-open Forester_prelude
 open Forester_core
 open Forester_compiler
 
@@ -167,44 +166,49 @@ let builtin ~(start : L.Position.t) str tks =
   :: shift offset tks
 
 let tokens (nodes : Code.t) : token list =
-  let@ Range.{loc; value} = List.concat_map @~ nodes in
-  let L.Range.{start; end_} = Lsp_shims.Loc.lsp_range_of_range loc in
-  (* Multiline tokens not supported*)
-  if start.line <> end_.line then []
-  else
-    match value with
-    | Code.Ident path -> tokenize_path ~start path
-    | Code.Text _ -> []
-    | Code.Put (_path, _t) -> []
-    (* -> *)
-    (*     builtin *)
-    (*       ~start *)
-    (*       "put" @@ *)
-    (*     tokenize_path ~start path @ tokens t *)
-    | Code.Math (_, _)
-    | Code.Verbatim _
-    | Code.Import (_, _)
-    | Code.Let (_, _, _)
-    | Code.Def (_, _, _)
-    | Code.Group (_, _)
-    | Code.Hash_ident _
-    | Code.Xml_ident (_, _)
-    | Code.Subtree (_, _)
-    | Code.Open _ | Code.Scope _
-    | Code.Default (_, _)
-    | Code.Get _
-    | Code.Fun (_, _)
-    | Code.Object _ | Code.Patch _
-    | Code.Call (_, _)
-    | Code.Decl_xmlns (_, _)
-    | Code.Alloc _
-    | Code.Dx_sequent (_, _)
-    | Code.Dx_query (_, _, _)
-    | Code.Dx_prop (_, _)
-    | Code.Dx_var _ | Code.Dx_const_content _ | Code.Dx_const_uri _
-    | Code.Error _ | Code.Comment _
-    | Code.Namespace (_, _) ->
-      []
+  let@ Range.{range; value} = List.concat_map @~ nodes in
+  let range = Option.map Lsp_shims.lsp_range_of_range range in
+  match range with
+  | None -> []
+  | Some L.Range.{start; end_} -> (
+    if
+      (* Multiline tokens not supported*)
+      start.line <> end_.line
+    then []
+    else
+      match value with
+      | Code.Ident path -> tokenize_path ~start path
+      | Code.Text _ -> []
+      | Code.Put (_path, _t) -> []
+      (* -> *)
+      (*     builtin *)
+      (*       ~start *)
+      (*       "put" @@ *)
+      (*     tokenize_path ~start path @ tokens t *)
+      | Code.Math (_, _)
+      | Code.Verbatim _
+      | Code.Import (_, _)
+      | Code.Let (_, _, _)
+      | Code.Def (_, _, _)
+      | Code.Group (_, _)
+      | Code.Hash_ident _
+      | Code.Xml_ident (_, _)
+      | Code.Subtree (_, _)
+      | Code.Open _ | Code.Scope _
+      | Code.Default (_, _)
+      | Code.Get _
+      | Code.Fun (_, _)
+      | Code.Object _ | Code.Patch _
+      | Code.Call (_, _)
+      | Code.Decl_xmlns (_, _)
+      | Code.Alloc _
+      | Code.Dx_sequent (_, _)
+      | Code.Dx_query (_, _, _)
+      | Code.Dx_prop (_, _)
+      | Code.Dx_var _ | Code.Dx_const_content _ | Code.Dx_const_uri _
+      | Code.Error _ | Code.Comment _
+      | Code.Namespace (_, _) ->
+        [])
 
 let process_line_delta (index_of_last_line : int option) (tokens : token list) :
     int * delta_token list =
@@ -264,7 +268,9 @@ let tokenize_document (identifier : L.TextDocumentIdentifier.t) :
     L.SemanticTokens.t option =
   let Lsp_state.{forest; _} = Lsp_state.get () in
   let uri = URI_scheme.lsp_uri_to_uri ~base:forest.config.url identifier.uri in
-  let@ {nodes; _} = Option.map @~ Imports.resolve_uri_to_code forest uri in
+  Result.to_option
+  @@
+  let@ {nodes; _} = Result.map @~ Imports.resolve_uri_to_code forest uri in
   let tokens = tokens nodes in
   Format.(
     Eio.traceln "%a"
@@ -280,7 +286,9 @@ let tokenize_document_delta (textDocument : L.TextDocumentIdentifier.t) :
   let uri =
     URI_scheme.lsp_uri_to_uri ~base:forest.config.url textDocument.uri
   in
-  let@ tree = Option.map @~ Imports.resolve_uri_to_code forest uri in
+  Result.to_option
+  @@
+  let@ tree = Result.map @~ Imports.resolve_uri_to_code forest uri in
   semantic_tokens_delta tree.nodes
 
 let on_full_request (params : L.SemanticTokensParams.t) :

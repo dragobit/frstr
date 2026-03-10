@@ -4,8 +4,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *)
 
-open Forester_prelude
 open Forester_core
+open Message
+open Result.Syntax
 
 (* type keys = (Toml.Types.Table.key
    [@printer fun fmt key -> fprintf fmt "%s" (Toml.Types.Table.Key.to_string
@@ -39,42 +40,35 @@ let keys (tbl : Toml.Types.value Toml.Types.Table.t) =
   in
   Key_set.of_list @@ List.map List.rev @@ go [] [] tbl
 
-let parse lexbuf filename =
-  let@ () = Reporter.easy_run in
+let parse lexbuf filename : Config.t res =
   match Toml.Parser.parse lexbuf filename with
   | `Error (desc, {source; _}) ->
-    let@ () = Reporter.tracef "when parsing configuration file" in
-    let loc = Asai.Range.of_lexbuf ~source:(`File source) lexbuf in
-    Reporter.fatal ~loc Configuration_error
-      ~extra_remarks:[Asai.Diagnostic.loctextf "%s" desc]
+    let loc = Range.of_lexbuf ~source:(`File source) lexbuf in
+    error @@ Diagnostic.createf Error ~code:Configuration_error "%s" desc
   | `Ok tbl ->
     let open Toml.Lenses in
     let keys = ref (keys tbl) in
     let with_default ~value k lens =
       let open Toml.Lenses in
       match get tbl lens with
-      | None ->
-        Reporter.emit (Using_default_option k);
-        value
+      | None -> value
       | Some v ->
         keys := Key_set.remove k !keys;
         v
     in
     let forest = key "forest" |-- table in
-    let url =
+    let* url =
       let k = ["forest"; "url"] in
       match get tbl (forest |-- key "url" |-- string) with
       | Some url ->
         keys := Key_set.remove k !keys;
-        begin try URI.of_string_exn url
+        begin try ok @@ URI.of_string_exn url
         with _ ->
-          Reporter.fatal Configuration_error
-            ~extra_remarks:
-              [Asai.Diagnostic.loctext "Invalid URL specified in `url` key."]
+          error
+          @@ Diagnostic.createf Error ~code:Configuration_error
+               "Invalid URL specified in `url` key."
         end
-      | None ->
-        Reporter.emit (Using_default_option k);
-        Config.default_url
+      | None -> ok Config.default_url
     in
     let default = Config.default ~url () in
     let trees =
@@ -82,18 +76,13 @@ let parse lexbuf filename =
       with_default ~value:default.trees k
         (forest |-- key "trees" |-- array |-- strings)
     in
-    let foreign =
+    let errors, foreign =
       let k = ["forest"; "foreign"] in
       match get tbl (forest |-- key "foreign" |-- array |-- tables) with
-      | None -> default.foreign
-      | Some foreign_tbls ->
+      | None -> ([], default.foreign)
+      | Some foreign_tbls -> (
         keys := Key_set.remove k !keys;
-        let@ foreign_tbl = List.map @~ foreign_tbls in
-        let path =
-          match get foreign_tbl (key "path" |-- string) with
-          | None -> Reporter.fatal (Required_config_option "path")
-          | Some path -> path
-        in
+        let@ foreign_tbl = List_util.error_partition @~ foreign_tbls in
         let route_locally =
           match get foreign_tbl (key "route_locally" |-- bool) with
           | None -> true
@@ -104,7 +93,11 @@ let parse lexbuf filename =
           | None -> true
           | Some b -> b
         in
-        Config.{path; route_locally; include_in_manifest}
+        match get foreign_tbl (key "path" |-- string) with
+        | None ->
+          error
+          @@ [Diagnostic.createf Error ~code:Required_config_option "path"]
+        | Some path -> ok Config.{path; route_locally; include_in_manifest})
     in
     let assets =
       with_default ~value:default.assets ["forest"; "assets"]
@@ -112,18 +105,17 @@ let parse lexbuf filename =
     in
     let home =
       let k = ["forest"; "home"] in
-      URI_scheme.named_uri ~base:url
+      URI.named_uri ~base:url
       @@ with_default ~value:"index" k (forest |-- key "home" |-- string)
     in
-    begin if not (Key_set.is_empty !keys) then
-      let keys =
-        !keys |> Key_set.to_list
-        |> List.map (List.map Toml.Types.Table.Key.to_string)
-      in
-      Reporter.emit (Uninterpreted_config_options keys)
-    end;
     let theme = get tbl (forest |-- key "theme" |-- string) in
-    Config.{url; assets; trees; foreign; home; theme}
+    (if not (Key_set.is_empty !keys) then
+       let unused_keys =
+         !keys |> Key_set.to_list
+         |> List.map (List.map Toml.Types.Table.Key.to_string)
+       in
+       Error.print_warning ~code:Uninterpreted_config_options "");
+    ok @@ Config.{url; assets; trees; foreign; home; theme}
 
 let parse_forest_config_string str =
   let lexbuf = Lexing.from_string str in
@@ -136,5 +128,6 @@ let parse_forest_config_file filename =
     let lexbuf = Lexing.from_channel ch in
     let result = parse lexbuf filename in
     Sys.chdir @@ Filename.dirname filename;
-    Ok result
-  with exn -> Error exn
+    result
+  with exn ->
+    error @@ Diagnostic.createf Error ~code:IO_error "%a" Eio.Exn.pp exn

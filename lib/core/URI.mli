@@ -37,3 +37,7 @@ val of_string_exn : string -> t
 module Set : Set.S with type elt = t
 module Map : Map.S with type key = t
 module Tbl : Hashtbl.S with type key = t
+
+val named_uri : base:t -> string -> t
+
+val last_segment : string -> string

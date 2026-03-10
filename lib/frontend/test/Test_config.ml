@@ -10,26 +10,26 @@ open Forester_core
 open Forester_frontend
 
 let test_parsing () =
-  Alcotest.(check config)
+  Alcotest.(check @@ result config diagnostic)
     "is the same"
-    Config.
-      {
-        trees = ["trees"];
-        assets = [];
-        url = URI.of_string_exn "https://www.forester-notes.org/";
-        home = URI.of_string_exn "https://www.forester-notes.org/index/";
-        foreign =
-          [
-            {
-              path = "foreign/forest.json";
-              route_locally = true;
-              include_in_manifest = true;
-            };
-          ];
-        theme = Some "theme";
-      }
+    (ok
+       Config.
+         {
+           trees = ["trees"];
+           assets = [];
+           url = URI.of_string_exn "https://www.forester-notes.org/";
+           home = URI.of_string_exn "https://www.forester-notes.org/index/";
+           foreign =
+             [
+               {
+                 path = "foreign/forest.json";
+                 route_locally = true;
+                 include_in_manifest = true;
+               };
+             ];
+           theme = Some "theme";
+         })
     begin
-      Forester_core.Reporter.easy_run @@ fun () ->
       Config_parser.parse_forest_config_string
         {|
         [forest]
@@ -53,9 +53,9 @@ let test_missing_fields () =
         home = URI.of_string_exn "/index/";
         theme = None;
       }
-    ( Forester_core.Reporter.easy_run @@ fun () ->
-      Config_parser.parse_forest_config_string
-        {|
+    (Result.get_ok
+    @@ Config_parser.parse_forest_config_string
+         {|
         [forest]
         trees = ["trees"]
         url = "/"

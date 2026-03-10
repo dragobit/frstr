@@ -7,7 +7,6 @@
 (* TODO: should just use cram tests for this instead. *)
 
 open Forester_core
-open Forester_prelude
 open Forester_compiler
 open Forester_frontend
 
@@ -17,7 +16,7 @@ open struct
 end
 
 let config = {(Config.default ()) with trees = ["transclude"]}
-let href = URI_scheme.named_uri ~base:config.url "transcludee"
+let href = URI.named_uri ~base:config.url "transcludee"
 
 module Transclusions = struct
   (* It would be cool to use quickcheck here, but no good way to test the result*)
@@ -30,8 +29,7 @@ end
 let () =
   let@ env = Eio_main.run in
   Logs.set_level (Some Debug);
-  let@ () = Reporter.easy_run in
-  let uri = URI_scheme.named_uri ~base:config.url "transcludee" in
+  let uri = URI.named_uri ~base:config.url "transcludee" in
   let index = URI.Tbl.create 10 in
   URI.Tbl.add index uri
   @@ Tree.Resource

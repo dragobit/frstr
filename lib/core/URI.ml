@@ -88,3 +88,15 @@ module Set = Set.Make (Basics)
 module Map = Map.Make (Basics)
 module Tbl = Hashtbl.Make (Basics)
 include Basics
+
+let named_uri ~base name =
+  resolve ~base
+  @@
+  let path = if Filename.extension name = "" then [name; ""] else [name] in
+  make ~path ()
+
+let last_segment = String.split_on_char '/' >>> List.rev >>> List.hd
+
+let of_document ~(base : t) =
+  Lsp.Uri.to_path >>> Filename.chop_extension >>> last_segment
+  >>> named_uri ~base

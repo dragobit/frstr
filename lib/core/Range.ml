@@ -4,37 +4,21 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *)
 
-include Asai.Range
+include Grace.Range
+
+type t = Grace.Range.t
+
+type 'a located = {value: 'a; range: Grace.Range.t option}
+
+let unloc a = {value = a; range = None}
+let get_value {value; _} = value
 
 let pp_located pp_arg fmt (x : 'a located) = pp_arg fmt x.value
-let map f node = {node with value = f node.value}
+let map : type a b. (a -> b) -> a located -> b located =
+ fun f node -> {node with value = f node.value}
 
-type string_source = Asai.Range.string_source = {
-  title: string option;
-  content: string;
-}
-[@@deriving repr]
+let located_t a = Repr.map a unloc get_value
+let locate_lex ?source (start, end_) a =
+  {range = Some (of_lex ?source (start, end_)); value = a}
 
-type source = [`File of string | `String of string_source] [@@deriving repr]
-
-type position = Asai.Range.position = {
-  source: source;
-  offset: int;
-  start_of_line: int;
-  line_num: int;
-}
-[@@deriving repr]
-
-let t : t Repr.t =
-  let open Repr in
-  variant "t" begin fun range end_of_file t ->
-      match view t with
-      | `Range (x, y) -> range (x, y)
-      | `End_of_file x -> end_of_file x
-    end
-  |~ case1 "Range" (pair position_t position_t) make
-  |~ case1 "End_of_file" position_t eof
-  |> sealv
-
-type 'a located = 'a Asai.Range.located = {loc: t option; value: 'a}
-[@@deriving repr]
+let locate_opt range value = {range; value}

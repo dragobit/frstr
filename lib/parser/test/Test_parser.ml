@@ -7,7 +7,7 @@
 open Forester_test
 open Forester_core
 open Testables
-open Forester_frontend.DSL.Code
+open Code.DSL
 
 let test_prim () =
   Alcotest.(check @@ result code diagnostic)

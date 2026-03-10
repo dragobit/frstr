@@ -5,7 +5,6 @@
  *
  *)
 
-open Forester_prelude
 open Forester_core
 open Forester_compiler
 
@@ -25,7 +24,7 @@ let compute (params : L.DefinitionParams.t) =
   let@ {value = str; _} =
     Option.bind @@ Analysis.addr_at ~position:params.position nodes
   in
-  let uri = URI_scheme.named_uri ~base:forest.config.url str in
+  let uri = URI.named_uri ~base:forest.config.url str in
   let@ path = Option.map @~ URI.Tbl.find_opt forest.resolver uri in
   let uri = Lsp.Uri.of_path path in
   let range =

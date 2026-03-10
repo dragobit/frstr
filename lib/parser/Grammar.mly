@@ -4,36 +4,24 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *)
 
+%parameter<Source : sig
+  val v: Grace.Source.t
+end>
+
 %{
-  open Forester_prelude
   open Forester_core
 %}
 
-%token <string option * string> XML_ELT_IDENT
-%token <string> DECL_XMLNS
-%token <string> TEXT VERBATIM
-%token <string> COMMENT
-%token <string> WHITESPACE
-%token <string> IDENT
-
-%token <string> HASH_IDENT
-%token IMPORT EXPORT DEF NAMESPACE LET FUN OPEN
-%token OBJECT PATCH CALL
-%token SUBTREE SCOPE PUT GET DEFAULT ALLOC
-%token SLASH LBRACE RBRACE LSQUARE RSQUARE LPAREN RPAREN HASH_LBRACE HASH_HASH_LBRACE TICK AT_SIGN HASH
-%token EOF
-
-%token DATALOG
-
-%token DX_ENTAILED
-%token <string> DX_VAR
 
 %start <Code.t> main
 
 %%
 
 let locate(p) ==
-| x = p; { Asai.Range.locate_lex $loc x }
+| x = p; { 
+  let open Source in 
+  Range.locate_lex ~source:v $loc x 
+}
 
 let braces(p) == delimited(LBRACE, p, RBRACE)
 let squares(p) == delimited(LSQUARE, p, RSQUARE)

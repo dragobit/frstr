@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *)
 
+open Forester_prelude
 open Base
 
 open struct
@@ -137,3 +138,88 @@ let children (node : node Range.located) =
   | Decl_xmlns (_, _)
   | Alloc _ | Dx_var _ | Comment _ | Error _ ->
     []
+
+module DSL = struct
+  open Range
+  let import_private = import_private >>> unloc
+  let import_public = import_public >>> unloc
+  let inline_math = inline_math >>> unloc
+  let display_math = display_math >>> unloc
+  let parens = parens >>> unloc
+  let squares = squares >>> unloc
+  let braces = braces >>> unloc
+  let ident i = unloc @@ Ident i
+  let hash_ident str = unloc @@ Hash_ident str
+  let p content = [ident ["p"]; braces content]
+  let ul content = [ident ["ul"]; braces content]
+  let li content = [ident ["li"]; braces content]
+  let text str = unloc @@ Text str
+  let verbatim str = unloc @@ Verbatim str
+  let math mode nodes = unloc @@ Math (mode, nodes)
+  let ident path = unloc @@ Ident path
+  let scope nodes = unloc @@ Scope nodes
+  let open_ path = unloc @@ Open path
+  let group delim nodes = unloc @@ Group (delim, nodes)
+  let def p b t = unloc @@ Def (p, b, t)
+  let object_ t = unloc @@ Object t
+end
+
+(* Not all nodes need to be documented, such as `Group` *)
+let nodes =
+  [
+    Text "";
+    Verbatim "";
+    Math (Inline, []);
+    Ident [];
+    Hash_ident "";
+    Xml_ident (None, "");
+    Subtree (None, []);
+    Let ([], [], []);
+    Open [];
+    Scope [];
+    Put ([], []);
+    Default ([], []);
+    Get [];
+    Fun ([], []);
+    Object {self = None; methods = []};
+    Patch {obj = []; self = None; super = None; methods = []};
+    Call ([], "");
+    Import (Private, "");
+    Import (Public, "");
+    Def ([], [], []);
+    Decl_xmlns ("", "");
+    Alloc [];
+    Namespace ([], []);
+    Comment "";
+  ]
+
+let doc =
+  let open DSL in
+  List.map
+    (function
+      | Text _ -> p [text ""]
+      | Verbatim _
+      | Group (_, _)
+      | Math (_, _)
+      | Ident _ | Hash_ident _
+      | Xml_ident (_, _)
+      | Subtree (_, _)
+      | Let (_, _, _)
+      | Open _ | Scope _
+      | Put (_, _)
+      | Default (_, _)
+      | Get _
+      | Fun (_, _)
+      | Object _ | Patch _
+      | Call (_, _)
+      | Import (_, _)
+      | Def (_, _, _)
+      | Decl_xmlns (_, _)
+      | Alloc _
+      | Namespace (_, _)
+      | Dx_sequent (_, _)
+      | Dx_query (_, _, _)
+      | Dx_prop (_, _)
+      | Dx_var _ | Dx_const_content _ | Dx_const_uri _ | Comment _ | Error _ ->
+        [])
+    nodes

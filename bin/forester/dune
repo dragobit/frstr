@@ -41,9 +41,12 @@
   logs
   logs.fmt
   logs.cli
+  logs.threaded
   cmdliner
   dune-build-info
-  asai
+  grace
+  grace.std
+  grace.ansi_renderer
   eio
   eio.core
   eio.unix

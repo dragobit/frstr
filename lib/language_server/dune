@@ -24,7 +24,6 @@
   forester.frontend
   forester.human_datetime
   lsp
-  asai
   eio
   eio.core
   eio.unix
@@ -34,6 +33,10 @@
   yuujinchou
   fmt
   str
-  logs)
+  logs
+  grace
+  grace.std
+  grace.ansi_renderer
+  grace.source_reader)
  (preprocess
   (pps ppx_deriving.show ppx_repr ppx_yojson_conv)))

@@ -82,12 +82,12 @@ let compute (params : L.CallHierarchyPrepareParams.t) =
       URI_scheme.lsp_uri_to_uri ~base:forest.config.url textDocument.uri
     in
     match Imports.resolve_uri_to_code forest uri with
-    | None -> None
-    | Some tree ->
+    | Error _ -> None
+    | Ok tree ->
       let item =
         match Analysis.node_at_code ~position tree.nodes with
         | None -> None
-        | Some {loc = _; value} -> (
+        | Some {range = _; value} -> (
           match value with
           | Def (_, _, _) | Fun (_, _) -> None
           | Text _ | Verbatim _

@@ -5,7 +5,7 @@
  *)
 
 open Forester_core
-open Forester_prelude
+open Message
 
 open struct
   module T = Types
@@ -15,6 +15,7 @@ type analysis_env = {
   follow: bool;
   forest: State.t; (* We don't touch the import graph in here.*)
   graph: Forest_graph.t;
+  mutable errors: error list;
 }
 
 let load_tree path =
@@ -26,32 +27,41 @@ let load_tree path =
     {textDocument = {languageId = "forester"; text = content; uri; version = 1}}
 
 (* Only add edge if both vertices are already present*)
-let add_edge g v w =
+let add_edge g v w : unit res =
   try
     assert (Forest_graph.mem_vertex g v);
     assert (Forest_graph.mem_vertex g w);
-    Forest_graph.add_edge g v w
+    ok @@ Forest_graph.add_edge g v w
   with exn ->
-    Reporter.fatal Internal_error
-      ~extra_remarks:[Asai.Diagnostic.loctextf "%a" Eio.Exn.pp exn]
+    error @@ Diagnostic.createf Error ~code:Internal_error "%a" Eio.Exn.pp exn
 
-let resolve_uri_to_code (forest : State.t) (uri : URI.t) : Tree.code option =
-  let dirs = Eio_util.paths_of_dirs ~env:forest.env forest.config.trees in
+let resolve_uri_to_code (forest : State.t) (uri : URI.t) :
+    (Tree.code, error list) Result.t =
+  let errors, dirs =
+    Eio_util.paths_of_dirs ~env:forest.env forest.config.trees
+  in
   match Forest.find_opt forest.index uri with
-  | Some tree -> Tree.to_code tree
+  | Some tree ->
+    Tree.to_code tree
+    |> Option.to_result
+         ~none:(Diagnostic.createf Error ~code:Internal_error "" :: errors)
   | None -> (
     match URI.Tbl.find_opt forest.resolver uri with
     | Some path ->
       let doc = load_tree Eio.Path.(forest.env#fs / path) in
-      Result.to_option @@ Parse.parse_document ~config:forest.config doc
+      Result.map_error List.singleton
+      @@ Parse.parse_document ~config:forest.config doc
     | None -> (
       match Dir_scanner.find_tree dirs uri with
       | Some path ->
         let native = Eio.Path.native_exn path in
         URI.Tbl.add forest.resolver uri native;
         let doc = load_tree path in
-        Result.to_option @@ Parse.parse_document ~config:forest.config doc
-      | None -> Reporter.fatal (Resource_not_found uri)))
+        Result.map_error List.singleton
+        @@ Parse.parse_document ~config:forest.config doc
+      | None ->
+        let _ = uri in
+        error [Diagnostic.createf Error ~code:Resource_not_found ""]))
 
 let rec analyse_tree ~env (tree : Tree.code) =
   let@ root = Option.iter @~ identity_to_uri tree.identity in
@@ -62,28 +72,25 @@ let rec analyse_tree ~env (tree : Tree.code) =
 and analyse_code ~env ~root (code : Code.t) =
   List.iter (analyse_node ~env ~root) code
 
-and analyse_node ~env ~root (node : Code.node Asai.Range.located) =
+and analyse_node ~env ~root (node : Code.node Range.located) : unit =
   let config = env.forest.config in
   match node.value with
   | Import (_, dep) ->
-    let dep_uri = URI_scheme.named_uri ~base:config.url dep in
+    let dep_uri = URI.named_uri ~base:config.url dep in
     let dependency = T.Uri_vertex dep_uri in
     let target = T.Uri_vertex root in
     Forest_graph.add_vertex env.graph dependency;
-    (* add_vertex env.forest env.graph tar; *)
-    add_edge env.graph dependency target;
+    assert (Result.is_ok @@ add_edge env.graph dependency target);
     if env.follow then begin
       match resolve_uri_to_code env.forest dep_uri with
-      | None -> Reporter.fatal ?loc:node.loc (Resource_not_found dep_uri)
-      | Some code ->
-        analyse_tree ~env code;
-        assert false
+      | Ok code -> analyse_tree ~env code
+      | Error error -> env.errors <- List.append error env.errors
     end
   | Subtree (addr, nodes) ->
     let identity =
       match addr with
       | None -> Anonymous
-      | Some string -> URI (URI_scheme.named_uri ~base:config.url string)
+      | Some string -> URI (URI.named_uri ~base:config.url string)
     in
     analyse_tree ~env
       {identity; origin = Subtree {parent = URI root}; nodes; timestamp = None}
@@ -120,14 +127,13 @@ and analyse_node ~env ~root (node : Code.node Asai.Range.located) =
     ()
 
 let dependencies tree forest =
-  let env = {forest; follow = true; graph = Forest_graph.create ()} in
+  let env =
+    {forest; follow = true; graph = Forest_graph.create (); errors = []}
+  in
   analyse_tree ~env tree;
   env.graph
 
 let fixup (tree : Tree.code) (forest : State.t) =
-  let@ () =
-    Reporter.tracef "when updating imports for %a" pp_identity tree.identity
-  in
   Logs.debug (fun m -> m "updating imports for %a" pp_identity tree.identity);
   let graph = forest.import_graph in
   match tree.identity with
@@ -139,7 +145,7 @@ let fixup (tree : Tree.code) (forest : State.t) =
       @@ Forest_graph.immediate_dependencies graph this_vertex
     in
     let new_deps =
-      let env = {forest; follow = false; graph} in
+      let env = {forest; follow = false; graph; errors = []} in
       begin
         analyse_tree ~env tree;
         Vertex_set.of_list
@@ -163,17 +169,19 @@ let fixup (tree : Tree.code) (forest : State.t) =
 let _minimal_dependency_graph : addr:URI.t -> Forest_graph.t =
  fun ~addr ->
   let dep_graph = Forest_graph.create () in
-  let rec f v =
+  let rec run v =
     Forest_graph.iter_succ
       (fun w ->
         Forest_graph.add_edge dep_graph v w;
-        f w)
+        run w)
       dep_graph v
   in
-  f (T.Uri_vertex addr);
+  run (T.Uri_vertex addr);
   dep_graph
 
 let build forest =
-  let env = {forest; follow = false; graph = Forest_graph.create ()} in
-  env.forest |> State.get_all_code |> Seq.iter (analyse_tree ~env);
-  env.graph
+  let env =
+    {forest; follow = false; graph = Forest_graph.create (); errors = []}
+  in
+  State.get_all_code ~forest:env.forest |> Seq.iter (analyse_tree ~env);
+  (env.errors, env.graph)

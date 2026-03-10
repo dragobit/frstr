@@ -5,15 +5,16 @@
  *
  *)
 
-open Forester_prelude
 open Forester_core
 open Forester_compiler
 open Forester_frontend
+open Message
 open State.Syntax
 
 open struct
   module T = Types
   module L = Lsp.Types
+  let ( let* ) = Option.bind
 end
 
 type completion = Addrs | New_addr | Assets | Visible | Date [@@deriving show]
@@ -26,8 +27,8 @@ end)
 
 type completion_kind = {
   text: string -> completion option;
-  code: Code.node Asai.Range.located Analysis.Context.t -> completion option;
-  syn: Syn.node Asai.Range.located Analysis.Context.t -> completion option;
+  code: Code.node Range.located Analysis.Context.t -> completion option;
+  syn: Syn.node Range.located Analysis.Context.t -> completion option;
 }
 
 let subtree_completion : completion_kind =
@@ -38,8 +39,8 @@ let subtree_completion : completion_kind =
   in
   let code (context : _ Analysis.Context.t) =
     match context with
-    | Prev (Asai.Range.{value = Code.Subtree (_, _); _}, _)
-    | Prev (_, Asai.Range.{value = Code.Subtree (_, _); _})
+    | Prev (Range.{value = Code.Subtree (_, _); _}, _)
+    | Prev (_, Range.{value = Code.Subtree (_, _); _})
     | Parent {value = Code.Subtree (_, _); _} ->
       Some New_addr
     | Parent _ | Prev (_, _) | Top _ -> None
@@ -60,8 +61,8 @@ let asset_completion : completion_kind =
   in
   let code (context : _ Analysis.Context.t) =
     match context with
-    | Prev (Asai.Range.{value = Code.Ident ["route-asset"]; _}, _)
-    | Prev (_, Asai.Range.{value = Code.Ident ["route-asset"]; _}) ->
+    | Prev (Range.{value = Code.Ident ["route-asset"]; _}, _)
+    | Prev (_, Range.{value = Code.Ident ["route-asset"]; _}) ->
       Some Assets
     | Prev _ | Parent _ | Top _ -> None
   in
@@ -80,8 +81,8 @@ let date_completion : completion_kind =
   in
   let code (context : _ Analysis.Context.t) =
     match context with
-    | Prev (Asai.Range.{value = Code.Ident ["date"]; _}, _)
-    | Prev (_, Asai.Range.{value = Code.Ident ["date"]; _}) ->
+    | Prev (Range.{value = Code.Ident ["date"]; _}, _)
+    | Prev (_, Range.{value = Code.Ident ["date"]; _}) ->
       Some Date
     | Prev _ | Parent _ | Top _ -> None
   in
@@ -225,7 +226,7 @@ let asset_completions ~(config : Config.t) =
 
 let make
     ((path, (data, _)) :
-      Yuujinchou.Trie.path * (Resolver.P.data * Asai.Range.t option)) =
+      Yuujinchou.Trie.path * (Resolver.P.data * Range.t option)) =
   match data with
   | Term [] -> None
   | Term (node :: _) ->
@@ -335,7 +336,7 @@ let date_completions () : L.CompletionItem.t list =
   [L.CompletionItem.create ~label:now_string ~insertText:now_string ()]
 
 let compute
-    ({context; position; textDocument = {uri}; _} : L.CompletionParams.t) =
+    ({context; position; textDocument = {uri}; _} : L.CompletionParams.t) : _ =
   Logs.debug (fun m ->
       m "when computing completions for %s" (Lsp.Uri.to_string uri));
   let triggerCharacter =
@@ -347,38 +348,17 @@ let compute
   let config = forest.config in
   let base = config.url in
   let uri = URI_scheme.lsp_uri_to_uri ~base uri in
-  let tree = forest.={uri} in
-  match tree with
-  | None ->
-    Reporter.fatal Internal_error
-      ~backtrace:
-        (Bwd.of_list
-           [
-             Asai.Diagnostic.loctextf "when computing completions for %a" URI.pp
-               uri;
-           ])
-      ~extra_remarks:
-        [Asai.Diagnostic.loctextf "%a was not found in the index" URI.pp uri]
-  | Some tree ->
-    let code = Tree.to_code tree in
-    Logs.debug (fun m ->
-        m "Received completion request at %s"
-          (Yojson.Safe.to_string (L.Position.yojson_of_t position)));
-    Logs.debug (fun m -> m "phase is %s" (Tree.show_phase tree));
-    let completion_types = completion_types ~position tree in
-    Logs.debug (fun m ->
-        m "computed completion types: %a"
-          (Format.pp_print_list pp_completion)
-          (S.to_list completion_types));
-    let items =
-      let@ completion = List.concat_map @~ S.to_list completion_types in
-      match completion with
-      | Addrs -> addr_completions ~forest
-      | New_addr -> new_addr_completions ~forest
-      | Assets -> asset_completions ~config
-      | Visible -> visible_completions ~forest ~position code
-      | Date -> date_completions ()
-    in
-    Logs.debug (fun m -> m "items: %d" (List.length items));
-    Option.some
-    @@ `CompletionList (L.CompletionList.create ~isIncomplete:false ~items ())
+  let* tree = forest.={uri} in
+  let code = Tree.to_code tree in
+  let completion_types = completion_types ~position tree in
+  let items =
+    let@ completion = List.concat_map @~ S.to_list completion_types in
+    match completion with
+    | Addrs -> addr_completions ~forest
+    | New_addr -> new_addr_completions ~forest
+    | Assets -> asset_completions ~config
+    | Visible -> visible_completions ~forest ~position code
+    | Date -> date_completions ()
+  in
+  Logs.debug (fun m -> m "items: %d" (List.length items));
+  Some (`CompletionList (L.CompletionList.create ~isIncomplete:false ~items ()))
