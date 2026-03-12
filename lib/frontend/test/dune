@@ -37,3 +37,19 @@
   pure-html
   eio_main
   logs))
+
+(executable
+ (name Test_config_parser)
+ (public_name parse_forester_config)
+ (libraries
+  forester.prelude
+  forester.frontend
+  forester.compiler
+  forester.core
+  grace
+  grace.ansi_renderer))
+
+(cram
+ (deps
+  %{bin:parse_forester_config}
+  (glob_files configs/*)))

@@ -1,0 +1,5 @@
+[forest]
+trees = []
+assets = []
+home = "local"
+unknown = "foo"

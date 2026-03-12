@@ -8,10 +8,6 @@ open Forester_core
 open Message
 open Result.Syntax
 
-(* type keys = (Toml.Types.Table.key
-   [@printer fun fmt key -> fprintf fmt "%s" (Toml.Types.Table.Key.to_string
-    key)]) list list [@@deriving show] *)
-
 module Key_set = struct
   include Set.Make (struct
     type t = Toml.Types.Table.key list
@@ -24,6 +20,12 @@ module Key_set = struct
     let key = List.map Toml.Types.Table.Key.of_string strs in
     remove key set
 end
+
+let pp_dirlist fmt key =
+  Format.(
+    fprintf fmt "[%a]"
+      (pp_print_list ~pp_sep:(fun fmt () -> fprintf fmt "; ") pp_print_string)
+      key)
 
 let keys (tbl : Toml.Types.value Toml.Types.Table.t) =
   let rec go current keys tbl =
@@ -43,15 +45,26 @@ let keys (tbl : Toml.Types.value Toml.Types.Table.t) =
 let parse lexbuf filename : Config.t res =
   match Toml.Parser.parse lexbuf filename with
   | `Error (desc, {source; _}) ->
-    let loc = Range.of_lexbuf ~source:(`File source) lexbuf in
-    error @@ Diagnostic.createf Error ~code:Configuration_error "%s" desc
+    let range = Range.of_lexbuf ~source:(`File source) lexbuf in
+    error
+    @@ Diagnostic.createf Error
+         ~labels:[Error.empty_label ~range]
+         ~code:Configuration_error "%s" desc
   | `Ok tbl ->
     let open Toml.Lenses in
     let keys = ref (keys tbl) in
-    let with_default ~value k lens =
+    let with_default ~value ~pp_value k lens =
       let open Toml.Lenses in
       match get tbl lens with
-      | None -> value
+      | None ->
+        Error.print
+        @@ Diagnostic.createf Warning "option [%a] not set, using default %a"
+             Format.(
+               pp_print_list
+                 ~pp_sep:(fun fmt () -> fprintf fmt ".")
+                 pp_print_string)
+             k pp_value value;
+        value
       | Some v ->
         keys := Key_set.remove k !keys;
         v
@@ -73,7 +86,7 @@ let parse lexbuf filename : Config.t res =
     let default = Config.default ~url () in
     let trees =
       let k = ["forest"; "trees"] in
-      with_default ~value:default.trees k
+      with_default ~value:default.trees ~pp_value:pp_dirlist k
         (forest |-- key "trees" |-- array |-- strings)
     in
     let errors, foreign =
@@ -95,26 +108,36 @@ let parse lexbuf filename : Config.t res =
         in
         match get foreign_tbl (key "path" |-- string) with
         | None ->
-          error
-          @@ [Diagnostic.createf Error ~code:Required_config_option "path"]
+          error @@ Diagnostic.createf Error ~code:Required_config_option "path"
         | Some path -> ok Config.{path; route_locally; include_in_manifest})
     in
     let assets =
-      with_default ~value:default.assets ["forest"; "assets"]
+      with_default ~value:default.assets ~pp_value:pp_dirlist
+        ["forest"; "assets"]
         (forest |-- key "assets" |-- array |-- strings)
     in
     let home =
       let k = ["forest"; "home"] in
       URI.named_uri ~base:url
-      @@ with_default ~value:"index" k (forest |-- key "home" |-- string)
+      @@ with_default ~value:"index" ~pp_value:Format.pp_print_string k
+           (forest |-- key "home" |-- string)
     in
     let theme = get tbl (forest |-- key "theme" |-- string) in
     (if not (Key_set.is_empty !keys) then
        let unused_keys =
          !keys |> Key_set.to_list
-         |> List.map (List.map Toml.Types.Table.Key.to_string)
+         |> List.map
+              (List.map Toml.Types.Table.Key.to_string >>> String.concat ".")
        in
-       Error.print_warning ~code:Uninterpreted_config_options "");
+       Error.print
+       @@ Diagnostic.createf Warning
+            "These configuration options are unknown: %a"
+            Format.(
+              pp_print_list
+                ~pp_sep:(fun fmt () -> fprintf fmt "@.")
+                pp_print_string)
+            unused_keys);
+    List.iter Error.print errors;
     ok @@ Config.{url; assets; trees; foreign; home; theme}
 
 let parse_forest_config_string str =
@@ -129,5 +152,5 @@ let parse_forest_config_file filename =
     let result = parse lexbuf filename in
     Sys.chdir @@ Filename.dirname filename;
     result
-  with exn ->
-    error @@ Diagnostic.createf Error ~code:IO_error "%a" Eio.Exn.pp exn
+  with Sys_error exn ->
+    error @@ Diagnostic.createf Error ~code:IO_error "%s" exn
