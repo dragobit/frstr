@@ -134,7 +134,7 @@ let test_reparsing ~env () =
     (Forest_graph.in_degree reparsed.import_graph vtx > 0)
 
 let test_omits_paths ~env () =
-  let forest = Driver.batch_run ~env ~config ~dev:false in
+  let forest = Driver.batch_run ~env ~config ~dev:false ~config_path:"" in
   let path =
     match forest.@{URI.of_string_exn "http://forest.local/t8/"} with
     | Some (Article {frontmatter = {source_path; _}; _}) -> source_path

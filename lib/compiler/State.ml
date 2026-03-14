@@ -20,6 +20,7 @@ type t = {
   env: Eio_unix.Stdenv.base;
   dev: bool;
   config: Config.t;
+  config_path: string option;
   index: Tree.t URI.Tbl.t;
   diagnostics: Message.t Grace.Diagnostic.t list URI.Tbl.t;
   graphs: (module Forest_graphs.S);
@@ -34,7 +35,7 @@ type t = {
 }
 
 let make ~(env : Eio_unix.Stdenv.base) ~(config : Config.t) ~(dev : bool)
-    ?(graphs = (module Forest_graphs.Make () : Forest_graphs.S))
+    ?config_path ?(graphs = (module Forest_graphs.Make () : Forest_graphs.S))
     ?(import_graph = Forest_graph.create ~size:1000 ())
     ?(resolver = URI.Tbl.create 1000) ?(index = URI.Tbl.create 1000)
     ?(diagnostics = URI.Tbl.create 1000) ?(usages = Hashtbl.create 1000)
@@ -45,6 +46,7 @@ let make ~(env : Eio_unix.Stdenv.base) ~(config : Config.t) ~(dev : bool)
     env;
     dev;
     config;
+    config_path;
     index;
     diagnostics;
     resolver;

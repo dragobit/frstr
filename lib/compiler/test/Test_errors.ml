@@ -33,7 +33,7 @@ let () =
   let test () =
     let@ tmp_dir = with_test_forest ~env ~raw_trees ~config in
     Sys.chdir (Eio.Path.native_exn tmp_dir);
-    let forest = Driver.batch_run ~env ~config ~dev:false in
+    let forest = Driver.batch_run ~env ~config ~dev:false ~config_path:"" in
     Alcotest.(check @@ list action)
       ""
       [

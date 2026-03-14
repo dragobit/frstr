@@ -40,8 +40,8 @@ let version =
   in
   Format.asprintf "%s" major
 
-let build ~env _ config_filename dev no_theme emit_legacy_xml =
-  match Config_parser.parse_forest_config_file config_filename with
+let build ~env _ config_path dev no_theme emit_legacy_xml =
+  match Config_parser.parse_forest_config_file config_path with
   | Error exn ->
     Format.printf "%a@."
       Grace_ansi_renderer.(pp_diagnostic ?config:None ?code_to_string:None)
@@ -64,8 +64,8 @@ let build ~env _ config_filename dev no_theme emit_legacy_xml =
         }
       else config
     in
-    Logs.debug (fun m -> m "Parsed config file %s" config_filename);
-    let forest = Driver.batch_run ~env ~dev ~config in
+    Logs.debug (fun m -> m "Parsed config file %s" config_path);
+    let forest = Driver.batch_run ~env ~dev ~config ~config_path in
     forest.diagnostics
     |> URI.Tbl.iter (fun _ d ->
         List.iter
@@ -89,14 +89,14 @@ let build ~env _ config_filename dev no_theme emit_legacy_xml =
     Forester.render_forest ~dev ~forest ~emit_legacy_xml;
     Logs.app (fun m -> m "Success!")
 
-let new_tree ~env config_filename dest_dir prefix template random =
-  match Config_parser.parse_forest_config_file config_filename with
+let new_tree ~env config_path dest_dir prefix template random =
+  match Config_parser.parse_forest_config_file config_path with
   | Error exn ->
     Format.printf "%a@."
       Grace_ansi_renderer.(pp_diagnostic ?config:None ?code_to_string:None)
       exn
   | Ok config -> begin
-    let forest = Driver.batch_run ~env ~dev:true ~config in
+    let forest = Driver.batch_run ~env ~dev:true ~config ~config_path in
     let mode = if random then `Random else `Sequential in
     match
       Forester.create_tree ~env ~dest_dir ~prefix ~template ~mode ~forest
@@ -108,25 +108,25 @@ let new_tree ~env config_filename dest_dir prefix template random =
         exn
   end
 
-let complete ~env config_filename title =
-  match Config_parser.parse_forest_config_file config_filename with
+let complete ~env config_path title =
+  match Config_parser.parse_forest_config_file config_path with
   | Error exn ->
     Format.printf "%a@."
       Grace_ansi_renderer.(pp_diagnostic ?config:None ?code_to_string:None)
       exn
   | Ok config ->
-    let forest = Driver.batch_run ~env ~dev:true ~config in
+    let forest = Driver.batch_run ~env ~dev:true ~config ~config_path in
     let@ uri, title = List.iter @~ Forester.complete ~forest title in
     Format.printf "%s, %s\n" uri title
 
-let query_all ~env config_filename =
-  match Config_parser.parse_forest_config_file config_filename with
+let query_all ~env config_path =
+  match Config_parser.parse_forest_config_file config_path with
   | Error exn ->
     Format.printf "%a@."
       Grace_ansi_renderer.(pp_diagnostic ?config:None ?code_to_string:None)
       exn
   | Ok config ->
-    let forest = Driver.batch_run ~env ~config ~dev:true in
+    let forest = Driver.batch_run ~env ~config ~dev:true ~config_path in
     Format.printf "%s" (Forester.json_manifest ~dev:true ~forest)
 
 let default_config_str =

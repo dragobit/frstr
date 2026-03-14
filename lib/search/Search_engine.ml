@@ -56,7 +56,7 @@ let main ~env () =
     Result.get_ok @@ Config_parser.parse_forest_config_file "forest.toml"
   in
   let dev = true in
-  let forest = Driver.batch_run ~env ~dev ~config in
+  let forest = Driver.batch_run ~env ~dev ~config ~config_path:"forest.toml" in
   let articles = List.of_seq @@ State.get_all_articles forest in
   let index = Index.create articles in
   let size = Obj.reachable_words @@ Obj.repr index in

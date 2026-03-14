@@ -26,6 +26,23 @@ let update (action : Action.t) (forest : State.t) =
   | Report_errors (_, next_action) -> (next_action, forest)
   | Load_all_configured_dirs ->
     let errors, paths = Eio_util.paths_of_dirs ~env forest.config.trees in
+    let errors =
+      List.map
+        (fun d ->
+          Diagnostic.
+            {
+              d with
+              code = Some Configuration_error;
+              labels =
+                Label.createf
+                  ~range:
+                    (* NOTE: When we switch to a better toml parsing library, we can actually report the location*)
+                    Range.(initial (`File (Option.get @@ forest.config_path)))
+                  ~priority:Primary ""
+                :: d.labels;
+            })
+        errors
+    in
     let () =
       let@ tree_dir = List.iter @~ paths in
       assert (Eio.Path.is_directory tree_dir);
@@ -176,9 +193,10 @@ let any_fatal =
       fun acc x -> acc || x.severity = Error || x.severity = Bug)
     false
 
-let batch_run ~env ~(config : Config.t) ~dev =
+let batch_run ~env ~(config : Config.t) ~config_path ~dev =
   let init =
-    State.make ~env ~config ~dev () |> plant_assets |> implant_foreign
+    State.make ~env ~config ~dev ~config_path ()
+    |> plant_assets |> implant_foreign
   in
   let rec go action state =
     let new_action, new_state = update action state in
