@@ -22,11 +22,3 @@ let error_partition : type a b err.
 let partition_fold_error :
     ('a -> ('b list, 'c list) result) -> 'a list -> 'b list * 'b list =
  fun f xs -> error_partition f xs |> Pair.map_snd List.concat
-
-let rec prepend_to_all sep = function
-  | [] -> []
-  | x :: xs -> sep :: x :: prepend_to_all sep xs
-
-let intersperse sep = function
-  | [] -> []
-  | x :: xs -> x :: prepend_to_all sep xs
