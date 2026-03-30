@@ -5,7 +5,7 @@
  *)
 
 open Forester_core
-open Message
+open Forester_parser
 
 open struct
   module T = Types
@@ -15,7 +15,7 @@ type analysis_env = {
   follow: bool;
   forest: State.t; (* We don't touch the import graph in here.*)
   graph: Forest_graph.t;
-  mutable errors: error list;
+  mutable errors: Error.t list;
 }
 
 let load_tree path =
@@ -27,29 +27,29 @@ let load_tree path =
     {textDocument = {languageId = "forester"; text = content; uri; version = 1}}
 
 (* Only add edge if both vertices are already present*)
-let add_edge g v w : unit res =
+let add_edge g v w =
   try
     assert (Forest_graph.mem_vertex g v);
     assert (Forest_graph.mem_vertex g w);
     ok @@ Forest_graph.add_edge g v w
-  with exn ->
-    error @@ Diagnostic.createf Error ~code:Internal_error "%a" Eio.Exn.pp exn
+  with exn -> error @@ Error.Internal_error (`Failed_to_add_edge exn)
 
 let resolve_uri_to_code (forest : State.t) (uri : URI.t) :
-    (Tree.code, error list) Result.t =
+    (Tree.code, Error.t list) Result.t =
   let errors, dirs =
-    Eio_util.paths_of_dirs ~env:forest.env forest.config.trees
+    Pair.map_fst (List.map Error.of_io_error)
+    @@ Eio_util.paths_of_dirs ~env:forest.env forest.config.trees
   in
+  assert (List.is_empty errors);
   match Forest.find_opt forest.index uri with
   | Some tree ->
     Tree.to_code tree
-    |> Option.to_result
-         ~none:(Diagnostic.createf Error ~code:Internal_error "" :: errors)
+    |> Option.to_result ~none:[Error.Internal_error (`Has_no_code uri)]
   | None -> (
     match URI.Tbl.find_opt forest.resolver uri with
     | Some path ->
       let doc = load_tree Eio.Path.(forest.env#fs / path) in
-      Result.map_error List.singleton
+      Result.map_error (Error.of_parse_error >>> List.singleton)
       @@ Parse.parse_document ~config:forest.config doc
     | None -> (
       match Dir_scanner.find_tree dirs uri with
@@ -57,11 +57,9 @@ let resolve_uri_to_code (forest : State.t) (uri : URI.t) :
         let native = Eio.Path.native_exn path in
         URI.Tbl.add forest.resolver uri native;
         let doc = load_tree path in
-        Result.map_error List.singleton
+        Result.map_error (Error.of_parse_error >>> List.singleton)
         @@ Parse.parse_document ~config:forest.config doc
-      | None ->
-        let _ = uri in
-        error [Diagnostic.createf Error ~code:Resource_not_found ""]))
+      | None -> assert false))
 
 let rec analyse_tree ~env (tree : Tree.code) =
   let@ root = Option.iter @~ identity_to_uri tree.identity in

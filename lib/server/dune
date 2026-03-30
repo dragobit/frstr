@@ -31,4 +31,5 @@
   fmt
   spelll
   yojson
+  grace
   grace.ansi_renderer))

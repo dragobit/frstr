@@ -31,3 +31,5 @@ let default ?(url = default_url) () : t =
   }
 
 let home_uri config = config.home
+
+type error = Missing_directory of string

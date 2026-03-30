@@ -21,8 +21,7 @@ end
 
 val expand : forest:State.t -> Code.t -> Syn.t
 
-val expand_tree :
-  forest:State.t -> Tree.code -> Tree.syn * Message.t Grace.Diagnostic.t list
+val expand_tree : forest:State.t -> Tree.code -> Tree.syn * Expand_error.t list
 
 type 'a Effect.t += Entered_range : Range.t option -> unit Effect.t
 

@@ -5,17 +5,27 @@
  *)
 
 open Forester_core
-open Message
 
 let router : (string, URI.t) Hashtbl.t = Hashtbl.create 100
+
+module Error = struct
+  type error = Not_found of string | No_content_address | Failed_to_hash
+  [@@deriving show]
+  type t = {range: Range.t option; error: error}
+  let failed_to_hash = error {range = None; error = Failed_to_hash}
+  let no_content_address ~range = error {range; error = No_content_address}
+end
+
+open Error
 
 let normalize ?range source_path =
   try Ok (Unix.realpath source_path)
   with Unix.Unix_error (e, _, m) ->
-    let range = failwith "pass_loc" in
     error
-    @@ Diagnostic.createf Error ~code:Asset_not_found "%s: %s"
-         (Unix.error_message e) m
+    @@ {
+         range;
+         error = Not_found (Format.asprintf "%s: %s" (Unix.error_message e) m);
+       }
 
 let install ~(config : Config.t) ~source_path ~content =
   let open Result.Syntax in
@@ -26,9 +36,7 @@ let install ~(config : Config.t) ~source_path ~content =
     match
       Multihash_digestif.of_cstruct `Sha3_256 (Cstruct.of_string content)
     with
-    | Error _ ->
-      error
-      @@ Diagnostic.createf Error ~code:Internal_error "Asset_router.install"
+    | Error _ -> failed_to_hash
     | Ok hash ->
       let cid = Cid.v ~version:`Cidv1 ~codec:`Raw ~base:`Base32 ~hash in
       let cid_str = Cid.to_string cid in
@@ -42,6 +50,4 @@ let uri_of_asset ?range ~source_path () =
   let* normalized = normalize ?range source_path in
   match Hashtbl.find_opt router normalized with
   | Some uri -> ok uri
-  | None ->
-    let () = failwith "todo: pass loc" in
-    error @@ Diagnostic.createf Error ~code:Asset_has_no_content_address ""
+  | None -> no_content_address ~range

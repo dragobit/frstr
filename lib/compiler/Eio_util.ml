@@ -6,31 +6,38 @@
 
 open Eio
 open Forester_core
-open Message
+
+module IO_error = struct
+  type t =
+    | Path_is_not_a_directory of string
+    | Path_is_not_a_file of string
+    | IO_error of string
+    | Failed_to_create_directory of string
+    | Failed_to_create_file of string
+    | File_already_exists of string
+  [@@deriving show]
+end
+open IO_error
 
 let path_of_dir ~env dir =
   try
-    let path = Path.(Eio.Stdenv.fs env / Unix.realpath dir) in
+    let path = Path.(Stdenv.fs env / Unix.realpath dir) in
     assert (Path.is_directory path);
     Ok path
   with
   | Unix.Unix_error (e, _, m) ->
-    error
-    @@ Diagnostic.createf Error ~code:IO_error "%s: %s" (Unix.error_message e) m
-  | Assert_failure (_, _, _) ->
-    error
-    @@ Diagnostic.createf Error ~code:Configuration_error
-         "%s is not a directory" dir
+    error @@ IO_error (Format.asprintf "%s: %s" (Unix.error_message e) m)
+  | Assert_failure (_, _, _) -> error @@ Path_is_not_a_directory dir
 
 let path_of_file ~env file =
   try
     let path = Path.(Eio.Stdenv.fs env / Unix.realpath file) in
     assert (Path.is_file path);
     Ok path
-  with Unix.Unix_error (e, _, m) ->
-    error
-    @@ Diagnostic.createf ~code:Configuration_error Error "%s: %s"
-         (Unix.error_message e) m
+  with
+  | Unix.Unix_error (e, _, m) ->
+    error @@ IO_error (Format.asprintf "%s: %s" (Unix.error_message e) m)
+  | Assert_failure (_, _, _) -> error @@ Path_is_not_a_directory file
 
 let paths_of_dirs ~env =
   List.partition_map
@@ -95,29 +102,17 @@ let file_exists path =
 
 let try_create_dir ~cwd dname =
   let ( / ) = Path.( / ) in
-  if Eio.Path.is_directory (cwd / dname) then
-    error
-    @@ Diagnostic.createf Note ~code:Initialization_warning
-         "`%s` already exists" dname
+  if Eio.Path.is_directory (cwd / dname) then error @@ File_already_exists dname
   else
     try ok @@ Eio.Path.mkdir ~perm:0o755 (cwd / dname)
-    with exn ->
-      error
-      @@ Diagnostic.createf Note ~code:Initialization_warning
-           "Failed to create directory `%s`: %a" dname Eio.Exn.pp exn
+    with _exn -> error @@ Failed_to_create_directory dname
 
 let try_create_file ~cwd ?(content = "") fname =
   let ( / ) = Path.( / ) in
-  if Eio.Path.is_file (cwd / fname) then
-    error
-    @@ Diagnostic.createf Error ~code:Initialization_warning
-         "`%s` already exists" fname
+  if Eio.Path.is_file (cwd / fname) then error @@ File_already_exists fname
   else
     try ok @@ Eio.Path.save ~create:(`Exclusive 0o644) (cwd / fname) content
-    with exn ->
-      error
-      @@ Diagnostic.createf Error ~code:Initialization_warning
-           "Failed to create file `%s`: %a" fname Eio.Exn.pp exn
+    with _exn -> error @@ Failed_to_create_file fname
 
 (* TODO: test this! *)
 let copy_to_dir ~env ~cwd ~source ~dest_dir =

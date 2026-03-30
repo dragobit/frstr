@@ -14,3 +14,5 @@ let uri_for_latex_to_svg_job ~(base : URI.t) (job : latex_to_svg_job) =
 
 type job = LaTeX_to_svg of latex_to_svg_job | Syndicate of content syndication
 [@@deriving show]
+
+type t = job Range.located

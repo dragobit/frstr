@@ -69,7 +69,11 @@ let results ~(env : env) (links : URI.t list) =
           (fun uri ->
             let title =
               State.get_content_of_transclusion ~forest:env.forest
-                {href = uri; target = Title {empty_when_untitled = false}}
+                {
+                  href = uri;
+                  target = Title {empty_when_untitled = false};
+                  range = None;
+                }
             in
             Option.map
               (fun t ->

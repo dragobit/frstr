@@ -10,7 +10,7 @@ open Testables
 open Code.DSL
 
 let test_prim () =
-  Alcotest.(check @@ result code diagnostic)
+  Alcotest.(check @@ result code unit)
     "same nodes"
     (Ok
        [
@@ -20,29 +20,29 @@ let test_prim () =
     (parse_string_no_loc {|\p{\ul{\li{foo}}}|})
 
 let test_open () =
-  Alcotest.(check @@ result code diagnostic)
+  Alcotest.(check @@ result code unit)
     "same nodes"
     (Ok [open_ ["foo"]])
     (parse_string_no_loc {|\open\foo|});
-  Alcotest.(check @@ result code diagnostic)
+  Alcotest.(check @@ result code unit)
     "same nodes"
     (Ok [open_ ["foo"; "bar"; "baz"]])
     (parse_string_no_loc {|\open\foo/bar/baz|})
 
 let test_scope () =
-  Alcotest.(check @@ result code diagnostic)
+  Alcotest.(check @@ result code unit)
     "same nodes"
     (Ok [scope [ident ["p"]; braces []]])
     (parse_string_no_loc {|\scope{\p{}}|})
 
 let test_verbatim () =
-  Alcotest.(check @@ result code diagnostic)
+  Alcotest.(check @@ result code unit)
     "same nodes"
     (Ok [verbatim "asdf"])
     (parse_string_no_loc {|\verb<<|asdf<<|})
 
 let test_math () =
-  Alcotest.(check @@ result code diagnostic)
+  Alcotest.(check @@ result code unit)
     "same nodes"
     (Ok
        [
@@ -60,7 +60,7 @@ let test_math () =
            ];
        ])
     (parse_string_no_loc {|#{a^2 + b^2 = c^2}|});
-  Alcotest.(check @@ result code diagnostic)
+  Alcotest.(check @@ result code unit)
     "same nodes"
     (Ok
        [
@@ -80,13 +80,13 @@ let test_math () =
     (parse_string_no_loc {|##{a^2 + b^2 = c^2}|})
 
 let test_hashtag () =
-  Alcotest.(check @@ result code diagnostic)
+  Alcotest.(check @@ result code unit)
     "same nodes"
     (Ok [hash_ident "abc"])
     (parse_string_no_loc {|#abc|})
 
 let test_object () =
-  Alcotest.(check @@ result code diagnostic)
+  Alcotest.(check @@ result code unit)
     "same nodes"
     (Ok [object_ {self = Some "self"; methods = [("foo", [])]}])
     (parse_string_no_loc

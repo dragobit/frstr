@@ -7,10 +7,7 @@
 open Forester_core
 module T := Types
 
-type eval_result = {
-  articles: T.content T.article list;
-  jobs: Job.job Range.located list;
-}
+type eval_result = {articles: T.content T.article list; jobs: Job.t list}
 [@@deriving show]
 
 val eval_tree :
@@ -18,4 +15,4 @@ val eval_tree :
   uri:URI.t ->
   source_path:string option ->
   Syn.t ->
-  eval_result res
+  eval_result option * Eval_error.t list

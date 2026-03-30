@@ -5,8 +5,6 @@
  *)
 
 open Forester_core
-open Message
-open Grace
 open Result.Syntax
 
 module EP = Eio.Path
@@ -40,13 +38,13 @@ let pipe_latex_dvi ~env ~tex_source ~range kont =
       Ok ()
     with _ ->
       let formatted_output = Buffer.contents out_buf |> indent_string in
-      let err =
-        Diagnostic.createf Error ~code:External_error
+      let msg =
+        Format.asprintf
           "Encountered fatal LaTeX error: @.@.%s@.@. while running `%s` in \
            directory `%s`."
           formatted_output (String.concat " " cmd) (Eio.Path.native_exn tmp)
       in
-      Error err
+      error @@ ({range = Some range; msg} : Error.latex_error)
   in
   EP.with_open_in EP.(tmp / "job.dvi") kont
 
@@ -70,17 +68,11 @@ let pipe_dvi_svg ~env ~range ~dvi_source ~svg_sink () =
   try
     Ok (Eio.Process.run ~cwd ~stdin:dvi_source ~stdout:svg_sink ~stderr mgr cmd)
   with _ ->
-    let err =
-      let message =
-        Diagnostic.Message.createf
-          "Encountered fatal error running `dvisvgm`: %s"
-          (Buffer.contents err_buf)
-      in
-      Diagnostic.createf Error ~code:External_error
-        ~labels:[Diagnostic.Label.create ~range ~priority:Primary message]
-        ""
+    let msg =
+      Format.asprintf "Encountered fatal error running `dvisvgm`: %s"
+        (Buffer.contents err_buf)
     in
-    Error err
+    error @@ ({range = Some range; msg} : Error.latex_error)
 
 let pipe_latex_svg ~env ~range ~tex_source ~svg_sink () =
   let@ dvi_source = pipe_latex_dvi ~env ~tex_source ~range in
@@ -90,6 +82,5 @@ let latex_to_svg ~env ~range code =
   let tex_source = Eio.Flow.string_source code in
   let svg_buf = Buffer.create 1000 in
   let svg_sink = Eio.Flow.buffer_sink svg_buf in
-  match pipe_latex_svg ~env ~tex_source ~svg_sink ~range () with
-  | Ok () -> Ok (Buffer.contents svg_buf)
-  | Error err -> Error err
+  let@ () = Result.map @~ pipe_latex_svg ~env ~tex_source ~svg_sink ~range () in
+  Buffer.contents svg_buf

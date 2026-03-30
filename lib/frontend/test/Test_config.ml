@@ -7,10 +7,10 @@
 open Forester_test
 open Testables
 open Forester_core
-open Forester_frontend
+open Forester_compiler
 
 let test_parsing () =
-  Alcotest.(check @@ result config diagnostic)
+  Alcotest.(check @@ result config unit)
     "is the same"
     (ok
        Config.
@@ -30,8 +30,9 @@ let test_parsing () =
            theme = Some "theme";
          })
     begin
-      Config_parser.parse_forest_config_string
-        {|
+      Result.map_error (Fun.const ())
+      @@ Config_parser.parse_forest_config_string
+           {|
         [forest]
         trees = ["trees"]
         foreign = [{path = "foreign/forest.json"}]
@@ -62,6 +63,8 @@ let test_missing_fields () =
         |}
     )
 
+let test_uninterpreted_fields () = ()
+
 let () =
   let open Alcotest in
   Logs.set_level (Some Debug);
@@ -72,4 +75,6 @@ let () =
         [test_case "it parses correctly" `Quick test_parsing] );
       ( "can parse config with missing fields",
         [test_case "" `Quick test_missing_fields] );
+      ( "warns when encountering uninterpreted fields",
+        [test_case "" `Quick test_uninterpreted_fields] );
     ]

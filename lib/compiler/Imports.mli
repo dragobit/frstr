@@ -10,12 +10,12 @@ type analysis_env = {
   follow: bool;
   forest: State.t;
   graph: Forest_graph.t;
-  mutable errors: error list;
+  mutable errors: Error.t list;
 }
 
 val load_tree : Eio.Fs.dir_ty Eio.Path.t -> Lsp.Text_document.t
-val build : State.t -> error list * Forest_graph.t
+val build : State.t -> Error.t list * Forest_graph.t
 val dependencies : Tree.code -> State.t -> Forest_graph.t
 val resolve_uri_to_code :
-  State.t -> Forest.key -> (Tree.code, error list) Result.t
+  State.t -> Forest.key -> (Tree.code, Error.t list) Result.t
 val fixup : Tree.code -> State.t -> unit

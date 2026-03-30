@@ -48,8 +48,8 @@ let xml_elt (prefix, uname) content =
   let qname = T.{prefix; uname; xmlns = None} in
   T.Xml_elt {name = qname; attrs = []; content = T.Content content}
 
-let transclude href =
-  T.Transclude T.{href = URI.of_string_exn href; target = Mainmatter}
+let transclude ?range href =
+  T.Transclude T.{href = URI.of_string_exn href; target = Mainmatter; range}
 
 let artefact content =
   T.Artefact T.{hash = ""; content = Content content; sources = []}

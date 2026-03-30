@@ -117,7 +117,7 @@ type content_target =
   | Taxon
 [@@deriving show, repr]
 
-type transclusion = {href: URI.t; target: content_target}
+type transclusion = {href: URI.t; target: content_target; range: Range.t option}
 [@@deriving show, repr]
 
 type 'content link = {href: URI.t; content: 'content} [@@deriving show, repr]
@@ -225,10 +225,11 @@ let default_frontmatter ?uri ?source_path ?designated_parent ?(dates = [])
     last_changed;
   }
 
-let article_to_section ?(flags = default_section_flags) (article : 'a article) =
+let article_to_section ?(flags = default_section_flags) ?range
+    (article : 'a article) =
   let mainmatter =
     match article.frontmatter.uri with
-    | Some href -> Content [Transclude {href; target = Mainmatter}]
+    | Some href -> Content [Transclude {href; target = Mainmatter; range}]
     | None -> article.mainmatter
   in
   {frontmatter = article.frontmatter; mainmatter; flags}

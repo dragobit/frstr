@@ -5,9 +5,9 @@
  *)
 
 open Forester_core
+open Forester_parser
 open State.Syntax
-open Result.Syntax
-open Message
+open Action
 
 open struct
   module T = Types
@@ -26,23 +26,8 @@ let update (action : Action.t) (forest : State.t) =
   | Report_errors (_, next_action) -> (next_action, forest)
   | Load_all_configured_dirs ->
     let errors, paths = Eio_util.paths_of_dirs ~env forest.config.trees in
-    let errors =
-      List.map
-        (fun d ->
-          Diagnostic.
-            {
-              d with
-              code = Some Configuration_error;
-              labels =
-                Label.createf
-                  ~range:
-                    (* NOTE: When we switch to a better toml parsing library, we can actually report the location*)
-                    Range.(initial (`File (Option.get @@ forest.config_path)))
-                  ~priority:Primary ""
-                :: d.labels;
-            })
-        errors
-    in
+    (* Config validation prevents errors from happening at this stage *)
+    assert (List.is_empty errors);
     let () =
       let@ tree_dir = List.iter @~ paths in
       assert (Eio.Path.is_directory tree_dir);
@@ -71,31 +56,35 @@ let update (action : Action.t) (forest : State.t) =
         Option.iter
         @~ Option.map
              (URI_scheme.lsp_uri_to_uri ~base:forest.config.url)
-             (Phases.guess_uri error)
+             (Phases.guess_uri error.range)
       in
-      forest.?{uri} <- [error]
+      forest.?{uri} <- [Error.of_parse_error error]
     in
-    (Action.report ~errors ~next_action:Build_import_graph, forest)
+    ( report
+        ~errors:(List.map Error.of_parse_error errors)
+        ~and_then:Build_import_graph,
+      forest )
   | Build_import_graph ->
     let errors, import_graph = Phases.build_import_graph ~forest in
     Logs.debug (fun m ->
         m "import graph has %d vertices" (Forest_graph.nb_vertex import_graph));
-    (Action.report ~errors ~next_action:Expand_all, {forest with import_graph})
+    (report ~errors ~and_then:Expand_all, {forest with import_graph})
   | Expand_all ->
     Logs.debug (fun m -> m "expanding trees");
-    let errors = Phases.expand_all forest in
-    (Action.report ~errors ~next_action:Eval_all, forest)
+    let errors = List.map Error.of_expand_error @@ Phases.expand_all forest in
+    (report ~errors ~and_then:Eval_all, forest)
   | Expand uri -> begin
     match Option.bind forest.={uri} Tree.to_code with
     | None ->
-      ( Action.report
-          ~errors:[Diagnostic.createf Error ~code:Resource_not_found ""]
-          ~next_action:Done,
-        forest )
+      assert false
+      (*(Action.report ~errors:[Resource_not_found uri] ~and_then:Done, forest)*)
     | Some code ->
       let result, errors = Phases.expand forest code in
       forest.={uri} <- Expanded result;
-      (Action.report ~errors ~next_action:(Eval uri), forest)
+      ( report
+          ~errors:(List.map Error.of_expand_error errors)
+          ~and_then:(Eval uri),
+        forest )
   end
   | Eval_all ->
     Logs.debug (fun m -> m "evaluating");
@@ -108,11 +97,10 @@ let update (action : Action.t) (forest : State.t) =
       in
       jobs
     in
-    (Action.report ~errors ~next_action:(Run_jobs jobs), forest)
+    (report ~errors ~and_then:(Run_jobs jobs), forest)
   | Eval uri -> begin
-    match Phases.eval_only uri forest with
-    | Error error -> (Report_errors ([error], Done), forest)
-    | Ok _ -> (Done, forest)
+    Phases.eval_only uri forest;
+    (Done, forest)
   end
   | Plant_assets ->
     (* TODO: We really only need to plant the assets that are referred to (look
@@ -133,11 +121,11 @@ let update (action : Action.t) (forest : State.t) =
         Logs.debug (fun m -> m "Installed %s at %a" source_path URI.pp uri);
         State.plant_resource ~forest (T.Asset {uri; content})
     end;
-    (Done, forest)
+    (report ~errors:(List.map Error.of_io_error errors) ~and_then:Done, forest)
   | Plant_foreign ->
     Logs.debug (fun m -> m "Planting foreign forests");
     let errors = Phases.implant_foreign ~forest in
-    (Report_errors (errors, Done), forest)
+    (report ~errors ~and_then:Done, forest)
   | Run_jobs jobs ->
     Phases.run_jobs forest jobs;
     (Done, forest)
@@ -159,9 +147,10 @@ let update (action : Action.t) (forest : State.t) =
         forest.?{uri} <- [];
         Imports.fixup code forest;
         (Expand uri, forest)
-      | Error diagnostic ->
-        forest.?{uri} <- [diagnostic];
-        (Report_errors ([diagnostic], Done), forest)
+      | Error parse_error ->
+        let errors = [Error.of_parse_error parse_error] in
+        forest.?{uri} <- errors;
+        (report ~errors ~and_then:Done, forest)
     end
     | None -> (
       match Imports.resolve_uri_to_code forest uri with
@@ -187,11 +176,7 @@ let run_until_done a s : State.t =
 let implant_foreign = run_until_done Plant_foreign
 let plant_assets = run_until_done Plant_assets
 
-let any_fatal =
-  List.fold_left
-    Grace.Diagnostic.(
-      fun acc x -> acc || x.severity = Error || x.severity = Bug)
-    false
+let any_fatal = List.fold_left (fun acc x -> acc || Error.is_fatal x) false
 
 let batch_run ~env ~(config : Config.t) ~config_path ~dev =
   let init =
@@ -207,13 +192,7 @@ let batch_run ~env ~(config : Config.t) ~config_path ~dev =
     | Report_errors (errors, _) ->
       assert (List.length errors > 0);
       Logs.debug (fun m -> m "got %d errors" (List.length errors));
-      List.iter
-        (fun error ->
-          Format.printf "%a@."
-            Grace_ansi_renderer.(
-              pp_diagnostic ?config:None ?code_to_string:None)
-            error)
-        errors;
+      List.iter Error.print errors;
       if any_fatal errors then go (Quit Fail) new_state
       else go new_action new_state
     | _ -> go new_action new_state

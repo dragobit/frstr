@@ -101,7 +101,12 @@ let test () =
                attrs = [];
                content = Content [];
              };
-           Transclude {href = URI.of_string_exn "foo-001"; target = Mainmatter};
+           Transclude
+             {
+               href = URI.of_string_exn "foo-001";
+               target = Mainmatter;
+               range = None;
+             };
            Contextual_number (URI.of_string_exn "chapter-3");
            KaTeX (Inline, Content [Text "a = b"]);
            Link

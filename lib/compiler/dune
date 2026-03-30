@@ -37,5 +37,6 @@
   logs
   cstruct
   cid
-  lsp)
+  lsp
+  toml)
  (public_name forester.compiler))

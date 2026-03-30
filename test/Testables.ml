@@ -16,7 +16,6 @@ type severity = Grace.Diagnostic.Severity.t =
   | Bug
 [@@deriving show]
 
-let message = testable Message.pp ( = )
 let delim = testable Forester_core.pp_delim ( = )
 let code = testable Forester_core.Code.pp ( = )
 let code_node = testable Forester_core.Code.pp_node ( = )
@@ -25,11 +24,6 @@ let syn = testable Syn.pp ( = )
 let eval_result = testable Eval.pp_eval_result ( = )
 let path = testable Trie.pp_path ( = )
 let data = testable Syn.pp_resolver_data ( = )
-let diagnostic : Message.t Grace.Diagnostic.t testable =
-  testable
-    Grace_ansi_renderer.(
-      pp_diagnostic ?config:None ~code_to_string:Message.to_string)
-    ( = )
 
 let uri = testable URI.pp URI.equal
 let config = Alcotest.testable Config.pp ( = )

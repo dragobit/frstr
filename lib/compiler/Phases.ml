@@ -6,29 +6,19 @@
  *)
 
 open Forester_core
-open Message
-
-module EP = Eio.Path
-
-open Result.Syntax
+open Forester_parser
+open State.Syntax
 
 open struct
   module T = Types
+  module EP = Eio.Path
 end
 
-open State.Syntax
-
-let guess_uri (d : 'a Diagnostic.t) =
-  match d with
-  | {labels; _} -> (
-    match labels with
-    | {range; _} :: _ -> begin
-      match Range.source range with
-      | `File filename -> Some (Lsp.Uri.of_path filename)
-      | `Reader _ -> None
-      | `String _ -> None
-    end
-    | _ -> None)
+let guess_uri (d : Range.t) =
+  match Range.source d with
+  | `File filename -> Some (Lsp.Uri.of_path filename)
+  | `Reader _ -> None
+  | `String _ -> None
 
 let load (tree_dir : Eio.Fs.dir_ty Eio.Path.t) =
   Dir_scanner.scan_directory tree_dir |> Seq.map Imports.load_tree
@@ -54,7 +44,7 @@ let reparse (doc : Lsp.Text_document.t) (forest : State.t) =
   | Ok code ->
     forest.={uri} <- Parsed code;
     Imports.fixup code forest
-  | Error d -> forest.?{uri} <- [d]
+  | Error d -> forest.?{uri} <- [Parse_error d]
   end;
   forest
 
@@ -76,7 +66,7 @@ let expand_all (forest : State.t) =
           let expanded, errors = Expand.expand_tree ~forest tree in
           diagnostics := errors @ !diagnostics;
           forest.={uri} <- Expanded expanded;
-          forest.?{uri} <- errors
+          forest.?{uri} <- List.map Error.of_expand_error errors
         | None ->
           Logs.debug (fun m -> m "expanding: no source code for %a" URI.pp uri);
           assert false))
@@ -106,65 +96,70 @@ let run_jobs (forest : State.t) jobs =
     let@ result = List.iter @~ resources_to_plant in
     match result with
     | Ok resource -> State.plant_resource ~forest resource
-    | Error diagnostic -> (
-      match guess_uri diagnostic with
-      | None -> ()
-      | Some lsp_uri ->
-        let uri = Tree.of_lsp_uri ~base:forest.config.url lsp_uri in
-        forest.?{uri} <- [diagnostic])
+    | Error ({range; _} as diagnostic) ->
+      Option.fold range
+        ~none:(assert false)
+        ~some:(fun range ->
+          match guess_uri range with
+          | None -> assert false
+          | Some uri ->
+            let uri = Tree.of_lsp_uri ~base:forest.config.url uri in
+            forest.?{uri} <- [Error.LaTeX_error diagnostic])
   end
 
-let eval (forest : State.t) : error list * Eval.eval_result list =
-  let trees =
-    List.of_seq
-    @@ Seq.filter Tree.is_expanded State.(get_all_unevaluated ~forest)
+let eval (forest : State.t) =
+  let expanded_trees =
+    State.get_all_unevaluated ~forest
+    |> Seq.filter Tree.is_expanded
+    |> List.of_seq
   in
-  let@ tree = List_util.error_partition @~ trees in
-  let tree = Option.get @@ Tree.to_syn tree in
-  match identity_to_uri tree.identity with
-  | None ->
-    error
-    @@ Grace.Diagnostic.createf Error ~code:Internal_error
-         "can't evaluate a tree with no URI"
-  | Some uri ->
-    let source_path =
-      if forest.dev then URI.Tbl.find_opt forest.resolver uri else None
+  let errors, results =
+    let@ expanded = List.partition_map @~ expanded_trees in
+    let tree = Option.get @@ Tree.to_syn expanded in
+    match identity_to_uri tree.identity with
+    | None -> left [Error.Internal_error `Cant_eval_anonymous_tree]
+    | Some uri ->
+      let source_path =
+        if forest.dev then URI.Tbl.find_opt forest.resolver uri else None
+      in
+      right Eval.(eval_tree ~config:forest.config ~source_path ~uri tree.nodes)
+  in
+  let results, additional_errors =
+    let organize =
+      List.split >>> Pair.map (List.filter_map Fun.id) List.concat
     in
-    Eval.eval_tree ~config:forest.config ~source_path ~uri tree.nodes
+    organize results
+  in
+  (List.map Error.of_eval_error additional_errors @ List.concat errors, results)
 
 let eval_only (uri : URI.t) (forest : State.t) =
   match forest.={uri} with
   | None -> assert false
   | Some (Document _) -> assert false
   | Some (Parsed _) | Some (Resource _) -> assert false
-  | Some (Expanded expanded) -> (
+  | Some (Expanded expanded) ->
     let source_path =
       if forest.dev then URI.Tbl.find_opt forest.resolver uri else None
     in
     (* TODO: run jobs. *)
-    match
+    let result, errors =
       Eval.eval_tree ~config:forest.config ~source_path ~uri expanded.nodes
-    with
-    | Ok {articles; _} ->
-      begin
-        let@ article = List.iter @~ articles in
-        State.plant_resource ~forest (Article article)
-      end;
-      ok ()
-    | Error e -> error e)
-
-let check_status _uri (forest : State.t) =
-  match forest with {dependency_cache = _; _} -> (forest, None)
+    in
+    forest.?{uri} <- List.map Error.of_eval_error errors;
+    let@ {articles; _} = Option.iter @~ result in
+    let@ article = List.iter @~ articles in
+    State.plant_resource ~forest (Article article)
 
 let implant ~(forest : State.t) (foreign : Config.foreign) =
-  let* path = Eio_util.path_of_file ~env:forest.env foreign.path in
+  let* path =
+    Result.map_error Error.of_io_error
+    @@ Eio_util.path_of_file ~env:forest.env foreign.path
+  in
   let path_str = EP.native_exn path in
   let* blob =
     try ok (EP.load path)
     with _ ->
-      error
-      @@ Grace.Diagnostic.createf Error ~code:IO_error
-           "Could not read foreign forest blob at `%s`" path_str
+      error @@ Error.Internal_error (`Failed_to_load_foreign_blob path_str)
   in
   match Repr.of_json_string (T.forest_t T.content_t) blob with
   | Ok foreign_forest ->
@@ -175,14 +170,9 @@ let implant ~(forest : State.t) (foreign : Config.foreign) =
     end;
     ok ()
   | Error (`Msg err) ->
-    error
-    @@ Grace.Diagnostic.createf Error ~code:Parse_error
-         "Could not parse foreign forest blob: %s" err
+    error (Error.Internal_error (`Failed_to_parse_foreign_blob err))
   | exception exn ->
-    error
-    @@ Grace.Diagnostic.createf Error ~code:Parse_error
-         "Encountered unknown error while decoding foreign forest blob: %s"
-         (Printexc.to_string exn)
+    error @@ Error.Internal_error (`Unknown_error (Printexc.to_string exn))
 
 let implant_foreign ~(forest : State.t) : _ =
   Logs.debug (fun m ->

@@ -27,3 +27,8 @@
   lsp
   jsonrpc
   yojson))
+
+(cram
+ (deps
+  %{bin:forester}
+  (glob_files_rec forests/*)))

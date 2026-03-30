@@ -4,9 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *)
 
-open Forester_core
 open Result.Syntax
-open Message
 
 type env = Eio_unix.Stdenv.base
 

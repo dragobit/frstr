@@ -8,7 +8,6 @@
 open Forester_core
 open Forester_compiler
 open Forester_frontend
-open Message
 open State.Syntax
 
 open struct

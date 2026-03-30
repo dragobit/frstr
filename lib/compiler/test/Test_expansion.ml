@@ -10,7 +10,6 @@ open Forester_test
 open Forester_lsp
 open Forester_frontend
 open Testables
-open Result.Syntax
 
 open struct
   module T = Types
@@ -27,38 +26,42 @@ end
 open State.Syntax
 
 let expand ~forest src =
+  Result.map_error (Fun.const ())
+  @@
   let@ code = Result.map @~ parse_string_no_loc src in
   S.run ~init_visible:Expand.initial_visible_trie @@ fun () ->
   Expand.expand ~forest code
 
 let render ~forest expanded =
-  Result.bind expanded (fun expanded ->
-      let* Eval.{articles; _} =
-        Eval.eval_tree ~config:(Config.default ())
-          ~uri:(URI.of_string_exn "http://localhost/test")
-          ~source_path:None expanded
-      in
-      let () =
-        List.iter
-          (fun article ->
-            let@ uri = Option.iter @~ T.(article.frontmatter.uri) in
-            forest.={uri} <-
-              Resource
-                {
-                  resource = Article article;
-                  expanded = None;
-                  route_locally = true;
-                  include_in_manifest = true;
-                })
-          articles
-      in
-      let rendered =
-        List.map
-          (fun article ->
-            Plain_text_client.string_of_content ~forest T.(article.mainmatter))
-          articles
-      in
-      ok @@ String.concat "" rendered)
+  let result, _ =
+    Eval.eval_tree ~config:(Config.default ())
+      ~uri:(URI.of_string_exn "http://localhost/test")
+      ~source_path:None expanded
+  in
+  match result with
+  | None -> error ()
+  | Some {articles; _} ->
+    let () =
+      List.iter
+        (fun article ->
+          let@ uri = Option.iter @~ T.(article.frontmatter.uri) in
+          forest.={uri} <-
+            Resource
+              {
+                resource = Article article;
+                expanded = None;
+                route_locally = true;
+                include_in_manifest = true;
+              })
+        articles
+    in
+    let rendered =
+      List.map
+        (fun article ->
+          Plain_text_client.string_of_content ~forest T.(article.mainmatter))
+        articles
+    in
+    ok @@ String.concat "" rendered
 
 let test_subtree ~env () =
   let forest = State.make ~env ~config ~dev:false () in
@@ -71,8 +74,8 @@ let test_subtree ~env () =
   }
   |}
   in
-  let evaluated = render ~forest expanded in
-  Alcotest.(check @@ result string diagnostic)
+  let evaluated = Result.bind expanded (render ~forest) in
+  Alcotest.(check @@ result string unit)
     "" (Ok {|<omitted content: Hello>|}) evaluated
 
 let test_visible ~env () =
@@ -84,6 +87,10 @@ let test_visible ~env () =
 \p{\greet{Jon}}
     |}
   in
+  (*let tree : Tree.code = Tree. {nodes = code; identity = Anonymous; origin = Undefined; timestamp = None} in*)
+  (*Format.printf "%a@." Code.pp code;*)
+  (*let syn, _ = Expand.expand_tree ~forest tree in*)
+  (*Format.printf "%a@." Tree.pp_syn syn;*)
   let result =
     Trie.to_seq
     @@ Analysis.get_visible ~forest ~position:{line = 2; character = 5} code

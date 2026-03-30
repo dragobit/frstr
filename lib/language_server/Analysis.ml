@@ -88,33 +88,6 @@ let contains ~(position : L.Position.t) (loc : Range.t option) =
   in
   Range.contains loc index
 
-(*
-let contains =
- fun ~(position : Lsp.Types.Position.t) (loc : Range.t option) ->
-  let L.Position.{line = cursor_line; character = cursor_character} =
-    position
-  in
-  match loc with
-  | Some loc -> begin
-    match Range.split loc with
-    | start, end_ ->
-      let start_pos = Lsp_shims.Loc.lsp_pos_of_pos start in
-      let end_pos = Lsp_shims.Loc.lsp_pos_of_pos end_ in
-      let at_or_after_start =
-        cursor_line < end_pos.line
-        || cursor_line = start_pos.line
-           && start_pos.character <= cursor_character
-      in
-      let before_or_at_end =
-        end_pos.line > cursor_line
-        || (cursor_line = end_pos.line && cursor_character <= end_pos.character)
-      in
-      at_or_after_start && before_or_at_end
-    | _ -> false
-  end
-  | None -> false
-  *)
-
 let rec node_at : type a.
     position:L.Position.t ->
     children:(a Range.located -> a Range.located list) ->

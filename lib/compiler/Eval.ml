@@ -5,7 +5,6 @@
  *)
 
 open Forester_core
-open Message
 open Result.Syntax
 
 open struct
@@ -17,33 +16,9 @@ open struct
   type located = Value.t Range.located
 end
 
-let empty_label ~range = Diagnostic.Label.createf ~priority:Primary ~range ""
+module Collect_errors = Algaeff.Sequencer.Make (Eval_error)
 
-let type_error ~expected ~got ~range =
-  let got =
-    match got with
-    | Some got -> Format.asprintf "this value is of type %a" Value.pp got
-    | None -> ""
-  in
-  match range with
-  | None -> error @@ Diagnostic.createf Error ~code:Type_error ""
-  | Some range ->
-    error
-    @@ Diagnostic.(
-         createf Error ~code:Type_error
-           ~labels:
-             [
-               Label.createf ~range ~priority:Primary
-                 "this value is of type %s, but expected something of type %a"
-                 got
-                 (Format.pp_print_list pp_expected_value)
-                 expected;
-             ]
-           "mismatched type")
-
-let type_errorf ~range =
-  error
-  @@ Diagnostic.(createf Error ~code:Type_error ~labels:[empty_label ~range])
+open Eval_error
 
 let extract_content ({value; range} : located) =
   match value with
@@ -51,10 +26,9 @@ let extract_content ({value; range} : located) =
   | v ->
     let expected = [Content] in
     let got = Some v in
-    let _ = range in
     type_error ~expected ~got ~range
 
-let extract_text_loc ({range; _} as node : located) : string Range.located res =
+let extract_text_loc ({range; _} as node : located) =
   let* content = extract_content node in
   let rec loop acc = function
     | [] -> Option.some @@ String.concat "" @@ Bwd.prepend acc []
@@ -67,10 +41,9 @@ let extract_text_loc ({range; _} as node : located) : string Range.located res =
   | None ->
     let expected = [Text] in
     let got = None in
-    let _ = range in
     type_error ~expected ~got ~range
 
-let extract_text (node : located) : string res =
+let extract_text (node : located) =
   let* {value; _} = extract_text_loc node in
   ok value
 
@@ -189,14 +162,7 @@ let initial_eval_env config frontmatter : eval_env =
 let get_current_uri ~env ~range =
   match env.frontmatter.contents.uri with
   | Some uri -> ok uri
-  | None ->
-    error
-    @@ Diagnostic.createf Error ~code:Internal_error
-         ~labels:
-           (Option.fold
-              ~some:(fun range -> [empty_label ~range])
-              ~none:[] range)
-         "No uri for tree"
+  | None -> no_current_uri ~range
 
 let get_transclusion_flags ~env ~range =
   let get_bool key =
@@ -223,19 +189,13 @@ let resolve_uri ~env ~range str =
        treat it as a link to a local tree. *)
     match (URI.scheme uri, URI.host uri, URI.path_components uri) with
     | None, None, ([] | [_]) -> ok @@ URI.named_uri ~base:env.config.url str
-    | _ -> ok uri
-    | exception _ ->
-      error
-      @@ Diagnostic.createf Error ~code:Invalid_URI
-           ~labels:
-             (Option.fold range
-                ~some:(fun range -> [empty_label ~range])
-                ~none:[])
-           "Invalid URI: %s" str)
+    | _ -> ok uri)
+  | exception _ -> invalid_uri ~range str
 
 let extract_uri ~env ({range; _} as node : located) =
   let* text = extract_text node in
-  resolve_uri ~env ~range text
+  let* uri = resolve_uri ~env ~range text in
+  ok Range.{value = uri; range}
 
 let extract_dx_term ({value; range} : located) =
   match value with
@@ -268,7 +228,7 @@ let extract_vertex ~env ~type_ (node : located) =
     let* node = extract_content node in
     ok (T.Content_vertex node)
   | `Uri ->
-    let@ uri = Result.map @~ extract_uri ~env node in
+    let@ {value = uri; _} = Result.map @~ extract_uri ~env node in
     T.Uri_vertex uri
 
 let pp_tex_cs fmt = function
@@ -297,7 +257,7 @@ and pop_text_arg_loc ~env ~range =
   let* arg = eval_pop_arg ~env ~range in
   extract_text_loc arg
 
-and eval_node ~env ({value; range} as node) : Value.t res =
+and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
   match value with
   | Var x -> eval_var ~env ~range x
   | Text str -> emit_content_node ~env ~range @@ T.Text str
@@ -314,11 +274,11 @@ and eval_node ~env ({value; range} as node) : Value.t res =
       body
   | Ref -> begin
     match eval_pop_arg ~env ~range |> Result.bind @~ extract_uri ~env with
-    | Ok href ->
+    | Ok {value = href; range} ->
       let content =
         T.Content
           [
-            T.Transclude {href; target = T.Taxon};
+            T.Transclude {href; target = T.Taxon; range};
             T.Text " ";
             T.Contextual_number href;
           ]
@@ -327,20 +287,12 @@ and eval_node ~env ({value; range} as node) : Value.t res =
     | Error _ ->
       let got = None in
       let expected = [URI] in
-      error
-      @@ Diagnostic.createf Error ~code:Type_error "Expected valid URI in ref"
+      type_error ~got ~expected ~range
   end
   | Link {title; dest} ->
     let* value = eval_tape ~env dest in
     let dest = {node with value} in
-    let* href =
-      match extract_uri ~env dest with
-      | Ok uri -> ok uri
-      | Error e ->
-        let expected = [URI] in
-        let got = None in
-        error @@ Diagnostic.createf Error ~code:Type_error ""
-    in
+    let* {value = href; range} = extract_uri ~env dest in
     let* content =
       match title with
       | None ->
@@ -348,7 +300,7 @@ and eval_node ~env ({value; range} as node) : Value.t res =
         @@ T.Content
              [
                T.Transclude
-                 {href; target = T.Title {empty_when_untitled = false}};
+                 {href; target = T.Title {empty_when_untitled = false}; range};
              ]
       | Some title ->
         let* value = eval_tape ~env title in
@@ -396,28 +348,17 @@ and eval_node ~env ({value; range} as node) : Value.t res =
       emit_content_node ~env ~range
       @@ T.Text (Format.asprintf "%a%s" pp_tex_cs cs rest)
     | _, _ ->
-      let notes = Suggestions.create_suggestions ~visible path in
-      let _ = failwith "todo: pass loc" in
-      let _ = failwith "todo: use visible, path" in
-      let _ =
-        error @@ Diagnostic.createf Error ~notes ~code:Unresolved_identifier ""
-      in
-      let _ = failwith "todo: use yield" in
+      let suggestions = Suggestions.create_suggestions ~visible path in
+      Collect_errors.yield @@ {error = Unresolved_identifier suggestions; range};
       emit_content_node ~env ~range
       @@ T.Text (Format.asprintf "\\%a" Resolver.Scope.pp_path path)
     end
   | Transclude ->
     let flags = get_transclusion_flags ~env ~range in
     let* href_arg = eval_pop_arg ~env ~range in
-    let* href =
-      Result.map_error (fun err ->
-          let got = None in
-          let expected = [URI] in
-          Diagnostic.createf Error ~code:Type_error
-            "Expected valid URI in transclusion")
-      @@ extract_uri ~env href_arg
-    in
-    emit_content_node ~env ~range @@ T.Transclude {href; target = Full flags}
+    let* {value = href; range} = extract_uri ~env href_arg in
+    emit_content_node ~env ~range
+    @@ T.Transclude {href; target = Full flags; range}
   | Subtree (addr_opt, nodes) ->
     let flags = get_transclusion_flags ~env ~range in
     let uri =
@@ -437,28 +378,27 @@ and eval_node ~env ({value; range} as node) : Value.t res =
     begin match uri with
     | Some uri ->
       Stack.push subtree env.emitted_trees;
-      let transclusion = T.{href = uri; target = Full flags} in
+      let transclusion = T.{href = uri; target = Full flags; range} in
       emit_content_node ~env ~range @@ Transclude transclusion
     | None ->
       emit_content_node ~env ~range
       @@ T.Section (T.article_to_section ~flags subtree)
     end
   | Results_of_query ->
-    let* arg = eval_pop_arg ~env ~range in
-    begin match arg.value with
+    let* {value; range} = eval_pop_arg ~env ~range in
+    begin match value with
     | Value.Dx_query query ->
       emit_content_node ~env ~range @@ Results_of_datalog_query query
     | other ->
       let expected = [Dx_query] in
       let got = Some other in
-      let loc = arg.range in
-      error @@ Diagnostic.createf Error ~code:Type_error ""
+      type_error ~got ~expected ~range
     end
   | Syndicate_query_as_json_blob ->
     let* name = pop_text_arg ~env ~range in
     let blob_uri = URI.named_uri ~base:env.config.url @@ name ^ ".json" in
-    let* query_arg = eval_pop_arg ~env ~range in
-    begin match query_arg.value with
+    let* {value; range} = eval_pop_arg ~env ~range in
+    begin match value with
     | Dx_query query ->
       let job = Job.Syndicate (Json_blob {blob_uri; query}) in
       Stack.push (Range.locate_opt range job) env.jobs;
@@ -466,8 +406,7 @@ and eval_node ~env ({value; range} as node) : Value.t res =
     | other ->
       let expected = [Dx_query] in
       let got = Some other in
-      let loc = query_arg.range in
-      error @@ Diagnostic.createf Error ~code:Type_error ""
+      type_error ~expected ~got ~range
     end
   | Syndicate_current_tree_as_atom_feed ->
     let* source_uri = get_current_uri ~env ~range:node.range in
@@ -525,8 +464,10 @@ and eval_node ~env ({value; range} as node) : Value.t res =
     let* Range.{value = source_path; range = path_range} =
       pop_text_arg_loc ~env ~range
     in
-    let* uri = Asset_router.uri_of_asset ?range:path_range ~source_path () in
-    emit_content_nodes ~env ~range @@ [T.Route_of_uri uri]
+    begin match Asset_router.uri_of_asset ?range:path_range ~source_path () with
+    | Ok uri -> emit_content_nodes ~env ~range @@ [T.Route_of_uri uri]
+    | Error e -> of_asset_error e
+    end
   | Object {self; methods} ->
     let table =
       let add (name, body) =
@@ -589,8 +530,7 @@ and eval_node ~env ({value; range} as node) : Value.t res =
         | Some proto -> call_method ~env @@ Symbol_table.find env.heap proto
         | None ->
           let _ = (method_name, obj) in
-          let loc = node.range in
-          error @@ Diagnostic.createf Error ~code:Unbound_method "")
+          unbound_method ~range method_name)
     in
     let* result = call_method ~env @@ Symbol_table.find env.heap sym in
     focus ~env ?range:node.range result
@@ -626,10 +566,7 @@ and eval_node ~env ({value; range} as node) : Value.t res =
       extract_sym {node with value}
     in
     begin match Symbol_map.find_opt k env.dyn_env with
-    | None ->
-      let _ = failwith "use k" in
-      let loc = node.range in
-      error @@ Diagnostic.createf Error ~code:Unbound_fluid_symbol ""
+    | None -> unbound_fluid_symbol ~range k
     | Some v -> focus ~env ?range:node.range v
     end
   | Verbatim str -> emit_content_node ~env ~range @@ CDATA str
@@ -639,12 +576,7 @@ and eval_node ~env ({value; range} as node) : Value.t res =
     process_tape ~env
   | Parent ->
     let* parent_arg = eval_pop_arg ~env ~range in
-    let* parent =
-      Result.map_error (fun _ ->
-          Diagnostic.createf Error ~code:Invalid_URI
-            "Expected valid URI in parent declaration")
-      @@ extract_uri ~env parent_arg
-    in
+    let* {value = parent; _} = extract_uri ~env parent_arg in
     env.frontmatter :=
       {env.frontmatter.contents with designated_parent = Some parent};
     process_tape ~env
@@ -660,18 +592,13 @@ and eval_node ~env ({value; range} as node) : Value.t res =
   | Attribution (role, type_) ->
     let* arg = eval_pop_arg ~env ~range in
     let* vertex =
-      let _ = failwith "todo" in
-      let* content = ok @@ T.Content_vertex (extract_content arg) in
-      let@ error = Result.map_error @~ extract_vertex ~env ~type_ arg in
-      let corrected_attribution_code =
-        match role with
-        | Author -> "\\author/literal"
-        | Contributor -> "\\contributor/literal"
-      in
-      Diagnostic.createf Error ~code:Type_warning
-        "Expected valid URI in attribution. Use `%s` instead if you intend an \
-         unlinked attribution."
-        corrected_attribution_code
+      match extract_vertex ~env ~type_ arg with
+      | Ok vtx -> ok vtx
+      | Error _ ->
+        Collect_errors.yield
+          {error = Literal_attribution_warning; range = arg.range};
+        let* content = extract_content arg in
+        ok @@ T.Content_vertex content
     in
     let attribution = T.{role; vertex} in
     env.frontmatter :=
@@ -684,14 +611,9 @@ and eval_node ~env ({value; range} as node) : Value.t res =
     let* arg = eval_pop_arg ~env ~range in
     let* vertex =
       let _ = failwith "todo" in
-      let* content = ok @@ T.Content_vertex (extract_content arg) in
-      let@ error = Result.map_error @~ extract_vertex ~env ~type_ arg in
-      let corrected = "\\tag/content" in
-      let _ = range in
-      Diagnostic.createf Error ~code:Type_warning
-        "Expected valid URI in tag. Use `%s` instead if you intend an unlinked \
-         attribution."
-        corrected
+      let* _content = ok @@ T.Content_vertex (extract_content arg) in
+      let@ _error = Result.map_error @~ extract_vertex ~env ~type_ arg in
+      unlinked_attribution_warning ~range
     in
     env.frontmatter :=
       {
@@ -703,9 +625,7 @@ and eval_node ~env ({value; range} as node) : Value.t res =
     let* date_str = pop_text_arg ~env ~range in
     begin match Human_datetime.parse_string date_str with
     | None ->
-      let loc = node.range in
-      error @@ Diagnostic.createf Error ~code:Parse_error ""
-      (*"Invalid date string `%s`" date_str*)
+      invalid_date ~range date_str (*"Invalid date string `%s`" date_str*)
     | Some date ->
       env.frontmatter :=
         {
@@ -731,6 +651,7 @@ and eval_node ~env ({value; range} as node) : Value.t res =
       let* value = eval_tape ~env arg in
       extract_dx_term {node with value}
     in
+    List.iter Collect_errors.yield errors;
     focus ~env ?range:node.range @@ Dx_prop {rel; args}
   | Dx_sequent (conclusion, premises) ->
     let* conclusion =
@@ -742,6 +663,7 @@ and eval_node ~env ({value; range} as node) : Value.t res =
       let* value = eval_tape ~env premise in
       extract_dx_prop {node with value}
     in
+    List.iter Collect_errors.yield errors;
     focus ~env ?range:node.range @@ Dx_sequent {conclusion; premises}
   | Dx_query (var, positives, negatives) ->
     let errors, positives =
@@ -749,11 +671,13 @@ and eval_node ~env ({value; range} as node) : Value.t res =
       let* value = eval_tape ~env premise in
       extract_dx_prop {node with value}
     in
+    List.iter Collect_errors.yield errors;
     let errors, negatives =
       let@ premise = List_util.error_partition @~ negatives in
       let* value = eval_tape ~env premise in
       extract_dx_prop {node with value}
     in
+    List.iter Collect_errors.yield errors;
     focus ~env ?range:node.range @@ Dx_query {var; positives; negatives}
   | Dx_var name -> focus ~env ?range:node.range @@ Dx_var name
   | Dx_const (type_, arg) ->
@@ -765,13 +689,8 @@ and eval_node ~env ({value; range} as node) : Value.t res =
         let* vtx = extract_content arg in
         ok @@ T.Content_vertex vtx
       | `Uri -> begin
-        match extract_uri ~env arg with
-        | Ok uri -> ok @@ T.Uri_vertex uri
-        | Error _ ->
-          let loc = range in
-          error
-          @@ Diagnostic.createf Error ~code:Invalid_URI
-               "Expected valid URI in datalog constant expression."
+        let* {value = uri; _} = extract_uri ~env arg in
+        ok @@ T.Uri_vertex uri
       end
     in
     focus ~env ?range:node.range @@ Dx_const const
@@ -784,13 +703,10 @@ and eval_node ~env ({value; range} as node) : Value.t res =
     let* uri = get_current_uri ~env ~range:node.range in
     emit_content_node ~env ~range:node.range @@ T.Uri uri
 
-and eval_var ~env ~range (x : string) : Value.t res =
+and eval_var ~env ~range (x : string) =
   match String_map.find_opt x env.lex_env with
   | Some v -> focus ~env ?range v
-  | None ->
-    let unbound_variable = x in
-    let loc = range in
-    error @@ Diagnostic.createf Error ~code:Unbound_variable ""
+  | None -> unbound_variable ~range x
 
 and focus ~env ?range = function
   | Clo (rho, xs, body) -> focus_clo ~env ?range rho xs body
@@ -808,11 +724,8 @@ and focus ~env ?range = function
     | Content content when T.strip_whitespace content = T.Content [] -> ok v
     | v' ->
       let expected = [] in
-      let got = None in
-      let loc = range in
-      error
-      @@ Diagnostic.createf Error ~code:Type_error
-           "Expected solitary node but got %a / %a" Value.pp v Value.pp v'
+      let got = Some v' in
+      type_error ~got ~expected ~range
   end
 
 and focus_clo ~env ?range rho (xs : string option binding list) body =
@@ -838,22 +751,18 @@ and focus_clo ~env ?range rho (xs : string option binding list) body =
       match c with
       | Content nodes when T.strip_whitespace nodes = T.Content [] ->
         ok @@ Value.Clo (rho, xs, body)
-      | _ ->
-        let loc = range in
-        error
-        @@ Diagnostic.createf Error ~code:Missing_argument
-             "Expected %i additional arguments" (List.length xs)
+      | _ -> missing_argument ~range (List.length xs)
     end
   end
 
 and emit_content_nodes ~env ~range content =
   focus ~env ?range @@ Content (T.Content (T.compress_nodes content))
 
-and emit_content_node ~env ~range content : _ res =
+and emit_content_node ~env ~range content =
   emit_content_nodes ~env ~range [content]
 
 and eval_tree_inner ~env ?(uri : URI.t option) (syn : Syn.t) :
-    T.content T.article res =
+    (T.content T.article, _) result =
   let attribution_is_author attr =
     match T.(attr.role) with T.Author -> true | _ -> false
   in
@@ -877,13 +786,23 @@ and eval_tree_inner ~env ?(uri : URI.t option) (syn : Syn.t) :
   in
   ok T.{frontmatter; mainmatter; backmatter}
 
-let empty_result = {articles = []; jobs = []}
-
-let eval_tree ~(config : Config.t) ~(uri : URI.t) ~(source_path : string option)
-    (tree : Syn.t) : eval_result res =
-  let fm = T.default_frontmatter ~uri ?source_path () in
-  let env = initial_eval_env config (ref fm) in
-  let* main = eval_tree_inner ~env ~uri tree in
-  let side = env.emitted_trees |> Stack.to_seq |> List.of_seq in
-  let jobs = env.jobs |> Stack.to_seq |> List.of_seq in
-  ok {articles = main :: side; jobs}
+let eval_tree :
+    config:Config.t ->
+    uri:URI.t ->
+    source_path:string option ->
+    Syn.t ->
+    eval_result option * t list =
+ fun ~config ~uri ~source_path tree ->
+  let res = ref None in
+  let errors =
+    let@ () = Collect_errors.run in
+    let fm = T.default_frontmatter ~uri ?source_path () in
+    let env = initial_eval_env config (ref fm) in
+    match eval_tree_inner ~env ~uri tree with
+    | Error error -> Collect_errors.yield error
+    | Ok main ->
+      let side = env.emitted_trees |> Stack.to_seq |> List.of_seq in
+      let jobs = env.jobs |> Stack.to_seq |> List.of_seq in
+      res := Some {articles = main :: side; jobs}
+  in
+  (!res, List.of_seq errors)

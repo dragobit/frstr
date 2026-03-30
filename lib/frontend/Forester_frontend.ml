@@ -4,9 +4,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *)
 
-(** Bits and pieces*)
-
-module Config_parser = Config_parser
 module Forester = Forester
 module DSL = DSL
 module Loop_detection = Loop_detection
@@ -16,6 +13,7 @@ module Legacy_xml_client = Legacy_xml_client
 module Json_manifest_client = Json_manifest_client
 module Router = Router
 
+(***)
 module Theme_site : sig
   module Sites : sig
     val themes : string list

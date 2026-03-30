@@ -6,7 +6,6 @@
 
 open Forester_core
 open Forester_compiler
-open Message
 open Result.Syntax
 
 open struct
@@ -46,10 +45,8 @@ let create_tree ~env ~dest_dir ~prefix ~template ~mode ~(forest : State.t) =
       match forest.config.trees with
       | dir :: _ -> ok dir
       | [] ->
-        error
-        @@ Diagnostic.createf Error ~code:Missing_argument
-             "Unable to guess destination director for new tree; please supply \
-              one.")
+        (* We should never get this far without a properly configured directory*)
+        failwith "Unable to guess destination directory for new tree.")
   in
   let path = EP.(env#fs / dir / fname) in
   EP.save ~create path @@ body ^ template_content;
@@ -94,7 +91,8 @@ let json_manifest ~dev ~(forest : State.t) : string =
     let@ evaluated = Option.bind @@ Tree.to_evaluated tree in
     if evaluated.include_in_manifest then Tree.to_article tree else None
   in
-  articles |> List.of_seq
+  articles
+  |> List.of_seq
   |> List.sort (Forest_util.compare_article ~forest)
   |> List.filter_map (fun tree -> render ~dev tree)
   |> (fun t -> `List t)
@@ -180,22 +178,23 @@ let render_forest ~dev ~emit_legacy_xml ~(forest : State.t) : unit =
     Eio_util.ensure_context_of_path ~perm:0o755 json_path;
     EP.save ~create:(`Or_truncate 0o644) json_path json_string
   end;
-  let jobs =
+  let errors, jobs =
     let home_route = URI.append_path_component forest.config.url "index.html" in
     let home_content =
       P.to_string
       @@ Html_client.html_redirect
            ~path:(uri_to_local_path ~forest forest.config.home)
     in
-    List.cons [(home_route, home_content)]
-    @@
-    let@ resource =
-      Eio.Fiber.List.filter_map ~max_fibers:40 @~ List.of_seq all_resources
+    let errors, jobs =
+      all_resources |> List.of_seq
+      |> Eio.Fiber.List.map ~max_fibers:40
+           (outputs_for_resource ~forest ~emit_legacy_xml)
+      |> List.partition_map (function Ok v -> Right v | Error e -> Left e)
     in
-    let _ = failwith "we are dropping all errors here, handle them instead." in
-    Result.to_option @@ outputs_for_resource ~forest ~emit_legacy_xml resource
+    (errors, List.cons [(home_route, home_content)] jobs)
   in
   Logs.debug (fun m -> m "Writing %i files to output" (List.length jobs));
+  List.iter Error.print errors;
   begin
     (* Note: this part appears to be fast! *)
     let@ items = Eio.Fiber.List.iter ~max_fibers:20 @~ jobs in

@@ -3,12 +3,57 @@
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *)
+open Forester_prelude
+open Grace
 
-include Grace.Range
+include Range
 
-type t = Grace.Range.t
+type t = Range.t
 
-type 'a located = {value: 'a; range: Grace.Range.t option}
+let t =
+  let module T = struct
+    let byte_index =
+      Repr.(map int Byte_index.of_int Byte_index.(to_string >>> int_of_string))
+
+    type string_source = Source.string_source = {
+      name: string option;
+      content: string;
+    }
+    [@@deriving repr]
+
+    let reader =
+      Repr.(
+        map int
+          (fun id ->
+            Source.Reader.
+              {id; name = None; length = 0; unsafe_get = Fun.const ' '})
+          (fun {id; _} -> id))
+
+    type source =
+      [ `File of string
+      | `String of string_source
+      | `Reader of (Source.Reader.t[@repr reader]) ]
+    [@@deriving repr]
+
+    type range = {
+      start: (Byte_index.t[@repr byte_index]);
+      stop: (Byte_index.t[@repr byte_index]);
+      source: (Source.t[@repr source_t]);
+    }
+    [@@deriving repr]
+
+    let of_range {source; start; stop} = Range.create ~source start stop
+    let to_range range =
+      let open Range in
+      let source = source range in
+      let start = start range in
+      let stop = stop range in
+      {source; start; stop}
+    let repr = Repr.map range_t of_range to_range
+  end in
+  T.repr
+
+type 'a located = {value: 'a; range: t option}
 
 let unloc a = {value = a; range = None}
 let get_value {value; _} = value
@@ -22,3 +67,8 @@ let locate_lex ?source (start, end_) a =
   {range = Some (of_lex ?source (start, end_)); value = a}
 
 let locate_opt range value = {range; value}
+
+let foldf range =
+  match range with
+  | Some range -> [Diagnostic.Label.createf ~priority:Primary ~range ""]
+  | None -> []

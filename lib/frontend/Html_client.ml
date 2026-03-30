@@ -7,7 +7,6 @@
 open Forester_core
 open Forester_compiler
 open Forester_xml_names
-open Message
 open State.Syntax
 open Templates
 open Combinators
@@ -41,7 +40,7 @@ type env = {
 }
 
 let htmx_router : type a. a control -> string * Yojson.Safe.t = function
-  | Transclusion {target; href} ->
+  | Transclusion {target; href; range = _} ->
     ( Routes.sprintf Router.(trees ()) URI.(path_string href),
       Headers.of_content_target target )
   | Link {href; _} ->
@@ -162,7 +161,7 @@ let render_xmlns_prefix ({prefix; xmlns} : Forester_xml_names.xmlns_attr) =
 let rec render_control : type a. env:env -> a client =
   let htmx : type a. env:env -> a client =
    fun ~env -> function
-     | Transclusion {href; target} as t ->
+     | Transclusion {href; target; range = _} as t ->
        let headers =
          Yojson.Safe.to_string @@ Headers.of_content_target target
        in
@@ -203,12 +202,29 @@ let rec render_control : type a. env:env -> a client =
      | Transclusion t -> begin
        match State.get_content_of_transclusion ~forest:env.forest t with
        | None ->
-         let warning = Diagnostic.createf Warning ~code:Resource_not_found "" in
-         H.null []
+         (* TODO: yield error instead of immediately printing *)
+         Format.printf "%a@."
+           Grace_ansi_renderer.(pp_diagnostic ?config:None ?code_to_string:None)
+           Diagnostic.(
+             createf Warning
+               ~labels:
+                 (Option.fold ~none:[]
+                    ~some:(fun range ->
+                      [
+                        Label.createf ~range ~priority:Primary
+                          "This tree was not found";
+                      ])
+                    t.range)
+               "Broken transclusion %a" URI.pp t.href);
+         H.null
+           [
+             P.txt "failed to render transclusion %s"
+               Format.(asprintf "%a" URI.pp t.href);
+           ]
        | Some content -> H.null @@ render_content ~env content
      end
      | Link link -> render_link ~env link
-     | Query q -> render_query_result ~env q |> H.null
+     | Query q -> H.null @@ render_query_result ~env q
   in
   fun ~env -> match env.mode with Static -> html ~env | Dynamic -> htmx ~env
 
@@ -340,7 +356,10 @@ and render_attribution_vertex ~env vtx =
   | T.Uri_vertex href ->
     let content =
       T.Content
-        [T.Transclude {href; target = Title {empty_when_untitled = false}}]
+        [
+          T.Transclude
+            {href; target = Title {empty_when_untitled = false}; range = None};
+        ]
     in
     render_link ~env T.{href; content}
 

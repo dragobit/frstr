@@ -29,13 +29,13 @@
   forester.search
   forester.frontend.templates
   ocamlgraph
-  toml
   eio
   eio.core
   eio.unix
   fmt
   yojson
   grace
+  grace.ansi_renderer
   grace.std
   algaeff
   str

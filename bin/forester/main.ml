@@ -10,7 +10,6 @@ open Forester_compiler
 open Cmdliner
 module EP = Eio.Path
 open Grace
-open Message
 
 let arg_logs =
   let setup_logs style_renderer level =
@@ -41,11 +40,8 @@ let version =
   Format.asprintf "%s" major
 
 let build ~env _ config_path dev no_theme emit_legacy_xml =
-  match Config_parser.parse_forest_config_file config_path with
-  | Error exn ->
-    Format.printf "%a@."
-      Grace_ansi_renderer.(pp_diagnostic ?config:None ?code_to_string:None)
-      exn
+  match Config_parser.parse_forest_config_file ~env config_path with
+  | Error errors -> List.iter Error.print_config_error errors
   | Ok config ->
     let config =
       if dev then
@@ -66,13 +62,7 @@ let build ~env _ config_path dev no_theme emit_legacy_xml =
     in
     Logs.debug (fun m -> m "Parsed config file %s" config_path);
     let forest = Driver.batch_run ~env ~dev ~config ~config_path in
-    forest.diagnostics
-    |> URI.Tbl.iter (fun _ d ->
-        List.iter
-          (Format.printf "%a@."
-             Grace_ansi_renderer.(
-               pp_diagnostic ?config:None ?code_to_string:None))
-          d);
+    forest.diagnostics |> URI.Tbl.iter (fun _ d -> List.iter Error.print d);
     if not no_theme then begin
       let theme_dir =
         Option.value
@@ -81,20 +71,14 @@ let build ~env _ config_path dev no_theme emit_legacy_xml =
       in
       match Eio_util.path_of_dir ~env theme_dir with
       | Ok path -> Forester.copy_contents_of_dir ~env ~forest path
-      | Error exn ->
-        Format.printf "%a@."
-          Grace_ansi_renderer.(pp_diagnostic ?config:None ?code_to_string:None)
-          exn
+      | Error exn -> Error.(print @@ of_io_error exn)
     end;
     Forester.render_forest ~dev ~forest ~emit_legacy_xml;
     Logs.app (fun m -> m "Success!")
 
 let new_tree ~env config_path dest_dir prefix template random =
-  match Config_parser.parse_forest_config_file config_path with
-  | Error exn ->
-    Format.printf "%a@."
-      Grace_ansi_renderer.(pp_diagnostic ?config:None ?code_to_string:None)
-      exn
+  match Config_parser.parse_forest_config_file ~env config_path with
+  | Error config_errors -> List.iter Error.print_config_error config_errors
   | Ok config -> begin
     let forest = Driver.batch_run ~env ~dev:true ~config ~config_path in
     let mode = if random then `Random else `Sequential in
@@ -109,22 +93,16 @@ let new_tree ~env config_path dest_dir prefix template random =
   end
 
 let complete ~env config_path title =
-  match Config_parser.parse_forest_config_file config_path with
-  | Error exn ->
-    Format.printf "%a@."
-      Grace_ansi_renderer.(pp_diagnostic ?config:None ?code_to_string:None)
-      exn
+  match Config_parser.parse_forest_config_file ~env config_path with
+  | Error config_errors -> List.iter Error.print_config_error config_errors
   | Ok config ->
     let forest = Driver.batch_run ~env ~dev:true ~config ~config_path in
     let@ uri, title = List.iter @~ Forester.complete ~forest title in
     Format.printf "%s, %s\n" uri title
 
 let query_all ~env config_path =
-  match Config_parser.parse_forest_config_file config_path with
-  | Error exn ->
-    Format.printf "%a@."
-      Grace_ansi_renderer.(pp_diagnostic ?config:None ?code_to_string:None)
-      exn
+  match Config_parser.parse_forest_config_file ~env config_path with
+  | Error config_errors -> List.iter Error.print_config_error config_errors
   | Ok config ->
     let forest = Driver.batch_run ~env ~config ~dev:true ~config_path in
     Format.printf "%s" (Forester.json_manifest ~dev:true ~forest)
@@ -161,8 +139,7 @@ let init ~env dir =
       with _ ->
         Format.printf "%a@."
           Grace_ansi_renderer.(pp_diagnostic ?config:None ?code_to_string:None)
-        @@ Diagnostic.createf Error ~code:Initialization_warning
-             "Directory `%s` already exists" d
+        @@ Diagnostic.createf Error "Directory `%s` already exists" d
       end;
       EP.(Eio.Stdenv.cwd env / d)
   in
@@ -180,7 +157,7 @@ let init ~env dir =
     Eio.Process.run ~cwd proc_mgr cmd
   with exn ->
     let _ =
-      Diagnostic.createf Error ~code:Configuration_error
+      Diagnostic.createf Error
         {|
 Failed to set up theme: %a. To perform this step manually, run the commands
 
@@ -201,7 +178,7 @@ git -C theme checkout %s
   Result.get_ok
   @@ Eio_util.try_create_file ~cwd ~content:index_tree_str "trees/index.tree";
   let _todo =
-    Diagnostic.createf Note ~code:Log
+    Diagnostic.createf Note
       "Initialized forest, try editing `trees/index.tree` and running \
        `forester build`. Afterwards, you can open `output/index.html` in your \
        browser to view your forest."
@@ -209,7 +186,7 @@ git -C theme checkout %s
   ()
 
 let arg_config =
-  let doc = "A TOML file like $(i,forest.toml)." in
+  let doc = "A TOML file like $(i,forest.toml)" in
   Arg.(value & pos 0 file "forest.toml" & info [] ~docv:"FOREST" ~doc)
 
 let build_cmd ~env:env_ =
@@ -299,7 +276,7 @@ let query_cmd ~env =
   let info = Cmd.info "query" ~version ~doc in
   Cmd.group info [query_all_cmd ~env]
 
-let init_cmd ~env:env_ =
+let init_cmd ~env:env_ : unit Cmd.t =
   let arg_dir =
     let doc = "The directory in which to initialize the forest" in
     Arg.value
@@ -321,11 +298,8 @@ let init_cmd ~env:env_ =
   Cmd.v info Term.(const (init ~env:env_) $ arg_dir)
 
 let lsp ~env _ config =
-  match Config_parser.parse_forest_config_file config with
-  | Error exn ->
-    Format.printf "%a@."
-      Grace_ansi_renderer.(pp_diagnostic ?config:None ?code_to_string:None)
-      exn
+  match Config_parser.parse_forest_config_file ~env config with
+  | Error errors -> List.iter Error.print_config_error errors
   | Ok config -> Forester_lsp.start ~env ~config
 
 let lsp_cmd ~env:env_ =
@@ -402,10 +376,11 @@ let () =
   Random.self_init ();
   Printexc.record_backtrace true;
   Logs.set_reporter (Logs_fmt.reporter ());
-  Logs.warn (fun m ->
+  (*Logs.warn (fun m ->
       m
         "You are running a development build of forester. There is ongoing \
          work on a built-in editor. It may do unexpected things to your \
          forest, so make sure it is backed up!@.");
+         *)
   let@ env = Eio_main.run in
   exit @@ Cmd.eval ~catch:false @@ cmd ~env

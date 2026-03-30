@@ -59,5 +59,3 @@ module Value = Value
 module Resolver = Resolver
 module Code = Code
 module Tree = Tree
-module Collect_errors = Collect_errors
-module Error = Error

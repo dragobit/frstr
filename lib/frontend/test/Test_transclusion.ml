@@ -22,7 +22,7 @@ module Transclusions = struct
   (* It would be cool to use quickcheck here, but no good way to test the result*)
   open T
 
-  let full_default = {href; target = Full default_section_flags}
+  let full_default = {href; target = Full default_section_flags; range = None}
   let metadata_shown = {default_section_flags with metadata_shown = Some true}
 end
 
@@ -64,10 +64,11 @@ let () =
   let test_full_default () = print_transclusion Transclusions.full_default in
   let test_title_default () =
     print_transclusion
-      {href = uri; target = Title {empty_when_untitled = false}}
+      {href = uri; target = Title {empty_when_untitled = false}; range = None}
   in
   let test_full_metadata () =
-    print_transclusion {href = uri; target = Full Transclusions.metadata_shown}
+    print_transclusion
+      {href = uri; target = Full Transclusions.metadata_shown; range = None}
   in
   List.iter
     (fun f -> f ())

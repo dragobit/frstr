@@ -5,6 +5,7 @@
  *)
 
 open Forester_core
+open Forester_parser
 open Forester_compiler
 
 open struct
@@ -25,7 +26,8 @@ let parse_string str =
   let lexbuf = Lexing.from_string str in
   Parse.parse (`String {content = str; name = None}) lexbuf
 
-let parse_string_no_loc str = Result.map strip_code @@ parse_string str
+let parse_string_no_loc str =
+  Result.map_error (Fun.const ()) @@ Result.map strip_code @@ parse_string str
 
 let with_open_tmp_dir ~env kont =
   let open Eio in

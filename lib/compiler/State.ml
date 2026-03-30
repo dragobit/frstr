@@ -8,7 +8,6 @@ open Forester_core
 open Tree
 open Forester_core
 open Grace
-open Message
 
 open struct
   module T = Types
@@ -22,7 +21,7 @@ type t = {
   config: Config.t;
   config_path: string option;
   index: Tree.t URI.Tbl.t;
-  diagnostics: Message.t Grace.Diagnostic.t list URI.Tbl.t;
+  diagnostics: Error.t list URI.Tbl.t;
   graphs: (module Forest_graphs.S);
   import_graph: Forest_graph.t;
   dependency_cache: Cache.t;
@@ -68,7 +67,7 @@ module Syntax = struct
     | None -> URI.Tbl.replace state.index uri tree
     | Some existing ->
       if Tree.origin tree <> Tree.origin existing then
-        let _ = Diagnostic.createf Error ~code:Duplicate_tree "" in
+        let _ = error (Error.Duplicate_tree uri) in
         URI.Tbl.replace state.index uri tree
       else URI.Tbl.replace state.index uri tree
   (* URI.Tbl.replace state.index uri item *)
@@ -97,6 +96,9 @@ module Syntax = struct
     Option.value ~default:[] (URI.Tbl.find_opt state.diagnostics uri)
 
   let ( .?{}<- ) state uri diagnostics =
+    URI.Tbl.add state.diagnostics uri diagnostics
+
+  let ( .?+{}<- ) state uri diagnostics =
     URI.Tbl.add state.diagnostics uri diagnostics
 
   (* @ for article/resource *)
@@ -335,9 +337,9 @@ and lsp_uri_of_tree (tree : Tree.t) (forest : t) : Lsp.Uri.t option =
   | Document doc -> Some (Lsp.Text_document.documentUri doc)
   | Parsed code -> lsp_uri_of_origin code.origin forest
   | Expanded syn -> lsp_uri_of_identity syn.identity forest
-  | Resource evaluated -> lsp_uri_of_resource evaluated.resource forest
+  | Resource evaluated -> lsp_uri_of_resource evaluated.resource
 
-and lsp_uri_of_resource (resource : resource) (forest : t) : Lsp.Uri.t option =
+and lsp_uri_of_resource (resource : resource) : Lsp.Uri.t option =
   match resource with
   | Article article ->
     Option.map Lsp.Uri.of_string article.frontmatter.source_path

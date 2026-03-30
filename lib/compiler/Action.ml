@@ -26,10 +26,9 @@ type t =
   | Eval of URI.t
   | Query of (string, Vertex.t) Datalog_expr.query
   | Query_results of (Vertex_set.t[@opaque])
-  | Report_errors of ((Message.t Grace.Diagnostic.t[@opaque]) list * t)
+  | Report_errors of (Error.t list * t)
   | Run_jobs of Job.job Range.located list
 [@@deriving show]
 
-let report ~next_action ~errors =
-  if List.length errors > 0 then Report_errors (errors, next_action)
-  else next_action
+let report ~errors ~and_then =
+  if List.length errors > 0 then Report_errors (errors, and_then) else and_then

@@ -19,8 +19,7 @@ end>
 
 let locate(p) ==
 | x = p; { 
-  let open Source in 
-  Range.locate_lex ~source:v $loc x 
+  Range.locate_lex ~source:Source.v $loc x 
 }
 
 let braces(p) == delimited(LBRACE, p, RBRACE)

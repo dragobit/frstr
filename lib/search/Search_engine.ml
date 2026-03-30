@@ -53,7 +53,7 @@ let test_search (forest : State.t) =
 
 let main ~env () =
   let config =
-    Result.get_ok @@ Config_parser.parse_forest_config_file "forest.toml"
+    Result.get_ok @@ Config_parser.parse_forest_config_file ~env "forest.toml"
   in
   let dev = true in
   let forest = Driver.batch_run ~env ~dev ~config ~config_path:"forest.toml" in

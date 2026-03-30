@@ -2,6 +2,11 @@
 ;;;
 ;;; SPDX-License-Identifier: GPL-3.0-or-later
 
+
+(env
+  ;; Disable "unused functor parameter" for for module-parametrised parser
+  (dev (flags (:standard -w -67))))
+
 (ocamllex Lexer)
 
 (menhir
@@ -15,21 +20,11 @@
  (explain true)
  (flags --external-tokens Tokens))
 
-; The target for saving menhir's stdout to Grammar_messages.ml
-
-; (rule
-;  (targets Grammar_messages.ml)
-;  (deps Grammar.messages Grammar.mly)
-;  (action
-;   (with-stdout-to
-;    %{targets}
-;    (run menhir --compile-errors %{deps}))))
-
 (library
  (name Forester_parser)
  (instrumentation
   (backend bisect_ppx))
  (preprocess
   (pps ppx_deriving.show ppx_repr))
- (libraries forester.prelude forester.core grace menhirLib)
+ (libraries forester.prelude forester.core unix grace menhirLib lsp fmt)
  (public_name forester.parser))

@@ -85,7 +85,7 @@ let tree_handler ~(forest : State.t) ~request_headers uri =
     match Headers.parse_content_target request_headers with
     | Some target ->
       Option.map (render >>> H.null)
-        (State.get_content_of_transclusion ~forest {target; href})
+        (State.get_content_of_transclusion ~forest {target; href; range = None})
     | None ->
       Option.map
         (Html_client.render_article ~env)
@@ -190,15 +190,18 @@ let config_handler ~env request_headers request_body forest =
     let body, status =
       (* This expects an absolute path, we should handle the case when
          the user enters ~/forest/forest.toml *)
-      match Config_parser.parse_forest_config_file filename with
-      | Error exn ->
-        let error =
-          Format.asprintf "%a@."
-            Grace_ansi_renderer.(
-              pp_diagnostic ?config:None ?code_to_string:None)
-            exn
+      match Config_parser.parse_forest_config_file ~env filename with
+      | Error errs ->
+        let errors = List.map Error.(of_config_error >>> render) errs in
+        let errors =
+          List.map
+            (Format.asprintf "%a@."
+               Grace_ansi_renderer.(
+                 pp_diagnostic ?config:None ?code_to_string:None)
+            >>> P.txt "%s")
+            errors
         in
-        (H.div [] [P.txt "%s" error], `OK)
+        (H.div [] errors, `OK)
       | Ok config ->
         let f = Driver.batch_run ~env ~config ~dev:true ~config_path:filename in
         forest := Some f;
@@ -284,7 +287,7 @@ let run ~env ~port ~no_browser ~dev ?config () =
     match config with
     | None -> ref None
     | Some config_path -> (
-      match Config_parser.parse_forest_config_file config_path with
+      match Config_parser.parse_forest_config_file ~env config_path with
       | Error _ -> ref None
       | Ok config ->
         let forest = Driver.batch_run ~env ~dev ~config ~config_path in

@@ -6,7 +6,6 @@
 
 open Forester_core
 open Forester_compiler
-open Message
 
 open struct
   module T = Types
@@ -89,7 +88,10 @@ let render_attribution ~forest (attribution : _ T.attribution) =
     | T.Uri_vertex href ->
       let content =
         T.Content
-          [T.Transclude {href; target = Title {empty_when_untitled = false}}]
+          [
+            T.Transclude
+              {href; target = Title {empty_when_untitled = false}; range = None};
+          ]
       in
       [
         A.name [] "%s" @@ string_of_content forest content;
@@ -146,11 +148,11 @@ let render_entry ~(forest : State.t) ?(scope : URI.t option)
     ]
 
 let render_feed (forest : State.t) ~(source_uri : URI.t) ~(feed_uri : URI.t) :
-    P.node res =
+    (P.node, Error.t) result =
   match State.get_article ~forest source_uri with
   | None ->
-    let _ = source_uri in
-    error @@ Diagnostic.createf Error ~code:Resource_not_found ""
+    (* Should be caught earlier. *)
+    assert false
   | Some blog ->
     let articles = get_embedded_articles forest blog in
     let all_dates =

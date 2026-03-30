@@ -18,6 +18,7 @@ end
 
 open State.Syntax
 
+(* TODO: publish diagnostics for config files as well *)
 let compute (document : Lsp.Text_document.t) =
   let Lsp_state.{forest; _} = Lsp_state.get () in
   let lsp_uri = Lsp.Text_document.documentUri document in
@@ -29,4 +30,4 @@ let compute (document : Lsp.Text_document.t) =
   | diagnostics ->
     Eio.traceln "publishing %i diagnostics to %s" (List.length diagnostics)
       (Lsp.Uri.to_path lsp_uri);
-    Publish.publish lsp_uri diagnostics
+    Publish.publish lsp_uri @@ List.map Error.render diagnostics

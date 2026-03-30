@@ -4,12 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *)
 
-open Forester_core
-
 type env = Eio_unix.Stdenv.base
 
 val latex_to_svg :
-  env:env ->
-  range:Grace.Range.t ->
-  string ->
-  (string, Message.t Grace.Diagnostic.t) result
+  env:env -> range:Grace.Range.t -> string -> (string, Error.latex_error) result

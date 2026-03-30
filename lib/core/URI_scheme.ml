@@ -7,9 +7,11 @@
 open Forester_prelude
 
 let name (uri : URI.t) : string option =
-  uri |> URI.path_components
+  uri
+  |> URI.path_components
   |> List.filter (fun x -> not (x = ""))
-  |> List.rev |> List.nth_opt @~ 0
+  |> List.rev
+  |> List.nth_opt @~ 0
 
 let split_addr (uri : URI.t) : (string option * int) option =
   let@ name = Option.bind @@ name uri in
@@ -30,7 +32,9 @@ let split_addr (uri : URI.t) : (string option * int) option =
       (None, key)
 
 let lsp_uri_to_uri ~(base : URI.t) =
-  Lsp.Uri.to_path >>> Filename.chop_extension >>> URI.last_segment
+  Lsp.Uri.to_path
+  >>> Filename.chop_extension
+  >>> URI.last_segment
   >>> URI.named_uri ~base
 
 let path_to_uri ~(base : URI.t) =

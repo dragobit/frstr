@@ -13,13 +13,13 @@ module Xml_forester = Xml_forester
 
 (** {1 Compilation phases}*)
 
+module Error = Error
+
 (** {2 Parsing}
 
     The lexer and parser are implemented with
     {{:https://ocaml.org/manual/5.3/lexyacc.html} ocamllex} and
     {{:https://gallium.inria.fr/~fpottier/menhir/} menhir}*)
-
-module Parse = Parse
 
 module Imports = Imports
 (** Create {{!Forester_core.Forest_graph.t}import and dependency graphs}. *)
@@ -65,6 +65,7 @@ module Job = Job
 
 (**/**)
 
+module Config_parser = Config_parser
 module Eio_util = Eio_util
 module Export_for_test = Export_for_test
 module Cache = Cache

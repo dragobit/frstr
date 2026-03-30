@@ -26,7 +26,7 @@ let render_lsp_related_info (uri : L.DocumentUri.t) (label : Diagnostic.Label.t)
   let message = Format.asprintf "%a" Diagnostic.Message.pp label.message in
   L.DiagnosticRelatedInformation.create ~location ~message
 
-let render_lsp_diagnostic (uri : L.DocumentUri.t) (diag : error) :
+let render_lsp_diagnostic (uri : L.DocumentUri.t) (diag : 'a Diagnostic.t) :
     Lsp_Diagnostic.t =
   let range = Lsp_shims.lsp_range_of_range @@ (List.hd diag.labels).range in
   let severity =
@@ -53,7 +53,7 @@ let broadcast notif =
   let msg = Broadcast.to_jsonrpc notif in
   send @@ RPC.Packet.Notification msg
 
-let publish (uri : Lsp.Uri.t) (diagnostics : error list) =
+let publish (uri : Lsp.Uri.t) (diagnostics : 'a Diagnostic.t list) =
   let diagnostics = List.map (render_lsp_diagnostic uri) diagnostics in
   let params = L.PublishDiagnosticsParams.create ~uri ~diagnostics () in
   broadcast @@ PublishDiagnostics params

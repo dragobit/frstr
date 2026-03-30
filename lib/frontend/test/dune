@@ -42,6 +42,9 @@
  (name Test_config_parser)
  (public_name parse_forester_config)
  (libraries
+  eio_main
+  eio
+  eio.unix
   forester.prelude
   forester.frontend
   forester.compiler

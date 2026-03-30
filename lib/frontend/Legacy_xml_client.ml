@@ -8,7 +8,6 @@ open Forester_xml_names
 open Forester_core
 open Forester_compiler
 open State.Syntax
-open Message
 
 open struct
   module T = Types
@@ -252,8 +251,8 @@ and render_resource_source source =
 and render_transclusion ~env (transclusion : T.transclusion) : P.node list =
   match State.get_content_of_transclusion ~forest:env.forest transclusion with
   | None ->
-    let loc = range ~env in
-    let warning = Diagnostic.createf Warning ~code:Resource_not_found "" in
+    let range = range ~env in
+    let _warning = Error.Resource_not_found {uri = transclusion.href; range} in
     []
   | Some content -> render_content ~env content
 
@@ -263,16 +262,13 @@ and render_link ~env (link : T.content T.link) : P.node list =
     match article_opt with
     | None ->
       begin
+        (* TODO: remove get_ok *)
         Result.get_ok
         @@
         if not env.in_backmatter then
           match State.suggestion_for_uri link.href env.forest with
           | Ok -> ok ()
-          | Not_found {suggestion} ->
-            let _ = failwith "use suggestion" in
-            (*{uri = link.href; suggestion})*)
-            (*let loc = ?loc:(range ~env) in*)
-            error @@ Diagnostic.createf Error ~code:Broken_link ""
+          | Not_found {suggestion} -> error @@ Error.Broken_link suggestion
         else ok ()
       end;
       [
@@ -315,7 +311,10 @@ and render_attribution_vertex ~env vtx =
   | T.Uri_vertex href ->
     let content =
       T.Content
-        [T.Transclude {href; target = Title {empty_when_untitled = false}}]
+        [
+          T.Transclude
+            {href; target = Title {empty_when_untitled = false}; range = None};
+        ]
     in
     render_link ~env T.{href; content}
   | T.Content_vertex content -> render_content ~env content

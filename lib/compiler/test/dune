@@ -4,7 +4,6 @@
 
 (tests
  (names
-  Test_errors
   Test_expansion
   Test_compiler
   Test_diagnostic_store

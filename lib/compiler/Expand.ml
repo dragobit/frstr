@@ -6,10 +6,9 @@
 
 open Forester_core
 open State.Syntax
-module Unit_map = URI.Map
-open Message
 
-let emit = Collect_errors.yield
+module Unit_map = URI.Map
+module Collect_errors = Algaeff.Sequencer.Make (Expand_error)
 
 open struct
   module R = Resolver
@@ -113,9 +112,10 @@ let rec expand_eff ~(forest : State.t) : Code.t -> Syn.t = function
     | Put (k, v) ->
       let k = expand_ident node.range k in
       let v = expand_eff ~forest v in
-      (* TODO: merge rangeations! the resulting rangeation is narrowed to the 'put'
-         node, and therefore breaks the nesting of rangeations. That could lead to
+      (* TODO: merge locations! the resulting rangeation is narrowed to the 'put'
+         node, and therefore breaks the nesting of locations. That could lead to
          trouble in the future. *)
+      (* Kento: We have Range.merge now *)
       [{node with value = Put (k, v, expand_eff ~forest rest)}]
     | Default (k, v) ->
       let k = expand_ident node.range k in
@@ -123,6 +123,7 @@ let rec expand_eff ~(forest : State.t) : Code.t -> Syn.t = function
       (* TODO: merge rangeations! the resulting rangeation is narrowed to the 'put'
          node, and therefore breaks the nesting of rangeations. That could lead to
          trouble in the future. *)
+      (* Kento: We have Range.merge now *)
       [{node with value = Default (k, v, expand_eff ~forest rest)}]
     | Get k ->
       let k = expand_ident node.range k in
@@ -168,9 +169,9 @@ let rec expand_eff ~(forest : State.t) : Code.t -> Syn.t = function
         begin
           let@ self = Option.iter @~ self in
           let var = Range.{value = Syn.Var self; range = node.range} in
-          (* TODO: correct the rangeation *)
+          (* TODO: correct the location *)
           Sc.import_singleton [self] (Term [var], node.range)
-          (* TODO: correct the rangeation*)
+          (* TODO: correct the location*)
         end;
         List.map (expand_method ~forest) methods
       in
@@ -196,20 +197,16 @@ let rec expand_eff ~(forest : State.t) : Code.t -> Syn.t = function
       {node with value = Call (obj, meth)} :: expand_eff ~forest rest
     | Import (vis, dep) ->
       let dep_uri = URI.named_uri ~base:forest.config.url dep in
-      let _ =
-        Result.get_ok
-        @@ begin match forest./{dep_uri} with
-        | None ->
-          let range = node.range in
-          let _ = dep_uri in
-          error @@ Diagnostic.createf Error ~code:Import_not_found ""
-        | Some tree -> begin
-          match vis with
-          | Public -> ok @@ Sc.include_subtree [] tree
-          | Private -> ok @@ Sc.import_subtree [] tree
-        end
-        end
-      in
+      begin match forest./{dep_uri} with
+      | None ->
+        let range = node.range in
+        Collect_errors.yield @@ Expand_error.import_not_found ~range dep_uri
+      | Some tree -> begin
+        match vis with
+        | Public -> Sc.include_subtree [] tree
+        | Private -> Sc.import_subtree [] tree
+      end
+      end;
       expand_eff ~forest rest
     | Comment _ | Error _ ->
       ignore @@ assert false;
@@ -244,13 +241,13 @@ and expand_ident range path : Syn.t =
     let relocate Range.{value; _} = Range.{value; range} in
     List.map relocate x
   | Some (Xmlns {xmlns; prefix}, _) ->
-    let visible = Sc.get_visible () in
-    let msg =
+    let _ = failwith "todo" in
+    let _visible = Sc.get_visible () in
+    let _msg =
       Format.asprintf "path %a resolved to xmlns:%s=\"%s\" instead of term"
         Sc.pp_path path xmlns prefix
     in
-    let _ = (visible, path) in
-    emit @@ Diagnostic.createf Error ~code:Unresolved_identifier "";
+    Collect_errors.yield Expand_error.(unresolved_identifier ~range);
     []
 (*"%s" msg*)
 (* TODO: This should be perhaps a different error *)
@@ -262,19 +259,8 @@ and expand_xml_ident range (prefix, uname) : T.xml_qname =
     match Sc.resolve ["xmlns"; prefix] with
     | Some (Xmlns {xmlns; prefix}, _) -> T.{xmlns = Some xmlns; prefix; uname}
     | _ ->
-      let _ = prefix in
-      let _ = range in
-      emit @@ Diagnostic.createf Error ~code:Unresolved_xmlns ~notes:[] "";
-      T.{xmlns = None; prefix; uname}
-      (*
-            Asai.Diagnostic.rangetextf "expected path `%s` to resolve to xmlns"
-              prefix;
-            Asai.Diagnostic.rangetextf
-              "You may fix this by defining an XML namespace:@.   \
-               \\xmlns:%s{...}"
-              prefix;
-              *)
-    )
+      Collect_errors.yield Expand_error.(unresolved_identifier ~range);
+      T.{xmlns = None; prefix; uname})
 
 and expand_method ~forest (key, body) = (key, expand_eff ~forest body)
 
@@ -1100,7 +1086,8 @@ let expand_tree_inner ~forest (code : Tree.code) : Tree.syn =
   let exports = Sc.get_export () in
   Tree.{nodes; identity = code.identity; code; units = exports}
 
-let expand_tree ~(forest : State.t) (code : Tree.code) : Tree.syn * error list =
+let expand_tree ~(forest : State.t) (code : Tree.code) :
+    Tree.syn * Expand_error.t list =
   let result = ref None in
   let errors =
     let@ () = Collect_errors.run in
