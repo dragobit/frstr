@@ -10,7 +10,7 @@ bug-reports: "https://todo.sr.ht/~jonsterling/forester"
 depends: [
   "menhir" {>= "20240715"}
   "ocamlgraph" {>= "2.1.0"}
-  "ocaml" {>= "5.3.0"}
+  "ocaml" {>= "5.4.0"}
   "dune" {>= "3.13"}
   "dune-site"
   "ocaml-index"
@@ -43,7 +43,7 @@ depends: [
   "odoc" {"2.4.4" >= with-doc}
   "alcotest" {with-test}
   "jsont"
-  "grace" {>= "0.3"}
+  "grace"
 ]
 build: [
   ["dune" "subst"] {dev}
@@ -62,6 +62,6 @@ build: [
   ["dune" "install" "-p" name "--create-install-files" name]
 ]
 dev-repo: "git+https://git.sr.ht/~jonsterling/ocaml-forester"
-pin-depends : [
-  ["grace.dev" "git+https://github.com/kentookura/grace#aa043e9091e2423029ff871ba270840ed9da0369"]
+pin-depends: [
+  ["grace.dev" "git+https://github.com/johnyob/grace#fe7018bf04762beaa276fd7be0debadfa13bf085"]
 ]

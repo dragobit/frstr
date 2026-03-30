@@ -45,7 +45,7 @@
   (ocamlgraph
    (>= 2.1.0))
   (ocaml
-   (>= 5.3.0))
+   (>= 5.4.0))
   dune
   dune-site
   ocaml-index
@@ -102,5 +102,4 @@
    (>= 2.4.4 :with-doc))
   (alcotest :with-test)
   jsont
-  (grace
-   (>= 0.3))))
+  grace))
