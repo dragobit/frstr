@@ -176,7 +176,9 @@ let rec get_expanded_title ?scope ?(flags = T.{empty_when_untitled = false})
     when not (Option.equal URI.equal scope frontmatter.designated_parent) ->
     let@ parent = Option.map @~ get_article ~forest parent_uri in
     let parent_title = get_expanded_title parent.frontmatter forest in
-    let parent_link = T.Link {href = parent_uri; content = parent_title} in
+    let parent_link =
+      T.Link {href = parent_uri; content = parent_title; range = None}
+    in
     let chevron = T.Text " › " in
     T.map_content (fun xs -> parent_link :: chevron :: xs) short_title
   | _ -> None

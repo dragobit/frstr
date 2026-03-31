@@ -28,7 +28,7 @@ let extract_content ({value; range} : located) =
     let got = Some v in
     type_error ~expected ~got ~range
 
-let extract_text_loc ({range; _} as node : located) =
+let extract_text ({range; _} as node : located) =
   let* content = extract_content node in
   let rec loop acc = function
     | [] -> Option.some @@ String.concat "" @@ Bwd.prepend acc []
@@ -43,9 +43,11 @@ let extract_text_loc ({range; _} as node : located) =
     let got = None in
     type_error ~expected ~got ~range
 
+(*
 let extract_text (node : located) =
   let* {value; _} = extract_text_loc node in
   ok value
+  *)
 
 let extract_obj_ptr ({value; range} : located) =
   match value with
@@ -192,8 +194,8 @@ let resolve_uri ~env ~range str =
     | _ -> ok uri)
   | exception _ -> invalid_uri ~range str
 
-let extract_uri ~env ({range; _} as node : located) =
-  let* text = extract_text node in
+let extract_uri ~env (node : located) =
+  let* {value = text; range} = extract_text node in
   let* uri = resolve_uri ~env ~range text in
   ok Range.{value = uri; range}
 
@@ -255,7 +257,7 @@ and pop_text_arg ~env ~range =
 
 and pop_text_arg_loc ~env ~range =
   let* arg = eval_pop_arg ~env ~range in
-  extract_text_loc arg
+  extract_text arg
 
 and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
   match value with
@@ -283,7 +285,7 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
             T.Contextual_number href;
           ]
       in
-      emit_content_node ~env ~range @@ Link {href; content}
+      emit_content_node ~env ~range @@ Link {href; content; range}
     | Error _ ->
       let got = None in
       let expected = [URI] in
@@ -306,7 +308,7 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
         let* value = eval_tape ~env title in
         {node with value} |> extract_content
     in
-    emit_content_node ~env ~range @@ Link {href; content}
+    emit_content_node ~env ~range @@ Link {href; content; range}
   | Math (mode, body) ->
     let* content =
       let* value = eval_tape ~env:{env with mode = TeX_mode} body in
@@ -395,7 +397,7 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
       type_error ~got ~expected ~range
     end
   | Syndicate_query_as_json_blob ->
-    let* name = pop_text_arg ~env ~range in
+    let* {value = name; range} = pop_text_arg ~env ~range in
     let blob_uri = URI.named_uri ~base:env.config.url @@ name ^ ".json" in
     let* {value; range} = eval_pop_arg ~env ~range in
     begin match value with
@@ -581,7 +583,7 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
       {env.frontmatter.contents with designated_parent = Some parent};
     process_tape ~env
   | Meta ->
-    let* k = pop_text_arg ~env ~range in
+    let* {value = k; range} = pop_text_arg ~env ~range in
     let* v = pop_content_arg ~env ~range in
     env.frontmatter :=
       {
@@ -622,7 +624,7 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
       };
     process_tape ~env
   | Date ->
-    let* date_str = pop_text_arg ~env ~range in
+    let* {value = date_str; range} = pop_text_arg ~env ~range in
     begin match Human_datetime.parse_string date_str with
     | None ->
       invalid_date ~range date_str (*"Invalid date string `%s`" date_str*)
@@ -635,7 +637,7 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
       process_tape ~env
     end
   | Number ->
-    let* num = pop_text_arg ~env ~range in
+    let* {value = num; _} = pop_text_arg ~env ~range in
     env.frontmatter := {env.frontmatter.contents with number = Some num};
     process_tape ~env
   | Taxon ->
@@ -645,7 +647,7 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
   | Sym sym -> focus ~env ?range:node.range @@ Value.Sym sym
   | Dx_prop (rel, args) ->
     let* value = eval_tape ~env rel in
-    let* rel = extract_text {node with value} in
+    let* {value = rel; range = _} = extract_text {node with value} in
     let errors, args =
       let@ arg = List_util.error_partition @~ args in
       let* value = eval_tape ~env arg in

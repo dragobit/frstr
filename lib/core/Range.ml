@@ -68,6 +68,13 @@ let locate_lex ?source (start, end_) a =
 
 let locate_opt range value = {range; value}
 
+let merge_opt r s =
+  match (r, s) with
+  | None, None -> None
+  | Some r, None -> Some r
+  | None, Some s -> Some s
+  | Some r, Some s -> Some (merge r s)
+
 let foldf range =
   match range with
   | Some range -> [Diagnostic.Label.createf ~priority:Primary ~range ""]

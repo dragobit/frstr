@@ -54,8 +54,8 @@ let transclude ?range href =
 let artefact content =
   T.Artefact T.{hash = ""; content = Content content; sources = []}
 
-let link href content =
-  T.Link {href = URI.of_string_exn href; content = T.Content content}
+let link ?range href content =
+  T.Link {href = URI.of_string_exn href; content = T.Content content; range}
 
 module Syn = struct
   (*

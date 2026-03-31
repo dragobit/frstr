@@ -120,7 +120,8 @@ type content_target =
 type transclusion = {href: URI.t; target: content_target; range: Range.t option}
 [@@deriving show, repr]
 
-type 'content link = {href: URI.t; content: 'content} [@@deriving show, repr]
+type 'content link = {href: URI.t; content: 'content; range: Range.t option}
+[@@deriving show, repr]
 
 type artefact_source = {type_: string; part: string; source: string}
 [@@deriving show, repr]

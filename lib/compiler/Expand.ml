@@ -69,7 +69,10 @@ let rec expand_eff ~(forest : State.t) : Code.t -> Syn.t = function
           entered_range yrange;
           let y = expand_eff ~forest y in
           (* TODO: merge the ranges *)
-          {node with value = Link {dest = y; title = Some x}}
+          {
+            value = Link {dest = y; title = Some x};
+            range = Range.merge_opt node.range yrange;
+          }
           :: expand_eff ~forest rest
         | _ -> {node with value = Group (Squares, x)} :: expand_eff ~forest rest
         end
@@ -112,7 +115,7 @@ let rec expand_eff ~(forest : State.t) : Code.t -> Syn.t = function
     | Put (k, v) ->
       let k = expand_ident node.range k in
       let v = expand_eff ~forest v in
-      (* TODO: merge locations! the resulting rangeation is narrowed to the 'put'
+      (* TODO: merge locations! the resulting location is narrowed to the 'put'
          node, and therefore breaks the nesting of locations. That could lead to
          trouble in the future. *)
       (* Kento: We have Range.merge now *)
@@ -120,8 +123,8 @@ let rec expand_eff ~(forest : State.t) : Code.t -> Syn.t = function
     | Default (k, v) ->
       let k = expand_ident node.range k in
       let v = expand_eff ~forest v in
-      (* TODO: merge rangeations! the resulting rangeation is narrowed to the 'put'
-         node, and therefore breaks the nesting of rangeations. That could lead to
+      (* TODO: merge locations! the resulting rangeation is narrowed to the 'put'
+         node, and therefore breaks the nesting of locations. That could lead to
          trouble in the future. *)
       (* Kento: We have Range.merge now *)
       [{node with value = Default (k, v, expand_eff ~forest rest)}]
@@ -247,10 +250,9 @@ and expand_ident range path : Syn.t =
       Format.asprintf "path %a resolved to xmlns:%s=\"%s\" instead of term"
         Sc.pp_path path xmlns prefix
     in
+    (* Should this be a type error? *)
     Collect_errors.yield Expand_error.(unresolved_identifier ~range);
     []
-(*"%s" msg*)
-(* TODO: This should be perhaps a different error *)
 
 and expand_xml_ident range (prefix, uname) : T.xml_qname =
   match prefix with

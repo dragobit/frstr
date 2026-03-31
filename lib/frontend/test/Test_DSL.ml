@@ -115,6 +115,7 @@ let test () =
                  URI.of_string_exn
                    "https://git.sr.ht/~jonsterling/ocaml-forester";
                content = Content [Text "Forester"];
+               range = None;
              };
            Artefact {hash = ""; content = Content [Text "res"]; sources = []};
          ])

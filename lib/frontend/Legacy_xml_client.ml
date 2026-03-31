@@ -316,7 +316,7 @@ and render_attribution_vertex ~env vtx =
             {href; target = Title {empty_when_untitled = false}; range = None};
         ]
     in
-    render_link ~env T.{href; content}
+    render_link ~env T.{href; content; range = None}
   | T.Content_vertex content -> render_content ~env content
 
 and render_dates ~env dates = X.null @@ List.map (render_date ~env) dates

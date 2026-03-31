@@ -175,7 +175,7 @@ let rec render_control : type a. env:env -> a client =
            Hx.headers "%s" headers;
          ]
          [P.txt "transclusion: %s" (Format.asprintf "%a" URI.pp href)]
-     | Link {href; content} ->
+     | Link {href; content; range = _} ->
        let is_local = URI.host href = URI.host env.forest.config.url in
        let href =
          if is_local then
@@ -309,9 +309,30 @@ and render_query_result ~env q =
   render_section ~env @@ to_section article
 
 and render_link ~env (link : T.content T.link) : P.node =
+  let verify_local_link () =
+    match env.forest.@{link.href} with
+    | None ->
+      Format.printf "%a@."
+        Grace_ansi_renderer.(pp_diagnostic ?config:None ?code_to_string:None)
+        Diagnostic.(
+          createf Warning
+            ~labels:
+              (Option.fold ~none:[]
+                 ~some:(fun range ->
+                   [
+                     Label.createf ~range ~priority:Primary
+                       "This tree was not found";
+                   ])
+                 link.range)
+            "Broken link")
+    | Some _ -> ()
+  in
   let is_local = URI.host link.href = URI.host env.forest.config.url in
   let href =
-    if is_local then H.href "%sindex.html" (URI.path_string link.href)
+    if is_local then begin
+      verify_local_link ();
+      H.href "%sindex.html" (URI.path_string link.href)
+    end
     else H.href "%s" (Format.asprintf "%a" URI.pp link.href)
   in
   H.span
@@ -361,7 +382,7 @@ and render_attribution_vertex ~env vtx =
             {href; target = Title {empty_when_untitled = false}; range = None};
         ]
     in
-    render_link ~env T.{href; content}
+    render_link ~env T.{href; content; range = None}
 
 and render_authors ~env (frontmatter : T.(content frontmatter)) =
   let authors, contributors =
