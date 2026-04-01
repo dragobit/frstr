@@ -463,9 +463,7 @@ and render_bibtex ~env frontmatter =
   optional (get_meta frontmatter "bibtex") (fun c ->
       H.pre [] (render_content ~env c))
 
-and render_tree_taxon_with_number
-    ~env
-    ~suffix
+and render_tree_taxon_with_number ~env ~suffix
     (T.{taxon; _} : T.(content frontmatter)) =
   optional taxon (fun content ->
       H.null @@ render_content ~env content @ [suffix])
@@ -716,9 +714,7 @@ let render_article_as_div ~(forest : State.t) (article : T.content T.article) :
     (List.map render_xmlns_prefix reserved)
     [H.null @@ render_content ~env article.mainmatter]
 
-let render_page
-    ~forest
-    ?(mode = Static)
+let render_page ~forest ?(mode = Static)
     ({frontmatter; mainmatter = T.Content mainmatter; _} as tree : _ T.article)
     : P.node * Error.t list =
   let result = ref None in

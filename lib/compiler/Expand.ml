@@ -8,7 +8,6 @@ open Forester_core
 open State.Syntax
 
 module Unit_map = URI.Map
-module Collect_errors = Algaeff.Sequencer.Make (Expand_error)
 
 open struct
   module R = Resolver
@@ -204,7 +203,7 @@ let rec expand_eff ~(forest : State.t) : Code.t -> Syn.t = function
       begin match forest./{dep_uri} with
       | None ->
         let range = node.range in
-        Collect_errors.yield @@ Expand_error.import_not_found ~range dep_uri
+        Error.yield_expand_error @@ Expand_error.import_not_found ~range dep_uri
       | Some tree -> begin
         match vis with
         | Public -> Sc.include_subtree [] tree
@@ -252,7 +251,7 @@ and expand_ident range path : Syn.t =
         Sc.pp_path path xmlns prefix
     in
     (* Should this be a type error? *)
-    Collect_errors.yield Expand_error.(unresolved_xmlns ~range prefix);
+    Error.yield_expand_error Expand_error.(unresolved_xmlns ~range prefix);
     []
 
 and expand_xml_ident range (prefix, uname) : T.xml_qname =
@@ -262,7 +261,7 @@ and expand_xml_ident range (prefix, uname) : T.xml_qname =
     match Sc.resolve ["xmlns"; prefix] with
     | Some (Xmlns {xmlns; prefix}, _) -> T.{xmlns = Some xmlns; prefix; uname}
     | _ ->
-      Collect_errors.yield Expand_error.(unresolved_xmlns ~range prefix);
+      Error.yield_expand_error Expand_error.(unresolved_xmlns ~range prefix);
       T.{xmlns = None; prefix; uname})
 
 and expand_method ~forest (key, body) = (key, expand_eff ~forest body)
@@ -1089,11 +1088,11 @@ let expand_tree_inner ~forest (code : Tree.code) : Tree.syn =
   let exports = Sc.get_export () in
   Tree.{nodes; identity = code.identity; code; units = exports}
 
-let expand_tree ~(forest : State.t) (code : Tree.code) :
-    Tree.syn * Expand_error.t list =
+let expand_tree ~(forest : State.t) (code : Tree.code) : Tree.syn * Error.t list
+    =
   let result = ref None in
   let errors =
-    let@ () = Collect_errors.run in
+    let@ () = Error.collect in
     Sc.run ~init_visible:initial_visible_trie @@ fun () ->
     let expanded_tree = ignore_entered_range (expand_tree_inner ~forest) code in
     result := Some expanded_tree

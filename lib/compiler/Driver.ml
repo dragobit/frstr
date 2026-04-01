@@ -71,7 +71,7 @@ let update (action : Action.t) (forest : State.t) =
     (report ~errors ~and_then:Expand_all, {forest with import_graph})
   | Expand_all ->
     Logs.debug (fun m -> m "expanding trees");
-    let errors = List.map Error.of_expand_error @@ Phases.expand_all forest in
+    let errors = Phases.expand_all forest in
     (report ~errors ~and_then:Eval_all, forest)
   | Expand uri -> begin
     match Option.bind forest.={uri} Tree.to_code with
@@ -81,10 +81,7 @@ let update (action : Action.t) (forest : State.t) =
     | Some code ->
       let result, errors = Phases.expand forest code in
       forest.={uri} <- Expanded result;
-      ( report
-          ~errors:(List.map Error.of_expand_error errors)
-          ~and_then:(Eval uri),
-        forest )
+      (report ~errors ~and_then:(Eval uri), forest)
   end
   | Eval_all ->
     Logs.debug (fun m -> m "evaluating");

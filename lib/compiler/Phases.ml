@@ -66,7 +66,7 @@ let expand_all (forest : State.t) =
           let expanded, errors = Expand.expand_tree ~forest tree in
           diagnostics := errors @ !diagnostics;
           forest.={uri} <- Expanded expanded;
-          forest.?{uri} <- List.map Error.of_expand_error errors
+          forest.?{uri} <- errors
         | None ->
           Logs.debug (fun m -> m "expanding: no source code for %a" URI.pp uri);
           assert false))

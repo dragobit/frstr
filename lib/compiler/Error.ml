@@ -59,6 +59,7 @@ let of_internal_error exn = Internal_error exn
 let of_config_error exn = Configuration_error exn
 
 let yield_eval_error = of_eval_error >>> Collect_errors.yield
+let yield_expand_error = of_expand_error >>> Collect_errors.yield
 
 open Grace
 open Diagnostic
