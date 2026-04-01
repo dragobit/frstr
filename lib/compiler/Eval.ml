@@ -224,14 +224,14 @@ let extract_dx_sequent ({value; range} : located) =
     let got = Some other in
     type_error ~got ~expected ~range
 
-let extract_vertex ~env ~type_ (node : located) =
+let extract_vertex ~env ~type_ ({range; _} as node : located) =
   match type_ with
   | `Content ->
     let* node = extract_content node in
-    ok (T.Content_vertex node)
+    ok Range.{value = T.Content_vertex node; range}
   | `Uri ->
-    let@ {value = uri; _} = Result.map @~ extract_uri ~env node in
-    T.Uri_vertex uri
+    let@ {value = uri; range} = Result.map @~ extract_uri ~env node in
+    Range.{value = T.Uri_vertex uri; range}
 
 let pp_tex_cs fmt = function
   | TeX_cs.Symbol x -> Format.fprintf fmt "\\%c" x
@@ -308,7 +308,15 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
         let* value = eval_tape ~env title in
         {node with value} |> extract_content
     in
-    emit_content_node ~env ~range @@ Link {href; content; range}
+    emit_content_node ~env ~range
+    @@ Link
+         {
+           href;
+           content;
+           range =
+             (assert (Option.is_some range);
+              range);
+         }
   | Math (mode, body) ->
     let* content =
       let* value = eval_tape ~env:{env with mode = TeX_mode} body in
@@ -351,7 +359,8 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
       @@ T.Text (Format.asprintf "%a%s" pp_tex_cs cs rest)
     | _, _ ->
       let suggestions = Suggestions.create_suggestions ~visible path in
-      Collect_errors.yield @@ {error = Unresolved_identifier suggestions; range};
+      Collect_errors.yield
+      @@ {error = Unresolved_identifier {suggestions; path}; range};
       emit_content_node ~env ~range
       @@ T.Text (Format.asprintf "\\%a" Resolver.Scope.pp_path path)
     end
@@ -593,16 +602,14 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
     process_tape ~env
   | Attribution (role, type_) ->
     let* arg = eval_pop_arg ~env ~range in
-    let* vertex =
+    let* {value = vertex; _} =
       match extract_vertex ~env ~type_ arg with
       | Ok vtx -> ok vtx
       | Error _ ->
-        Collect_errors.yield
-          {error = Literal_attribution_warning; range = arg.range};
-        let* content = extract_content arg in
-        ok @@ T.Content_vertex content
+        (* The URI parser is "too resilient", extracting vertices can't fail*)
+        assert false
     in
-    let attribution = T.{role; vertex} in
+    let attribution = T.{role; vertex; range = arg.range} in
     env.frontmatter :=
       {
         env.frontmatter.contents with
@@ -611,12 +618,7 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
     process_tape ~env
   | Tag type_ ->
     let* arg = eval_pop_arg ~env ~range in
-    let* vertex =
-      let _ = failwith "todo" in
-      let* _content = ok @@ T.Content_vertex (extract_content arg) in
-      let@ _error = Result.map_error @~ extract_vertex ~env ~type_ arg in
-      unlinked_attribution_warning ~range
-    in
+    let* {value = vertex; range = _} = extract_vertex ~env ~type_ arg in
     env.frontmatter :=
       {
         env.frontmatter.contents with
@@ -626,9 +628,9 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
   | Date ->
     let* {value = date_str; range} = pop_text_arg ~env ~range in
     begin match Human_datetime.parse_string date_str with
-    | None ->
+    | Error _ ->
       invalid_date ~range date_str (*"Invalid date string `%s`" date_str*)
-    | Some date ->
+    | Ok date ->
       env.frontmatter :=
         {
           env.frontmatter.contents with

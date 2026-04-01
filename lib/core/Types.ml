@@ -54,7 +54,11 @@ type 'content xml_elt = 'content Forester_xml_names.xml_elt = {
 
 type attribution_role = Author | Contributor [@@deriving show, repr]
 
-type 'content attribution = {role: attribution_role; vertex: 'content vertex}
+type 'content attribution = {
+  role: attribution_role;
+  vertex: 'content vertex;
+  range: Range.t option;
+}
 [@@deriving show, repr]
 
 type 'content frontmatter = {
@@ -209,9 +213,19 @@ let trim_whitespace xs =
   and trim_back xs = List.rev @@ trim_front @@ List.rev xs in
   trim_back @@ trim_front xs
 
-let default_frontmatter ?uri ?source_path ?designated_parent ?(dates = [])
-    ?(attributions = []) ?taxon ?number ?(metas = []) ?(tags = []) ?title
-    ?last_changed () =
+let default_frontmatter
+    ?uri
+    ?source_path
+    ?designated_parent
+    ?(dates = [])
+    ?(attributions = [])
+    ?taxon
+    ?number
+    ?(metas = [])
+    ?(tags = [])
+    ?title
+    ?last_changed
+    () =
   {
     uri;
     source_path;
@@ -226,7 +240,9 @@ let default_frontmatter ?uri ?source_path ?designated_parent ?(dates = [])
     last_changed;
   }
 
-let article_to_section ?(flags = default_section_flags) ?range
+let article_to_section
+    ?(flags = default_section_flags)
+    ?range
     (article : 'a article) =
   let mainmatter =
     match article.frontmatter.uri with

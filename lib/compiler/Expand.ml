@@ -69,6 +69,7 @@ let rec expand_eff ~(forest : State.t) : Code.t -> Syn.t = function
           entered_range yrange;
           let y = expand_eff ~forest y in
           (* TODO: merge the ranges *)
+          (* Done? *)
           {
             value = Link {dest = y; title = Some x};
             range = Range.merge_opt node.range yrange;
@@ -251,7 +252,7 @@ and expand_ident range path : Syn.t =
         Sc.pp_path path xmlns prefix
     in
     (* Should this be a type error? *)
-    Collect_errors.yield Expand_error.(unresolved_identifier ~range);
+    Collect_errors.yield Expand_error.(unresolved_xmlns ~range prefix);
     []
 
 and expand_xml_ident range (prefix, uname) : T.xml_qname =
@@ -261,7 +262,7 @@ and expand_xml_ident range (prefix, uname) : T.xml_qname =
     match Sc.resolve ["xmlns"; prefix] with
     | Some (Xmlns {xmlns; prefix}, _) -> T.{xmlns = Some xmlns; prefix; uname}
     | _ ->
-      Collect_errors.yield Expand_error.(unresolved_identifier ~range);
+      Collect_errors.yield Expand_error.(unresolved_xmlns ~range prefix);
       T.{xmlns = None; prefix; uname})
 
 and expand_method ~forest (key, body) = (key, expand_eff ~forest body)

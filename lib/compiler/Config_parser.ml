@@ -8,6 +8,12 @@ open Forester_core
 open Config_error
 open Result.Syntax
 
+let pp_dirlist fmt key =
+  Format.(
+    fprintf fmt "[%a]"
+      (pp_print_list ~pp_sep:(fun fmt () -> fprintf fmt "; ") pp_print_string)
+      key)
+
 (** In order to warn the user about unrecognized configuration options, we
     construct the set of keys and remove them when they are read. *)
 module Key_set = struct
@@ -46,11 +52,20 @@ let parse lexbuf filename : (Config.t, _ Config_error.t) result =
   | `Ok tbl ->
     let open Toml.Lenses in
     let keys = ref (keys tbl) in
-    let with_default ~value k lens =
+    let with_default ~value ~pp_value k lens =
       let open Toml.Lenses in
       match get tbl lens with
       | None ->
-        ignore @@ error @@ Using_default (k, value);
+        Format.printf "%a@."
+          Grace_ansi_renderer.(pp_diagnostic ?config:None ?code_to_string:None)
+          Diagnostic.(
+            createf Warning "option [%a] not set, using default %a"
+              Format.(
+                pp_print_list
+                  ~pp_sep:(fun fmt () -> fprintf fmt ".")
+                  pp_print_string)
+              k pp_value value);
+
         value
       | Some v ->
         keys := Key_set.remove k !keys;
@@ -74,7 +89,7 @@ let parse lexbuf filename : (Config.t, _ Config_error.t) result =
     let default = Config.default ~url () in
     let trees =
       let k = ["forest"; "trees"] in
-      with_default ~value:default.trees k
+      with_default ~value:default.trees ~pp_value:pp_dirlist k
         (forest |-- key "trees" |-- array |-- strings)
     in
     let errors, foreign =
@@ -99,13 +114,15 @@ let parse lexbuf filename : (Config.t, _ Config_error.t) result =
         | Some path -> ok Config.{path; route_locally; include_in_manifest})
     in
     let assets =
-      with_default ~value:default.assets ["forest"; "assets"]
+      with_default ~value:default.assets ~pp_value:pp_dirlist
+        ["forest"; "assets"]
         (forest |-- key "assets" |-- array |-- strings)
     in
     let home =
       let k = ["forest"; "home"] in
       URI.named_uri ~base:url
-      @@ with_default ~value:"index" k (forest |-- key "home" |-- string)
+      @@ with_default ~value:"index" ~pp_value:Format.pp_print_string k
+           (forest |-- key "home" |-- string)
     in
     let theme = get tbl (forest |-- key "theme" |-- string) in
     (if not (Key_set.is_empty !keys) then
@@ -155,12 +172,12 @@ let validate ~env config =
     if List.is_empty @@ errs then ok config else error errs
 
 let parse_forest_config_file ~env filename =
-  let ch = open_in filename in
+  let* ch =
+    try ok @@ open_in filename
+    with Sys_error _exn -> error @@ [Missing_file filename]
+  in
   let@ () = Fun.protect ~finally:(fun _ -> close_in ch) in
   let lexbuf = Lexing.from_channel ch in
-  try
-    let result = Result.map_error List.singleton @@ parse lexbuf filename in
-    Sys.chdir @@ Filename.dirname filename;
-    Result.bind result (validate ~env)
-  with Sys_error _exn ->
-    error @@ [Parse_error {range = Range.of_lexbuf lexbuf; msg = ""}]
+  let result = Result.map_error List.singleton @@ parse lexbuf filename in
+  Sys.chdir @@ Filename.dirname filename;
+  Result.bind result (validate ~env)

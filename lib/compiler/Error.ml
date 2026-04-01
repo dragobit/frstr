@@ -1,6 +1,10 @@
 open Forester_core
 open Forester_parser
 
+open struct
+  module T = Types
+end
+
 (* TODO: This just exists while the refactor is WIP *)
 type flex_error =
   [ `Has_no_code of URI.t
@@ -9,11 +13,8 @@ type flex_error =
   | `Failed_to_parse_foreign_blob of string
   | `Failed_to_add_edge of (exn[@printer Eio.Exn.pp])
   | `Unknown_error of string ]
-[@@deriving show]
 
-type rendering_error = Broken_link of URI.t option
-
-type latex_error = {range: Grace.Range.t option; msg: string} [@@deriving show]
+type latex_error = {range: Grace.Range.t option; msg: string}
 
 (* There are only a couple of situations I can think of where it makes sense to
    have this error without a range:
@@ -21,7 +22,7 @@ type latex_error = {range: Grace.Range.t option; msg: string} [@@deriving show]
      - The case of a typo should actually be covered by the Broken_link error.
      - ... any others? 
   *)
-type resource_not_found = {uri: URI.t; range: Range.t option} [@@deriving show]
+type resource_not_found = {uri: URI.t; range: Range.t option}
 
 type t =
   | Eval_error of Eval_error.t
@@ -33,7 +34,22 @@ type t =
   | Configuration_error of string list Config_error.t
   | LaTeX_error of latex_error
   | Duplicate_tree of URI.t
-[@@deriving show]
+  | Literal_attribution_warning
+  | Unlinked_attribution_warning of {
+      role: T.attribution_role;
+      range: Range.t option;
+    }
+  | Broken_link of T.(content link)
+  | Broken_transclusion of T.transclusion
+
+module Collect_errors = Algaeff.Sequencer.Make (struct
+  (* hack to avoid cyclic type error *)
+  type error = t
+  type t = error
+end)
+
+let collect = Collect_errors.run
+let yield = Collect_errors.yield
 
 let of_parse_error err = Parse_error err
 let of_expand_error err = Expand_error err
@@ -46,6 +62,14 @@ open Grace
 open Diagnostic
 
 let empty_label ~range = Diagnostic.Label.createf ~range ~priority:Primary ""
+
+let fold_range ~range msg =
+  Option.fold range
+    ~some:(fun range -> [Label.create ~priority:Primary ~range msg])
+    ~none:[]
+
+let fold_empty_label ~range =
+  Option.fold range ~some:(fun range -> [empty_label ~range]) ~none:[]
 
 let render_type_error ~range Eval_error.{got; expected} =
   let labels =
@@ -86,22 +110,22 @@ let render_type_error ~range Eval_error.{got; expected} =
             *)
 
 let render_eval_error Eval_error.{error; range} =
+  let default_labels =
+    Option.fold ~none:[] ~some:(fun range -> [empty_label ~range]) range
+  in
   match error with
   | Type_error err -> render_type_error ~range err
   | Invalid_URI _ -> Diagnostic.createf Error ~labels:[] ~notes:[] ""
-  | Invalid_date _ | Unbound_variable _ | No_current_uri | Missing_arguments _
-  | Unbound_method _ | Unbound_fluid_symbol _ | Literal_attribution_warning
-  | Unlinked_attribution_warning | Asset_error _ | Unresolved_identifier _
-  | Broken_transclusion _ ->
-    Diagnostic.createf Error ~labels:[] ~notes:[] ""
-
-(*
-      let corrected = "\\tag/content" in
-      Diagnostic.createf Error ~code:Type_warning
-        "Expected valid URI in tag. Use `%s` instead if you intend an unlinked \
-         attribution."
-        corrected
-        *)
+  | Invalid_date _ ->
+    Diagnostic.createf ~labels:default_labels Error "Invalid date"
+  | Unbound_variable _ | No_current_uri | Missing_arguments _ | Unbound_method _
+  | Unbound_fluid_symbol _ | Asset_error _ | Broken_transclusion _ ->
+    Diagnostic.createf Error ~labels:[] ~notes:[] "todo: render_eval_error"
+  | Unresolved_identifier {suggestions; path} ->
+    Diagnostic.createf Error
+      ~labels:
+        (Option.fold ~none:[] ~some:(fun range -> [empty_label ~range]) range)
+      ~notes:suggestions "unresolved identifier %a" Trie.pp_path path
 
 (*
       let corrected_attribution_code =
@@ -148,6 +172,22 @@ let render_config_error (error : string list Config_error.t) =
 let render_latex_error _ = Diagnostic.createf Error "todo"
 let duplicate_tree _ = Diagnostic.createf Error "todo"
 
+let broken_transclusion (t : T.transclusion) =
+  Diagnostic.(
+    createf Warning
+      ~labels:
+        (Option.fold t.range ~none:[] ~some:(fun range ->
+             [Label.createf ~range ~priority:Primary "This tree was not found"]))
+      "Broken transclusion %a" URI.pp t.href)
+
+let broken_link (link : _ T.link) =
+  Diagnostic.(
+    createf Warning
+      ~labels:
+        (Option.fold link.range ~none:[] ~some:(fun range ->
+             [Label.createf ~range ~priority:Primary "This tree was not found"]))
+      "Broken link %a" URI.pp link.href)
+
 let render = function
   | Eval_error error -> render_eval_error error
   | Expand_error error -> Expand_error.render error
@@ -158,6 +198,33 @@ let render = function
   | Configuration_error error -> render_config_error error
   | LaTeX_error error -> render_latex_error error
   | Duplicate_tree uri -> duplicate_tree uri
+  | Broken_link link -> broken_link link
+  | Broken_transclusion t -> broken_transclusion t
+  | Unlinked_attribution_warning {range; role} ->
+    let corrected_attribution_code =
+      match role with
+      | Author -> "\\author/literal"
+      | Contributor -> "\\contributor/literal"
+    in
+    Diagnostic.createf Error
+      ~labels:
+        (fold_range ~range
+           Message.(
+             createf
+               "Expected valid URI in attribution. Use `%s` instead if you \
+                intend an unlinked attribution."
+               corrected_attribution_code))
+      "Unlinked attribution"
+  | Literal_attribution_warning -> Diagnostic.createf Error "todo"
+
+(*
+    let corrected = "\\tag/content" in
+    Diagnostic.createf Error
+      "Expected valid URI in tag. Use `%s` instead if you intend an unlinked \
+       attribution."
+      corrected
+      *)
+
 (*
   let severity = function
     | Eval_error _ -> Diagnostic.Severity.Error
@@ -182,8 +249,10 @@ let print error =
     (render error)
 
 let is_fatal = function
+  | Broken_link _ | Broken_transclusion _ -> false
   | Eval_error _ | Expand_error _ | Parse_error _ | Internal_error _
   | Resource_not_found _ | Io_error _ | Configuration_error _ | LaTeX_error _
+  | Unlinked_attribution_warning _ | Literal_attribution_warning
   | Duplicate_tree _ ->
     true
 

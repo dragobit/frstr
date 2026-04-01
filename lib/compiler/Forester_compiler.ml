@@ -32,6 +32,8 @@ module Expand = Expand
 module Eval = Eval
 (** Transform {!Syn.tree}s into {{!Forester_core.Types.article}[articles]}.*)
 
+module Eval_error = Eval_error
+
 (** {1 High-level architecture}
 
     The compiler needs to support both batch-style and incremental compilation.

@@ -39,9 +39,10 @@ type error =
   | Missing_arguments of int
   | Unbound_method of string
   | Unbound_fluid_symbol of Symbol.t
-  | Unresolved_identifier of Diagnostic.Message.t list
-  | Literal_attribution_warning
-  | Unlinked_attribution_warning
+  | Unresolved_identifier of {
+      path: string list;
+      suggestions: Diagnostic.Message.t list;
+    }
   | Asset_error of Asset_router.Error.error
   | Broken_transclusion of Types.transclusion
 [@@deriving show]
@@ -65,7 +66,10 @@ let missing_argument ~range i = error @@ {range; error = Missing_arguments i}
 let unbound_method ~range str = error @@ {range; error = Unbound_method str}
 let unbound_fluid_symbol ~range sym =
   error @@ {range; error = Unbound_fluid_symbol sym}
+
+(*
 let literal_attribution_warning ~range =
   {range; error = Literal_attribution_warning}
 let unlinked_attribution_warning ~range =
   {range; error = Unlinked_attribution_warning}
+  *)

@@ -14,18 +14,3 @@ let severity = function
   | Missing_dir _ | Missing_file _ | No_path_in_foreign_table | Invalid_url _
   | Todo | Parse_error _ ->
     Error
-
-(*
-Diagnostic.createf Warning "option [%a] not set, using default %a"
-     Format.(
-       pp_print_list
-         ~pp_sep:(fun fmt () -> fprintf fmt ".")
-         pp_print_string)
-     k pp_value value;
-*)
-
-let pp_dirlist fmt key =
-  Format.(
-    fprintf fmt "[%a]"
-      (pp_print_list ~pp_sep:(fun fmt () -> fprintf fmt "; ") pp_print_string)
-      key)

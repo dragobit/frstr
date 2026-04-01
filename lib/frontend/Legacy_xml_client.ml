@@ -268,7 +268,8 @@ and render_link ~env (link : T.content T.link) : P.node list =
         if not env.in_backmatter then
           match State.suggestion_for_uri link.href env.forest with
           | Ok -> ok ()
-          | Not_found {suggestion} -> error @@ Error.Broken_link suggestion
+          | Not_found {suggestion = _} -> error @@ Error.Broken_link link
+          (*suggestion*)
         else ok ()
       end;
       [

@@ -31,7 +31,7 @@ val render_page :
   forest:Forester_compiler.State.t ->
   ?mode:Forester_core.mode ->
   T.content T.article ->
-  P.node
+  P.node * Forester_compiler.Error.t list
 
 val html_redirect : path:string -> Pure_html.node
 

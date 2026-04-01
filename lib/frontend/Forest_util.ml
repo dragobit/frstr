@@ -24,7 +24,9 @@ let get_sorted_articles ~(forest : State.t) addrs =
   |> List.of_seq
   |> List.sort (compare_article ~forest)
 
-let collect_attributions (forest : State.t) (uri_opt : URI.t option)
+let collect_attributions
+    (forest : State.t)
+    (uri_opt : URI.t option)
     (primary_attributions : _ T.attribution list) =
   match uri_opt with
   | None -> primary_attributions
@@ -46,7 +48,7 @@ let collect_attributions (forest : State.t) (uri_opt : URI.t option)
       in
       let@ biotree : _ T.article = List.filter_map @~ articles in
       let@ uri = Option.map @~ biotree.frontmatter.uri in
-      T.{vertex = T.Uri_vertex uri; role = Contributor}
+      T.{vertex = T.Uri_vertex uri; role = Contributor; range = None}
     in
     primary_attributions
     @

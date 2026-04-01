@@ -32,8 +32,9 @@ let compare dt0 dt1 =
 
 let parse lexbuf =
   match Grammar.datetime Lexer.token lexbuf with
-  | datetime -> Some datetime
-  | exception Grammar.Error -> None
+  | datetime -> Ok datetime
+  | exception Grammar.Error -> Error ()
+  | exception Failure _ -> Error ()
 
 let parse_string str =
   let lexbuf = Lexing.from_string str in
@@ -41,8 +42,8 @@ let parse_string str =
 
 let parse_string_exn str =
   match parse_string str with
-  | None -> failwith "human datetime: parse error"
-  | Some dt -> dt
+  | Error _ -> failwith "human datetime: parse error"
+  | Ok dt -> dt
 
 let t =
   let of_string str = parse_string_exn str in

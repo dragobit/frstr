@@ -91,6 +91,11 @@ let route ~env uri =
     Format.asprintf "/foreign/docs%sindex.html" (URI.path_string uri)
   else Format.asprintf "%a" URI.pp uri
 
+let verify_local_link ~env (link : _ T.link) =
+  match env.forest.@{link.href} with
+  | None -> error @@ `Broken_link link
+  | Some _ -> ok ()
+
 let render_date ~env (date : Human_datetime.t) =
   let href_attr =
     let str =
@@ -202,20 +207,7 @@ let rec render_control : type a. env:env -> a client =
      | Transclusion t -> begin
        match State.get_content_of_transclusion ~forest:env.forest t with
        | None ->
-         (* TODO: yield error instead of immediately printing *)
-         Format.printf "%a@."
-           Grace_ansi_renderer.(pp_diagnostic ?config:None ?code_to_string:None)
-           Diagnostic.(
-             createf Warning
-               ~labels:
-                 (Option.fold ~none:[]
-                    ~some:(fun range ->
-                      [
-                        Label.createf ~range ~priority:Primary
-                          "This tree was not found";
-                      ])
-                    t.range)
-               "Broken transclusion %a" URI.pp t.href);
+         Error.yield (Error.Broken_transclusion t);
          H.null
            [
              P.txt "failed to render transclusion %s"
@@ -223,7 +215,13 @@ let rec render_control : type a. env:env -> a client =
            ]
        | Some content -> H.null @@ render_content ~env content
      end
-     | Link link -> render_link ~env link
+     | Link link -> begin
+       match render_link ~env link with
+       | Ok node -> node
+       | Error (node, `Broken_link link) ->
+         Error.yield (Broken_link link);
+         node
+     end
      | Query q -> H.null @@ render_query_result ~env q
   in
   fun ~env -> match env.mode with Static -> html ~env | Dynamic -> htmx ~env
@@ -308,36 +306,23 @@ and render_query_result ~env q =
   in
   render_section ~env @@ to_section article
 
-and render_link ~env (link : T.content T.link) : P.node =
-  let verify_local_link () =
-    match env.forest.@{link.href} with
-    | None ->
-      Format.printf "%a@."
-        Grace_ansi_renderer.(pp_diagnostic ?config:None ?code_to_string:None)
-        Diagnostic.(
-          createf Warning
-            ~labels:
-              (Option.fold ~none:[]
-                 ~some:(fun range ->
-                   [
-                     Label.createf ~range ~priority:Primary
-                       "This tree was not found";
-                   ])
-                 link.range)
-            "Broken link")
-    | Some _ -> ()
-  in
+and render_link ~env (link : T.content T.link) =
   let is_local = URI.host link.href = URI.host env.forest.config.url in
-  let href =
+  let href, error =
     if is_local then begin
-      verify_local_link ();
-      H.href "%sindex.html" (URI.path_string link.href)
+      match verify_local_link ~env link with
+      | Ok () -> (H.href "%sindex.html" (URI.path_string link.href), None)
+      | Error err ->
+        (H.href "%sindex.html" (URI.path_string link.href), Some err)
     end
-    else H.href "%s" (Format.asprintf "%a" URI.pp link.href)
+    else (H.href "%s" (Format.asprintf "%a" URI.pp link.href), None)
   in
-  H.span
-    [(if is_local then H.class_ "link local" else H.class_ "link external")]
-    [H.a [href] @@ render_content ~env link.content]
+  let link =
+    H.span
+      [(if is_local then H.class_ "link local" else H.class_ "link external")]
+      [H.a [href] @@ render_content ~env link.content]
+  in
+  match error with None -> ok link | Some error -> Error (link, error)
 
 and _render_section_for_atom_client ~env (section : T.content T.section) :
     P.node list =
@@ -371,10 +356,10 @@ and default_meta_item ~env frontmatter meta =
   optional (get_meta frontmatter meta) (fun content ->
       H.li [H.class_ "meta-item"] (render_content ~env content))
 
-and render_attribution_vertex ~env vtx =
-  match vtx with
+and render_attribution_vertex ~env (attribution : T.(content attribution)) =
+  match attribution.vertex with
   | T.Content_vertex content -> H.null (render_content ~env content)
-  | T.Uri_vertex href ->
+  | T.Uri_vertex href -> begin
     let content =
       T.Content
         [
@@ -382,12 +367,21 @@ and render_attribution_vertex ~env vtx =
             {href; target = Title {empty_when_untitled = false}; range = None};
         ]
     in
-    render_link ~env T.{href; content; range = None}
+    match render_link ~env T.{href; content; range = attribution.range} with
+    | Ok node -> node
+    | Error (node, error) -> begin
+      match error with
+      | `Broken_link {range; _} ->
+        Error.yield
+        @@ Error.Unlinked_attribution_warning {range; role = attribution.role};
+        node
+    end
+  end
 
 and render_authors ~env (frontmatter : T.(content frontmatter)) =
   let authors, contributors =
-    List.partition_map (function T.{role; vertex} ->
-        (match role with Author -> Left vertex | Contributor -> Right vertex))
+    List.partition_map (function T.({role; _} as v) ->
+        (match role with Author -> Left v | Contributor -> Right v))
     @@ Forest_util.collect_attributions env.forest frontmatter.uri
          frontmatter.attributions
   in
@@ -469,7 +463,9 @@ and render_bibtex ~env frontmatter =
   optional (get_meta frontmatter "bibtex") (fun c ->
       H.pre [] (render_content ~env c))
 
-and render_tree_taxon_with_number ~env ~suffix
+and render_tree_taxon_with_number
+    ~env
+    ~suffix
     (T.{taxon; _} : T.(content frontmatter)) =
   optional taxon (fun content ->
       H.null @@ render_content ~env content @ [suffix])
@@ -720,37 +716,50 @@ let render_article_as_div ~(forest : State.t) (article : T.content T.article) :
     (List.map render_xmlns_prefix reserved)
     [H.null @@ render_content ~env article.mainmatter]
 
-let render_page ~forest ?(mode = Static)
+let render_page
+    ~forest
+    ?(mode = Static)
     ({frontmatter; mainmatter = T.Content mainmatter; _} as tree : _ T.article)
-    : P.node =
-  let env = {(default_env ~forest) with scope = frontmatter.uri; mode} in
-  let ttl =
-    match frontmatter.title with
-    | None -> (* FIXME: *) ""
-    | Some _ ->
-      let title =
-        State.get_expanded_title ?scope:env.scope frontmatter env.forest
-      in
-      PT.string_of_content ~forest:env.forest title
+    : P.node * Error.t list =
+  let result = ref None in
+  let errors =
+    let@ () = Error.collect in
+    let env = {(default_env ~forest) with scope = frontmatter.uri; mode} in
+    let ttl =
+      match frontmatter.title with
+      | None -> (* FIXME: *) ""
+      | Some _ ->
+        let title =
+          State.get_expanded_title ?scope:env.scope frontmatter env.forest
+        in
+        PT.string_of_content ~forest:env.forest title
+    in
+    let is_home = is_home ~env frontmatter.uri in
+    let dev = forest.dev in
+    let content =
+      [
+        render_article ~env tree;
+        (conditional (should_render_toc tree)
+        @@ H.(
+             nav
+               [id "toc"]
+               [
+                 div
+                   [class_ "block"]
+                   [
+                     h1 [] [P.txt "Table of Contents"];
+                     render_toc ~env mainmatter;
+                   ];
+               ]));
+      ]
+    in
+    result :=
+      Option.some
+      @@ Templates.page ~render_header:true ~dev ~is_home ~title_string:ttl
+           ~source_path:frontmatter.source_path ~mode content
   in
-  let is_home = is_home ~env frontmatter.uri in
-  let dev = forest.dev in
-  let content =
-    [
-      render_article ~env tree;
-      (conditional (should_render_toc tree)
-      @@ H.(
-           nav
-             [id "toc"]
-             [
-               div
-                 [class_ "block"]
-                 [h1 [] [P.txt "Table of Contents"]; render_toc ~env mainmatter];
-             ]));
-    ]
-  in
-  Templates.page ~render_header:true ~dev ~is_home ~title_string:ttl
-    ~source_path:frontmatter.source_path ~mode content
+  Seq.iter Error.print errors;
+  (Option.get !result, List.of_seq errors)
 
 let html_redirect ~path =
   H.html []

@@ -124,10 +124,12 @@ let test_render_context_frontmatter () =
           {
             role = T.Author;
             vertex = Uri_vertex (URI.of_string_exn "forest://test/kentookura");
+            range = None;
           };
           {
             role = T.Contributor;
             vertex = Uri_vertex (URI.of_string_exn "forest://test/jonmsterling");
+            range = None;
           };
         ]
       ()

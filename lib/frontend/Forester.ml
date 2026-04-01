@@ -91,20 +91,24 @@ let json_manifest ~dev ~(forest : State.t) : string =
     let@ evaluated = Option.bind @@ Tree.to_evaluated tree in
     if evaluated.include_in_manifest then Tree.to_article tree else None
   in
-  articles
-  |> List.of_seq
+  articles |> List.of_seq
   |> List.sort (Forest_util.compare_article ~forest)
   |> List.filter_map (fun tree -> render ~dev tree)
   |> (fun t -> `List t)
   |> Yojson.Safe.to_string
 
-let outputs_for_article ~(forest : State.t) ~emit_legacy_xml
+let outputs_for_article
+    ~(forest : State.t)
+    ~emit_legacy_xml
     (article : _ T.article) =
   match article.frontmatter.uri with
   | None -> []
   | Some uri ->
     let html_route = URI.append_path_component uri "index.html" in
-    let html_content = P.to_string @@ Html_client.render_page ~forest article in
+    let html_content =
+      let node, _ = Html_client.render_page ~forest article in
+      P.to_string node
+    in
     let debug_route = URI.append_path_component uri "index.tree" in
     let debug_content =
       Format.asprintf "%a" Types.(pp_article pp_content) article
@@ -124,7 +128,8 @@ let outputs_for_asset (asset : T.asset) =
   let route = asset.uri in
   [(route, asset.content)]
 
-let outputs_for_json_blob_syndication ~(forest : State.t)
+let outputs_for_json_blob_syndication
+    ~(forest : State.t)
     (syndication : _ T.json_blob_syndication) =
   if URI.host syndication.blob_uri = URI.host forest.config.url then
     let vertices = Forest.run_datalog_query forest.graphs syndication.query in
@@ -140,7 +145,8 @@ let outputs_for_json_blob_syndication ~(forest : State.t)
     [(syndication.blob_uri, json_content)]
   else []
 
-let outputs_for_atom_feed_syndication ~(forest : State.t)
+let outputs_for_atom_feed_syndication
+    ~(forest : State.t)
     (syndication : T.atom_feed_syndication) =
   let* atom_nodes =
     Atom_client.render_feed forest ~source_uri:syndication.source_uri
@@ -155,7 +161,9 @@ let outputs_for_syndication ~(forest : State.t) = function
   | T.Atom_feed syndication ->
     outputs_for_atom_feed_syndication ~forest syndication
 
-let outputs_for_resource ~(forest : State.t) ~emit_legacy_xml
+let outputs_for_resource
+    ~(forest : State.t)
+    ~emit_legacy_xml
     (evaluated : Tree.evaluated) =
   if not evaluated.route_locally then ok []
   else
