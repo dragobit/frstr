@@ -66,10 +66,3 @@ let missing_argument ~range i = error @@ {range; error = Missing_arguments i}
 let unbound_method ~range str = error @@ {range; error = Unbound_method str}
 let unbound_fluid_symbol ~range sym =
   error @@ {range; error = Unbound_fluid_symbol sym}
-
-(*
-let literal_attribution_warning ~range =
-  {range; error = Literal_attribution_warning}
-let unlinked_attribution_warning ~range =
-  {range; error = Unlinked_attribution_warning}
-  *)

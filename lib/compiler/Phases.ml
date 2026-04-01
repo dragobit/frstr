@@ -130,7 +130,7 @@ let eval (forest : State.t) =
     in
     organize results
   in
-  (List.map Error.of_eval_error additional_errors @ List.concat errors, results)
+  (additional_errors @ List.concat errors, results)
 
 let eval_only (uri : URI.t) (forest : State.t) =
   match forest.={uri} with
@@ -145,7 +145,7 @@ let eval_only (uri : URI.t) (forest : State.t) =
     let result, errors =
       Eval.eval_tree ~config:forest.config ~source_path ~uri expanded.nodes
     in
-    forest.?{uri} <- List.map Error.of_eval_error errors;
+    forest.?{uri} <- errors;
     let@ {articles; _} = Option.iter @~ result in
     let@ article = List.iter @~ articles in
     State.plant_resource ~forest (Article article)
