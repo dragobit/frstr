@@ -20,11 +20,11 @@
       ┌─ $TESTCASE_ROOT/forests/eval-errors/invalid-date.tree:1:6
     1 │  \date{asdf}
       │       ^^^^^^ 
-  error: unresolved identifier foobar
+  error: unresolved identifier rel/has-taf
       ┌─ $TESTCASE_ROOT/forests/eval-errors/unresolved-ident.tree:2:4
-    2 │    \foobar
-      │     ^^^^^^ 
-      = Did you mean &Union;?
+    2 │    \rel/has-taf
+      │     ^^^^^^^^^^^ 
+      = Did you mean rel/has-tag?
   [1]
 
   $ forester build missing-tree-dir.toml

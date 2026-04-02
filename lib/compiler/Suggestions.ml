@@ -7,10 +7,10 @@
 
 open Forester_core
 
-let suggestions ?prefix ~(limit : int) (p : Trie.bwd_path) :
+let filter ?prefix ~(limit : int) (p : Trie.bwd_path) :
     ('data, 'tag) Trie.t -> ('data, int) Trie.t =
   let compare p d =
-    String.edit_distance ~limit
+    String.edit_distance
       (String.concat "" (Bwd.to_list p))
       (String.concat "" (Bwd.to_list d))
   in
@@ -19,7 +19,7 @@ let suggestions ?prefix ~(limit : int) (p : Trie.bwd_path) :
   if i > limit then None else Some (data, i)
 
 let suggestions ~visible path =
-  suggestions ~limit:2 (Bwd.of_list path) visible
+  filter ~limit:2 (Bwd.of_list path) visible
   |> Trie.to_seq
   |> Seq.map (fun (path, (data, distance)) -> (path, data, distance))
   |> List.of_seq
