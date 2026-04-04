@@ -192,7 +192,7 @@ let config_handler ~env request_headers request_body forest =
          the user enters ~/forest/forest.toml *)
       match Config_parser.parse_forest_config_file ~env filename with
       | Error errs ->
-        let errors = List.map Error.(of_config_error >>> render) errs in
+        let errors = List.map Error.(config_error >>> render) errs in
         let errors =
           List.map
             (Format.asprintf "%a@."

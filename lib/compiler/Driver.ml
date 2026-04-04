@@ -58,10 +58,10 @@ let update (action : Action.t) (forest : State.t) =
              (URI_scheme.lsp_uri_to_uri ~base:forest.config.url)
              (Phases.guess_uri error.range)
       in
-      forest.?{uri} <- [Error.of_parse_error error]
+      forest.?{uri} <- [Error.parse_error error]
     in
     ( report
-        ~errors:(List.map Error.of_parse_error errors)
+        ~errors:(List.map Error.parse_error errors)
         ~and_then:Build_import_graph,
       forest )
   | Build_import_graph ->
@@ -75,9 +75,7 @@ let update (action : Action.t) (forest : State.t) =
     (report ~errors ~and_then:Eval_all, forest)
   | Expand uri -> begin
     match Option.bind forest.={uri} Tree.to_code with
-    | None ->
-      assert false
-      (*(Action.report ~errors:[Resource_not_found uri] ~and_then:Done, forest)*)
+    | None -> assert false
     | Some code ->
       let result, errors = Phases.expand forest code in
       forest.={uri} <- Expanded result;
@@ -118,7 +116,7 @@ let update (action : Action.t) (forest : State.t) =
         Logs.debug (fun m -> m "Installed %s at %a" source_path URI.pp uri);
         State.plant_resource ~forest (T.Asset {uri; content})
     end;
-    (report ~errors:(List.map Error.of_io_error errors) ~and_then:Done, forest)
+    (report ~errors:(List.map Error.io_error errors) ~and_then:Done, forest)
   | Plant_foreign ->
     Logs.debug (fun m -> m "Planting foreign forests");
     let errors = Phases.implant_foreign ~forest in
@@ -145,7 +143,7 @@ let update (action : Action.t) (forest : State.t) =
         Imports.fixup code forest;
         (Expand uri, forest)
       | Error parse_error ->
-        let errors = [Error.of_parse_error parse_error] in
+        let errors = [Error.parse_error parse_error] in
         forest.?{uri} <- errors;
         (report ~errors ~and_then:Done, forest)
     end

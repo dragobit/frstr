@@ -6,11 +6,11 @@
 
 open Forester_core
 
-type parse_error = {range: Grace.Range.t; msg: string} [@@deriving show]
+type error = {range: Grace.Range.t; msg: string} [@@deriving show]
 
-val parse : Grace.Source.t -> Lexing.lexbuf -> (Code.t, parse_error) Result.t
+val parse : Grace.Source.t -> Lexing.lexbuf -> (Code.t, error) Result.t
 
 val parse_document :
-  config:Config.t -> Lsp.Text_document.t -> (Tree.code, parse_error) result
+  config:Config.t -> Lsp.Text_document.t -> (Tree.code, error) result
 
-val parse_file : string -> (Code.t, parse_error) result
+val parse_file : string -> (Code.t, error) result

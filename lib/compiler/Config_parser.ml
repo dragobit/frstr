@@ -125,14 +125,13 @@ let parse lexbuf filename : (Config.t, _ Config_error.t) result =
            (forest |-- key "home" |-- string)
     in
     let theme = get tbl (forest |-- key "theme" |-- string) in
-    (if not (Key_set.is_empty !keys) then
-       let unused_keys =
-         !keys |> Key_set.to_list
-         |> List.map
-              (List.map Toml.Types.Table.Key.to_string >>> String.concat ".")
-       in
-       Error.(print @@ of_config_error @@ Unknown_options unused_keys));
-    List.iter Error.(of_config_error >>> print) errors;
+    let unused_keys =
+      !keys |> Key_set.to_list
+      |> List.map
+           (List.map Toml.Types.Table.Key.to_string
+           >>> Config_error.unknown_options)
+    in
+    List.iter Error.print_config_error (errors @ unused_keys);
     ok @@ Config.{url; assets; trees; foreign; home; theme}
 
 let parse_forest_config_string str =

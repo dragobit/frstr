@@ -32,34 +32,38 @@ let add_edge g v w =
     assert (Forest_graph.mem_vertex g v);
     assert (Forest_graph.mem_vertex g w);
     ok @@ Forest_graph.add_edge g v w
-  with exn -> error @@ Error.Internal_error (`Failed_to_add_edge exn)
+  with Assert_failure _ -> error @@ Error.failed_to_add_edge v w
 
 let resolve_uri_to_code (forest : State.t) (uri : URI.t) :
     (Tree.code, Error.t list) Result.t =
   let errors, dirs =
-    Pair.map_fst (List.map Error.of_io_error)
+    Pair.map_fst (List.map Error.io_error)
     @@ Eio_util.paths_of_dirs ~env:forest.env forest.config.trees
   in
+  (* In principle it is possible for the user delete a folder which would
+     result in some errors.*)
   assert (List.is_empty errors);
   match Forest.find_opt forest.index uri with
-  | Some tree ->
-    Tree.to_code tree
-    |> Option.to_result ~none:[Error.Internal_error (`Has_no_code uri)]
-  | None -> (
+  | Some tree -> begin
+    match Tree.to_code tree with None -> assert false | Some code -> ok code
+  end
+  | None -> begin
     match URI.Tbl.find_opt forest.resolver uri with
     | Some path ->
       let doc = load_tree Eio.Path.(forest.env#fs / path) in
-      Result.map_error (Error.of_parse_error >>> List.singleton)
+      Result.map_error (Error.parse_error >>> List.singleton)
       @@ Parse.parse_document ~config:forest.config doc
-    | None -> (
+    | None -> begin
       match Dir_scanner.find_tree dirs uri with
       | Some path ->
         let native = Eio.Path.native_exn path in
         URI.Tbl.add forest.resolver uri native;
         let doc = load_tree path in
-        Result.map_error (Error.of_parse_error >>> List.singleton)
+        Result.map_error (Error.parse_error >>> List.singleton)
         @@ Parse.parse_document ~config:forest.config doc
-      | None -> assert false))
+      | None -> assert false
+    end
+  end
 
 let rec analyse_tree ~env (tree : Tree.code) =
   let@ root = Option.iter @~ identity_to_uri tree.identity in

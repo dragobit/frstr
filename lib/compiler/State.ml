@@ -60,6 +60,16 @@ let make ~(env : Eio_unix.Stdenv.base) ~(config : Config.t) ~(dev : bool)
   }
 
 module Syntax = struct
+  (* ? for diagnostics*)
+  let ( .?{} ) state uri =
+    Option.value ~default:[] (URI.Tbl.find_opt state.diagnostics uri)
+
+  let ( .?{}<- ) state uri diagnostics =
+    URI.Tbl.add state.diagnostics uri diagnostics
+
+  let ( .?+{}<- ) state uri diagnostics =
+    URI.Tbl.add state.diagnostics uri diagnostics
+
   let ( .={} ) state uri = URI.Tbl.find_opt state.index uri
 
   let ( .={}<- ) state uri tree =
@@ -67,7 +77,7 @@ module Syntax = struct
     | None -> URI.Tbl.replace state.index uri tree
     | Some existing ->
       if Tree.origin tree <> Tree.origin existing then
-        let _ = error (Error.Duplicate_tree uri) in
+        let () = state.?{uri} <- [Error.duplicate_tree ~uri] in
         URI.Tbl.replace state.index uri tree
       else URI.Tbl.replace state.index uri tree
   (* URI.Tbl.replace state.index uri item *)
@@ -90,16 +100,6 @@ module Syntax = struct
     | Some (Expanded expanded) ->
       ok @@ URI.Tbl.replace state.index uri (Expanded {expanded with units})
     | Some (Resource _) -> Ok ()
-
-  (* ? for diagnostics*)
-  let ( .?{} ) state uri =
-    Option.value ~default:[] (URI.Tbl.find_opt state.diagnostics uri)
-
-  let ( .?{}<- ) state uri diagnostics =
-    URI.Tbl.add state.diagnostics uri diagnostics
-
-  let ( .?+{}<- ) state uri diagnostics =
-    URI.Tbl.add state.diagnostics uri diagnostics
 
   (* @ for article/resource *)
   let ( .@{} ) state uri =

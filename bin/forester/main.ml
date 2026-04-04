@@ -71,7 +71,7 @@ let build ~env _ config_path dev no_theme emit_legacy_xml =
       in
       match Eio_util.path_of_dir ~env theme_dir with
       | Ok path -> Forester.copy_contents_of_dir ~env ~forest path
-      | Error exn -> Error.(print @@ of_io_error exn)
+      | Error exn -> Error.(print @@ io_error exn)
     end;
     Forester.render_forest ~dev ~forest ~emit_legacy_xml;
     Logs.app (fun m -> m "Success!")

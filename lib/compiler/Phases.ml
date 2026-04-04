@@ -17,8 +17,8 @@ end
 let guess_uri (d : Range.t) =
   match Range.source d with
   | `File filename -> Some (Lsp.Uri.of_path filename)
-  | `Reader _ -> None
-  | `String _ -> None
+  | `Reader _ -> assert false
+  | `String {name; _} -> Option.map Lsp.Uri.of_path name
 
 let load (tree_dir : Eio.Fs.dir_ty Eio.Path.t) =
   Dir_scanner.scan_directory tree_dir |> Seq.map Imports.load_tree
@@ -44,7 +44,7 @@ let reparse (doc : Lsp.Text_document.t) (forest : State.t) =
   | Ok code ->
     forest.={uri} <- Parsed code;
     Imports.fixup code forest
-  | Error d -> forest.?{uri} <- [Parse_error d]
+  | Error d -> forest.?{uri} <- [Error.parse_error d]
   end;
   forest
 
@@ -87,8 +87,8 @@ let run_jobs (forest : State.t) jobs =
     | Job.LaTeX_to_svg job ->
       let* svg = Build_latex.latex_to_svg ~env:forest.env ~range job.source in
       let uri = Job.uri_for_latex_to_svg_job ~base:forest.config.url job in
-      Ok (T.Asset {uri; content = svg})
-    | Job.Syndicate syndication -> Ok (T.Syndication syndication)
+      ok (T.Asset {uri; content = svg})
+    | Job.Syndicate syndication -> ok (T.Syndication syndication)
   in
   begin
     (* It is probably not save to plant the articles in parallel, so this is
@@ -96,15 +96,13 @@ let run_jobs (forest : State.t) jobs =
     let@ result = List.iter @~ resources_to_plant in
     match result with
     | Ok resource -> State.plant_resource ~forest resource
-    | Error ({range; _} as diagnostic) ->
-      Option.fold range
-        ~none:(assert false)
-        ~some:(fun range ->
-          match guess_uri range with
-          | None -> assert false
-          | Some uri ->
-            let uri = Tree.of_lsp_uri ~base:forest.config.url uri in
-            forest.?{uri} <- [Error.LaTeX_error diagnostic])
+    | Error tex_error -> begin
+      match guess_uri (Error.tex_range tex_error) with
+      | None -> assert false
+      | Some uri ->
+        let uri = Tree.of_lsp_uri ~base:forest.config.url uri in
+        forest.?{uri} <- [Error.of_tex_error tex_error]
+    end
   end
 
 let eval (forest : State.t) =
@@ -117,7 +115,7 @@ let eval (forest : State.t) =
     let@ expanded = List.partition_map @~ expanded_trees in
     let tree = Option.get @@ Tree.to_syn expanded in
     match identity_to_uri tree.identity with
-    | None -> left [Error.Internal_error `Cant_eval_anonymous_tree]
+    | None -> left [Error.cant_eval_anonymous_tree]
     | Some uri ->
       let source_path =
         if forest.dev then URI.Tbl.find_opt forest.resolver uri else None
@@ -152,14 +150,13 @@ let eval_only (uri : URI.t) (forest : State.t) =
 
 let implant ~(forest : State.t) (foreign : Config.foreign) =
   let* path =
-    Result.map_error Error.of_io_error
+    Result.map_error Error.io_error
     @@ Eio_util.path_of_file ~env:forest.env foreign.path
   in
   let path_str = EP.native_exn path in
   let* blob =
     try ok (EP.load path)
-    with _ ->
-      error @@ Error.Internal_error (`Failed_to_load_foreign_blob path_str)
+    with _ -> error @@ Error.failed_to_load_foreign_blob path_str
   in
   match Repr.of_json_string (T.forest_t T.content_t) blob with
   | Ok foreign_forest ->
@@ -169,10 +166,10 @@ let implant ~(forest : State.t) (foreign : Config.foreign) =
         ~include_in_manifest:foreign.include_in_manifest r
     end;
     ok ()
-  | Error (`Msg err) ->
-    error (Error.Internal_error (`Failed_to_parse_foreign_blob err))
+  | Error (`Msg err) -> error @@ Error.failed_to_parse_foreign_blob err
   | exception exn ->
-    error @@ Error.Internal_error (`Unknown_error (Printexc.to_string exn))
+    let msg = Printexc.to_string exn in
+    error @@ Error.unknown_error msg
 
 let implant_foreign ~(forest : State.t) : _ =
   Logs.debug (fun m ->

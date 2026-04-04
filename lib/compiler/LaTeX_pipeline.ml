@@ -44,7 +44,7 @@ let pipe_latex_dvi ~env ~tex_source ~range kont =
            directory `%s`."
           formatted_output (String.concat " " cmd) (Eio.Path.native_exn tmp)
       in
-      error @@ ({range = Some range; msg} : Error.latex_error)
+      error @@ Error.latex_error ~range msg
   in
   EP.with_open_in EP.(tmp / "job.dvi") kont
 
@@ -72,7 +72,7 @@ let pipe_dvi_svg ~env ~range ~dvi_source ~svg_sink () =
       Format.asprintf "Encountered fatal error running `dvisvgm`: %s"
         (Buffer.contents err_buf)
     in
-    error @@ ({range = Some range; msg} : Error.latex_error)
+    error @@ Error.latex_error ~range msg
 
 let pipe_latex_svg ~env ~range ~tex_source ~svg_sink () =
   let@ dvi_source = pipe_latex_dvi ~env ~tex_source ~range in

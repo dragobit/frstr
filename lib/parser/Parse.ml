@@ -6,7 +6,7 @@
 
 open Forester_core
 
-type parse_error = {range: Grace.Range.t; msg: string} [@@deriving show]
+type error = {range: Grace.Range.t; msg: string} [@@deriving show]
 
 let buffer_lexer lexer =
   let buf = ref [] in

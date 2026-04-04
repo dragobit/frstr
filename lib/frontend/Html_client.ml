@@ -207,7 +207,7 @@ let rec render_control : type a. env:env -> a client =
      | Transclusion t -> begin
        match State.get_content_of_transclusion ~forest:env.forest t with
        | None ->
-         Error.yield (Error.Broken_transclusion t);
+         Error.(yield @@ broken_transclusion t);
          H.null
            [
              P.txt "failed to render transclusion %s"
@@ -219,7 +219,7 @@ let rec render_control : type a. env:env -> a client =
        match render_link ~env link with
        | Ok node -> node
        | Error (node, `Broken_link link) ->
-         Error.yield (Broken_link link);
+         Error.(yield @@ broken_link link);
          node
      end
      | Query q -> H.null @@ render_query_result ~env q
@@ -372,8 +372,7 @@ and render_attribution_vertex ~env (attribution : T.(content attribution)) =
     | Error (node, error) -> begin
       match error with
       | `Broken_link {range; _} ->
-        Error.yield
-        @@ Error.Unlinked_attribution_warning {range; role = attribution.role};
+        Error.(yield @@ unlinked_attribution_warning ~range attribution.role);
         node
     end
   end

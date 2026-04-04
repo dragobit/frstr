@@ -75,3 +75,5 @@
     1 │  \author{unknown}
       │         ^^^^^^^^^ Expected valid URI in attribution. Use `\author/literal` instead if you intend an unlinked attribution.
   Success!
+
+  $ forester build latex-errors.toml

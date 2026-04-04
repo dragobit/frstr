@@ -107,7 +107,7 @@ type eval_env = {
   config: Config.t;
   lex_env: Value.t String_map.t;
   dyn_env: Value.t Symbol_map.t;
-  jobs: Job.job Range.located Stack.t;
+  jobs: Job.t Stack.t;
   emitted_trees: T.content T.article Stack.t;
   heap: Value.obj Symbol_table.t;
   frontmatter: T.content T.frontmatter ref;
@@ -410,6 +410,8 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
     begin match value with
     | Dx_query query ->
       let job = Job.Syndicate (Json_blob {blob_uri; query}) in
+      (* TODO: *)
+      let range = Some (Option.get range) in
       Stack.push (Range.locate_opt range job) env.jobs;
       process_tape ~env
     | other ->

@@ -252,7 +252,8 @@ and render_transclusion ~env (transclusion : T.transclusion) : P.node list =
   match State.get_content_of_transclusion ~forest:env.forest transclusion with
   | None ->
     let range = range ~env in
-    let _warning = Error.Resource_not_found {uri = transclusion.href; range} in
+    let warning = Error.resource_not_found ~range transclusion.href in
+    Error.print warning;
     []
   | Some content -> render_content ~env content
 
@@ -268,7 +269,7 @@ and render_link ~env (link : T.content T.link) : P.node list =
         if not env.in_backmatter then
           match State.suggestion_for_uri link.href env.forest with
           | Ok -> ok ()
-          | Not_found {suggestion = _} -> error @@ Error.Broken_link link
+          | Not_found {suggestion = _} -> error @@ Error.broken_link link
           (*suggestion*)
         else ok ()
       end;
