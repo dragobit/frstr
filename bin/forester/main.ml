@@ -125,65 +125,33 @@ let index_tree_str =
 }
 |}
 
-(* This needs to be revamped in face of changes to how themes are handled. *)
 let init ~env dir =
-  let default_theme_url =
-    "https://git.sr.ht/~jonsterling/forester-base-theme"
-  in
-  let theme_version = "5.0" in
+  let report = Result.iter_error Error.(io_error >>> print) in
   let cwd =
     match dir with
     | None -> Eio.Stdenv.cwd env
     | Some d ->
       begin try EP.mkdir ~perm:0o755 EP.(Eio.Stdenv.cwd env / d)
       with _ ->
-        Format.printf "%a@."
-          Grace_ansi_renderer.(pp_diagnostic ?config:None ?code_to_string:None)
-        @@ Diagnostic.createf Error "Directory `%s` already exists" d
+        Error.print_diagnostic
+        @@ Diagnostic.createf Note "Directory `%s` already exists" d
       end;
       EP.(Eio.Stdenv.cwd env / d)
   in
-  begin try
-    let proc_mgr = Eio.Stdenv.process_mgr env in
-    let@ cmd =
-      List.iter
-      @~ [
-           ["git"; "init"; "--quiet"];
-           ["git"; "branch"; "-m"; "main"];
-           ["git"; "submodule"; "add"; default_theme_url; "theme"];
-           ["git"; "-C"; "theme"; "checkout"; theme_version];
-         ]
-    in
-    Eio.Process.run ~cwd proc_mgr cmd
-  with exn ->
-    let _ =
-      Diagnostic.createf Error
-        {|
-Failed to set up theme: %a. To perform this step manually, run the commands
-
-git init
-git submodule add %s
-git -C theme checkout %s
-        |}
-        Eio.Exn.pp exn default_theme_url theme_version
-    in
-    ()
-  end;
-  ["trees"; "assets"]
-  |> List.iter (Eio_util.try_create_dir ~cwd >>> Result.get_ok);
-  Result.get_ok
+  ["trees"; "assets"] |> List.iter (Eio_util.try_create_dir ~cwd >>> report);
+  report
   @@ Eio_util.try_create_file ~cwd ~content:default_config_str "forest.toml";
-  Result.get_ok @@ Eio_util.try_create_file ~cwd ~content:"output/" ".gitignore";
-  Result.get_ok @@ Eio_util.try_create_file ~cwd ~content:"" "assets/.gitkeep";
-  Result.get_ok
+  report @@ Eio_util.try_create_file ~cwd ~content:"output/" ".gitignore";
+  report @@ Eio_util.try_create_file ~cwd ~content:"" "assets/.gitkeep";
+  report
   @@ Eio_util.try_create_file ~cwd ~content:index_tree_str "trees/index.tree";
-  let _todo =
-    Diagnostic.createf Note
-      "Initialized forest, try editing `trees/index.tree` and running \
-       `forester build`. Afterwards, you can open `output/index.html` in your \
-       browser to view your forest."
-  in
-  ()
+  Format.printf "%a@."
+    Grace_ansi_renderer.(pp_diagnostic ?config:None ?code_to_string:None)
+    Diagnostic.(
+      createf Note
+        "Initialized forest, try editing `trees/index.tree` and running \
+         `forester build`. Afterwards, you can open `output/index.html` in \
+         your browser to view your forest.")
 
 let arg_config =
   let doc = "A TOML file like $(i,forest.toml)" in
