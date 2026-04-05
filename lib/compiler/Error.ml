@@ -156,7 +156,8 @@ let render_config_error (error : string list Config_error.t) =
   | Using_default (_, _) -> Diagnostic.createf Error "using default"
   | Unknown_option option ->
     Diagnostic.createf Warning ~code:`Config_error "unknown options %a"
-      Format.(pp_print_list pp_print_string)
+      Format.(
+        pp_print_list ~pp_sep:(fun out _ -> fprintf out ".") pp_print_string)
       option
   | Invalid_url _ -> Diagnostic.createf Error "invalid url"
   | No_path_in_foreign_table ->

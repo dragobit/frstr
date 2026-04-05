@@ -19,6 +19,11 @@ module IO_error = struct
 end
 open IO_error
 
+let log a =
+  Format.printf "%a@."
+    Grace_ansi_renderer.(pp_diagnostic ?config:None ?code_to_string:None)
+    a
+
 let path_of_dir ~env dir =
   try
     let path = Path.(Stdenv.fs env / Unix.realpath dir) in
@@ -104,14 +109,20 @@ let try_create_dir ~cwd dname =
   let ( / ) = Path.( / ) in
   if Eio.Path.is_directory (cwd / dname) then error @@ File_already_exists dname
   else
-    try ok @@ Eio.Path.mkdir ~perm:0o755 (cwd / dname)
+    try
+      let () = Eio.Path.mkdir ~perm:0o755 (cwd / dname) in
+      log @@ Diagnostic.createf Note "Created directory %s" dname;
+      ok ()
     with _exn -> error @@ Failed_to_create_directory dname
 
 let try_create_file ~cwd ?(content = "") fname =
   let ( / ) = Path.( / ) in
   if Eio.Path.is_file (cwd / fname) then error @@ File_already_exists fname
   else
-    try ok @@ Eio.Path.save ~create:(`Exclusive 0o644) (cwd / fname) content
+    try
+      let () = Eio.Path.save ~create:(`Exclusive 0o644) (cwd / fname) content in
+      log @@ Diagnostic.createf Note "Created file %s" fname;
+      ok ()
     with _exn -> error @@ Failed_to_create_file fname
 
 (* TODO: test this! *)
