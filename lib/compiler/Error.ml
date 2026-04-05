@@ -9,7 +9,6 @@ type t =
   | Eval_error of Eval_error.t
   | Expand_error of Expand_error.t
   | Parse_error of Parse.error
-  | Resource_not_found of resource_not_found
   | Io_error of Eio_util.IO_error.t
   | Configuration_error of string list Config_error.t
   | LaTeX_error of latex_error
@@ -44,7 +43,6 @@ let of_tex_error e = LaTeX_error e
 
 let unlinked_attribution_warning ~range role =
   Unlinked_attribution_warning {range; role}
-let resource_not_found ~range uri = Resource_not_found {uri; range}
 let broken_transclusion t = Broken_transclusion t
 let broken_link t = Broken_link t
 let duplicate_tree ~uri = Duplicate_tree uri
@@ -211,7 +209,6 @@ let render = function
   | Eval_error error -> render_eval_error error
   | Expand_error error -> Expand_error.render error
   | Parse_error error -> render_parse_error error
-  | Resource_not_found uri -> render_resource_not_found uri
   | Io_error error -> render_io_error error
   | Configuration_error error -> render_config_error error
   | LaTeX_error error -> render_latex_error error
@@ -248,10 +245,10 @@ let print error = print_diagnostic (render error)
 
 let is_fatal = function
   | Broken_link _ | Broken_transclusion _ -> false
-  | Eval_error _ | Expand_error _ | Parse_error _ | Resource_not_found _
-  | Io_error _ | Configuration_error _ | LaTeX_error _
-  | Unlinked_attribution_warning _ | Cant_eval_anonymous_tree | Duplicate_tree _
-  | Failed_to_load_foreign_blob _ | Failed_to_parse_foreign_blob _
+  | Eval_error _ | Expand_error _ | Parse_error _ | Io_error _
+  | Configuration_error _ | LaTeX_error _ | Unlinked_attribution_warning _
+  | Cant_eval_anonymous_tree | Duplicate_tree _ | Failed_to_load_foreign_blob _
+  | Failed_to_parse_foreign_blob _
   | Failed_to_add_edge (_, _)
   | Unknown_error _ ->
     true

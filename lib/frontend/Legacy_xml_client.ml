@@ -251,8 +251,7 @@ and render_resource_source source =
 and render_transclusion ~env (transclusion : T.transclusion) : P.node list =
   match State.get_content_of_transclusion ~forest:env.forest transclusion with
   | None ->
-    let range = range ~env in
-    let warning = Error.resource_not_found ~range transclusion.href in
+    let warning = Error.broken_transclusion transclusion in
     Error.print warning;
     []
   | Some content -> render_content ~env content
