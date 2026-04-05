@@ -1,4 +1,0 @@
-\def\hello[name]{Hello, \name!}
-\p{
-  \hello
-}
