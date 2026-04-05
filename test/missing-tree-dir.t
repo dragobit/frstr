@@ -6,3 +6,4 @@
   > EOF
 
   $ forester build
+  error[config_error]: directory nonexistent does not exist

@@ -1,4 +1,5 @@
   $ forester init
+  note: Initialized forest, try editing `trees/index.tree` and running `forester build`. Afterwards, you can open `output/index.html` in your browser to view your forest.
 
   $ cat > forest.toml << EOF
   > [forest]
@@ -13,3 +14,4 @@
   > EOF
 
   $ forester build
+  error[config_error]: file nonexistent does not exist
