@@ -324,24 +324,24 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
   | Xml_tag (name, attrs, body) ->
     let rec process : _ list -> T.(content xml_attr) list = function
       | [] -> []
-      | (key, v) :: attrs ->
-        {
-          T.key;
-          value =
-            (Result.get_ok
-            (* TODO: handle error *)
-            @@
-            let* value = eval_tape ~env v in
-            extract_content {node with value});
-        }
-        :: process attrs
+      | (key, v) :: attrs -> (
+        match eval_tape ~env v with
+        | Error e ->
+          Error.(yield_eval_error e);
+          process attrs
+        | Ok value -> (
+          match extract_content {node with value} with
+          | Error e ->
+            Error.(yield_eval_error e);
+            process attrs
+          | Ok value -> {T.key; value} :: process attrs))
     in
     let name =
       T.{prefix = name.prefix; uname = name.uname; xmlns = name.xmlns}
     in
     let* content =
-      {node with value = Result.get_ok @@ eval_tape ~env body}
-      |> extract_content
+      let* value = eval_tape ~env body in
+      {node with value} |> extract_content
     in
     emit_content_node ~env ~range
     @@ T.Xml_elt {name; attrs = process attrs; content}
