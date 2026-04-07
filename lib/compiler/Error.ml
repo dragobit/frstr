@@ -127,9 +127,18 @@ let render_eval_error Eval_error.{error; range} =
   | Invalid_URI _ -> Diagnostic.createf Error ~labels:[] ~notes:[] ""
   | Invalid_date _ ->
     Diagnostic.createf ~labels:default_labels Error "Invalid date"
-  | Unbound_variable _ | No_current_uri | Missing_arguments _ | Unbound_method _
-  | Unbound_fluid_symbol _ | Asset_error _ | Broken_transclusion _ ->
-    Diagnostic.createf Error ~labels:[] ~notes:[] "todo: render_eval_error"
+  | Unbound_variable _ ->
+    Diagnostic.createf ~labels:default_labels Error "unbound variable"
+  | No_current_uri ->
+    Diagnostic.createf ~labels:default_labels Error "no current uri"
+  | Missing_arguments _ ->
+    Diagnostic.createf ~labels:default_labels Error "missing arguments"
+  | Unbound_method _ ->
+    Diagnostic.createf ~labels:default_labels Error "unbound method"
+  | Unbound_fluid_symbol _ ->
+    Diagnostic.createf ~labels:default_labels Error "unbound fluid symbol"
+  | Asset_error _ ->
+    Diagnostic.createf ~labels:default_labels Error "asset error"
   | Unresolved_identifier {suggestions; path} ->
     Diagnostic.createf Error
       ~labels:
