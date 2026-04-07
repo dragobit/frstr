@@ -44,7 +44,6 @@ type error =
       suggestions: Diagnostic.Message.t list;
     }
   | Asset_error of Asset_router.Error.error
-  | Broken_transclusion of Types.transclusion
 [@@deriving show]
 
 and type_error = {got: Value.t option; expected: expected_value list}
