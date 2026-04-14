@@ -7,7 +7,6 @@
 open Forester_core
 open Tree
 open Forester_core
-open Grace
 
 open struct
   module T = Types
@@ -76,7 +75,12 @@ module Syntax = struct
     match state.={uri} with
     | None -> URI.Tbl.replace state.index uri tree
     | Some existing ->
-      if Tree.origin tree <> Tree.origin existing then
+      if
+        Option.(compare Grace.Source.compare)
+          (Tree.source tree) (Tree.source existing)
+        = 0
+        && Tree.(equal_phases tree existing)
+      then
         let () = state.?{uri} <- [Error.duplicate_tree ~uri] in
         URI.Tbl.replace state.index uri tree
       else URI.Tbl.replace state.index uri tree
@@ -86,6 +90,7 @@ module Syntax = struct
   let ( ./{} ) state uri =
     Option.bind (URI.Tbl.find_opt state.index uri) Tree.get_units
 
+  (*
   (* updating units*)
   let ( ./{}<- ) state uri units : _ result =
     match URI.Tbl.find_opt state.index uri with
@@ -100,13 +105,13 @@ module Syntax = struct
     | Some (Expanded expanded) ->
       ok @@ URI.Tbl.replace state.index uri (Expanded {expanded with units})
     | Some (Resource _) -> Ok ()
+    *)
 
   (* @ for article/resource *)
   let ( .@{} ) state uri =
     match URI.Tbl.find_opt state.index uri with
-    | Some (Document _) -> None
-    | Some (Parsed _) | Some (Expanded _) | None -> None
-    | Some (Resource res) -> Some res.resource
+    | Some (Tree {phase = Evaluated; tree; _}) -> Some tree.resource
+    | _ -> None
 end
 
 open Syntax
@@ -121,16 +126,24 @@ let get_all_unparsed ~forest =
   forest.index |> URI.Tbl.to_seq_values |> Seq.filter is_unparsed
 
 let get_all_code ~forest =
-  forest.index |> URI.Tbl.to_seq_values |> Seq.filter_map to_code
+  forest.index |> URI.Tbl.to_seq
+  |> Seq.filter_map (fun (uri, code) ->
+      match to_code code with
+      | None -> None
+      | Some code -> Some (uri, nodes code))
 
 let get_all_unexpanded ~forest =
   forest.index |> URI.Tbl.to_seq_values |> Seq.filter is_unexpanded
 
 let get_all_expanded ~forest =
-  forest.index |> URI.Tbl.to_seq_values |> Seq.filter_map to_syn
+  forest.index |> URI.Tbl.to_seq
+  |> Seq.filter_map (fun (uri, tree) ->
+      match to_syn tree with None -> None | Some tree -> Some (uri, tree))
 
 let get_all_unevaluated ~forest =
-  forest.index |> URI.Tbl.to_seq_values |> Seq.filter is_unevaluated
+  forest.index |> URI.Tbl.to_seq
+  |> Seq.filter_map (fun (uri, tree) ->
+      if is_unevaluated tree then Some (uri, tree) else None)
 
 let get_all_articles : t -> T.content T.article Seq.t =
  fun state -> state.index |> URI.Tbl.to_seq_values |> Seq.filter_map to_article
@@ -151,9 +164,10 @@ let get_code state uri =
 let get_article : forest:t -> URI.t -> T.content T.article option =
  fun ~forest uri ->
   match URI.Tbl.find_opt forest.index uri with
-  | None | Some (Document _) | Some (Parsed _) | Some (Expanded _) -> None
-  | Some (Resource {resource; _}) -> (
-    match resource with T.Article a -> Some a | _ -> None)
+  | None -> None
+  | Some tree -> Tree.to_article tree
+
+let resolve ~forest ~uri = URI.Tbl.find_opt forest.resolver uri
 
 let section_symbol = "§"
 
@@ -260,11 +274,17 @@ let suggestion_for_uri uri forest =
       | None -> Not_found {suggestion = URI.Tbl.find_opt forest.suggestions uri}
       ))
 
-let plant_resource ?(route_locally = true) ?(include_in_manifest = true)
-    resource ~forest =
+let plant_resource :
+    ?route_locally:bool ->
+    ?include_in_manifest:bool ->
+    T.content T.resource ->
+    forest:t ->
+    unit =
+ fun ?(route_locally = true) ?(include_in_manifest = true) resource ~forest ->
   let module Graphs = (val forest.graphs) in
   Forest.analyse_resource forest.graphs resource;
   let@ uri = Option.iter @~ T.uri_for_resource resource in
+  Logs.debug (fun m -> m "planting resource %a" URI.pp uri);
   let uri = URI.canonicalise uri in
   (* Seems dodgy if this isn't already canonical! *)
   Graphs.register_uri uri;
@@ -279,82 +299,27 @@ let plant_resource ?(route_locally = true) ?(include_in_manifest = true)
   match forest.={uri} with
   | None ->
     forest.={uri} <-
-      Resource {resource; expanded = None; route_locally; include_in_manifest}
-  | Some (Tree.Expanded syn) ->
-    forest.={uri} <-
-      Resource
-        {resource; expanded = Some syn; route_locally; include_in_manifest}
-  | _ ->
-    forest.={uri} <-
-      Resource {resource; expanded = None; route_locally; include_in_manifest}
-
-let serialize_graphs : (module Forest_graphs.S) -> 'a =
- fun s ->
-  let module Graphs = (val s) in
-  Graphs.dl_db
-
-let batch_write : t -> _ = function
-  | {import_graph; _} ->
-    (* let dl_db = serialize_graphs graphs in *)
-    let open Cache in
-    let module Gmap = Forest_graph.Map (Cache.Dependecy_graph) in
-    let tbl = Dependency_tbl.create 100 in
-    let now = Unix.time () in
-    let g =
-      import_graph
-      |> Gmap.map @@ function
-         | T.Content_vertex _ ->
-           (*Import graph has no content vertices*)
-           assert false
-         | T.Uri_vertex uri ->
-           let item = Item.Tree uri in
-           Dependency_tbl.add tbl item
-             Item.{timestamp = Some now; color = Green};
-           item
-    in
-    {Cache.empty with graph = g; tbl}
-
-let reconstruct =
- fun ~env:_ ~(_config : Config.t) paths cache ->
-  match cache with
-  | {search_index = _; _} ->
-    (* let init = Phases.init ~env ~config ~dev: true in *)
-    (* let graphs = Forest_graphs.init dl_db in *)
-    paths
-    |> Seq.iter (fun _path ->
-        (* let uri = URI_scheme.path_to_uri ~base: config.url (Eio.Path.native_exn path) in *)
-        (* match URI.Tbl.find_opt forest uri with *)
-        (* | None -> () *)
-        (* | Some tree -> *)
-        (*   match check_timestamp path tree.timestamp with *)
-        (*   | _ -> () *)
-        ())
-
-let rec lsp_uri_of_uri (uri : URI.t) (forest : t) : Lsp.Uri.t option =
-  let@ tree = Option.bind @@ find_opt forest uri in
-  lsp_uri_of_tree tree forest
-
-and lsp_uri_of_tree (tree : Tree.t) (forest : t) : Lsp.Uri.t option =
-  match tree with
-  | Document doc -> Some (Lsp.Text_document.documentUri doc)
-  | Parsed code -> lsp_uri_of_origin code.origin forest
-  | Expanded syn -> lsp_uri_of_identity syn.identity forest
-  | Resource evaluated -> lsp_uri_of_resource evaluated.resource
-
-and lsp_uri_of_resource (resource : resource) : Lsp.Uri.t option =
-  match resource with
-  | Article article ->
-    Option.map Lsp.Uri.of_string article.frontmatter.source_path
-  | Asset _ | Syndication _ -> None
-
-and lsp_uri_of_origin (origin : origin) (forest : t) : Lsp.Uri.t option =
-  match origin with
-  | Physical document -> Some (Lsp.Text_document.documentUri document)
-  | Subtree {parent} -> lsp_uri_of_identity parent forest
-  | Undefined -> None
-
-and lsp_uri_of_identity (identity : identity) (forest : t) : Lsp.Uri.t option =
-  match identity with URI uri -> lsp_uri_of_uri uri forest | Anonymous -> None
-
-let source_path_of_uri uri forest =
-  Option.map Lsp.Uri.to_path @@ lsp_uri_of_uri uri forest
+      Tree
+        {
+          phase = Evaluated;
+          tree = {resource; route_locally; include_in_manifest; expanded = None};
+          source = None;
+        }
+  | Some (Tree {phase; tree; source}) -> begin
+    match phase with
+    | Expanded ->
+      forest.={uri} <-
+        Tree
+          {
+            phase = Evaluated;
+            tree =
+              {
+                resource;
+                route_locally;
+                include_in_manifest;
+                expanded = Some tree;
+              };
+            source;
+          }
+    | Loaded | Evaluated | Parsed -> assert false
+  end

@@ -20,7 +20,8 @@ type identity = Anonymous | URI of URI.t [@@deriving show]
 
 let identity_to_uri = function URI uri -> Some uri | Anonymous -> None
 
-type origin =
+(* TODO: Just replace this with Grace's source type *)
+type _origin =
   | Physical of
       (Lsp.Text_document.t
       [@printer

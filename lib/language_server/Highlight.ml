@@ -19,7 +19,7 @@ let compute (params : L.DocumentHighlightParams.t) =
     URI_scheme.lsp_uri_to_uri ~base:forest.config.url params.textDocument.uri
   in
   let@ tree = Option.map @~ State.get_code forest uri in
-  let@ Range.{range; value} = List.filter_map @~ tree.nodes in
+  let@ Range.{range; value} = List.filter_map @~ Tree.nodes tree in
   let@ range = Option.map @~ range in
   let range = Lsp_shims.lsp_range_of_range range in
   let kind =

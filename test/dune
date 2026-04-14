@@ -4,6 +4,7 @@
 
 (library
  (name Forester_test)
+ (modules Forester_test Prelude Testables)
  (public_name forester.test)
  (preprocess
   (pps ppx_deriving.show ppx_yojson_conv))
@@ -31,4 +32,21 @@
 (cram
  (deps
   %{bin:forester}
+  %{bin:print-syn}
+  %{bin:print-code}
   (glob_files_rec forests/*)))
+
+(executables
+ (names Print_syn Print_code)
+ (public_names print-syn print-code)
+ (modules Print_syn Print_code)
+ (preprocess
+  (pps ppx_deriving.show))
+ (libraries
+  grace
+  eio
+  eio_main
+  eio.unix
+  forester.core
+  forester.parser
+  forester.compiler))

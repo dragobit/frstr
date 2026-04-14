@@ -18,13 +18,19 @@ type analysis_env = {
   mutable errors: Error.t list;
 }
 
-let load_tree path =
+let load_tree path : Tree.(loaded tree) =
   let content = Eio.Path.load path in
   let path_str = Eio.Path.native_exn path in
   assert (not @@ Filename.is_relative path_str);
   let uri = Lsp.Uri.of_path path_str in
-  Lsp.Text_document.make ~position_encoding:`UTF8
-    {textDocument = {languageId = "forester"; text = content; uri; version = 1}}
+  let doc =
+    Lsp.Text_document.make ~position_encoding:`UTF8
+      {
+        textDocument =
+          {languageId = "forester"; text = content; uri; version = 1};
+      }
+  in
+  {phase = Loaded; tree = doc; source = Some (`File path_str)}
 
 (* Only add edge if both vertices are already present*)
 let add_edge g v w =
@@ -34,8 +40,8 @@ let add_edge g v w =
     ok @@ Forest_graph.add_edge g v w
   with Assert_failure _ -> error @@ Error.failed_to_add_edge v w
 
-let resolve_uri_to_code (forest : State.t) (uri : URI.t) :
-    (Tree.code, Error.t list) Result.t =
+let resolve_uri_to_code ~(forest : State.t) (uri : URI.t) :
+    (Tree.(parsed tree), Error.t list) Result.t =
   let errors, dirs =
     Pair.map_fst (List.map Error.io_error)
     @@ Eio_util.paths_of_dirs ~env:forest.env forest.config.trees
@@ -52,7 +58,7 @@ let resolve_uri_to_code (forest : State.t) (uri : URI.t) :
     | Some path ->
       let doc = load_tree Eio.Path.(forest.env#fs / path) in
       Result.map_error (Error.parse_error >>> List.singleton)
-      @@ Parse.parse_document ~config:forest.config doc
+      @@ Parse.parse_document doc.tree
     | None -> begin
       match Dir_scanner.find_tree dirs uri with
       | Some path ->
@@ -60,14 +66,13 @@ let resolve_uri_to_code (forest : State.t) (uri : URI.t) :
         URI.Tbl.add forest.resolver uri native;
         let doc = load_tree path in
         Result.map_error (Error.parse_error >>> List.singleton)
-        @@ Parse.parse_document ~config:forest.config doc
+        @@ Parse.parse_document doc.tree
       | None -> assert false
     end
   end
 
-let rec analyse_tree ~env (tree : Tree.code) =
-  let@ root = Option.iter @~ identity_to_uri tree.identity in
-  let code = tree.nodes in
+let rec analyse_tree ~env ~uri code =
+  let@ root = Option.iter @~ uri in
   Forest_graph.add_vertex env.graph (T.Uri_vertex root);
   analyse_code ~env ~root code
 
@@ -84,18 +89,13 @@ and analyse_node ~env ~root (node : Code.node Range.located) : unit =
     Forest_graph.add_vertex env.graph dependency;
     assert (Result.is_ok @@ add_edge env.graph dependency target);
     if env.follow then begin
-      match resolve_uri_to_code env.forest dep_uri with
-      | Ok code -> analyse_tree ~env code
+      match resolve_uri_to_code ~forest:env.forest dep_uri with
+      | Ok code -> analyse_tree ~env ~uri:(Some dep_uri) Tree.(nodes code)
       | Error error -> env.errors <- List.append error env.errors
     end
   | Subtree (addr, nodes) ->
-    let identity =
-      match addr with
-      | None -> Anonymous
-      | Some string -> URI (URI.named_uri ~base:config.url string)
-    in
-    analyse_tree ~env
-      {identity; origin = Subtree {parent = URI root}; nodes; timestamp = None}
+    let uri = Option.map (URI.named_uri ~base:config.url) addr in
+    analyse_tree ~env ~uri nodes
   | Scope code
   | Namespace (_, code)
   | Group (_, code)
@@ -128,45 +128,41 @@ and analyse_node ~env ~root (node : Code.node Range.located) : unit =
   | Error _ ->
     ()
 
-let dependencies tree forest =
+let dependencies ~uri tree forest =
   let env =
     {forest; follow = true; graph = Forest_graph.create (); errors = []}
   in
-  analyse_tree ~env tree;
+  analyse_tree ~env ~uri tree;
   env.graph
 
-let fixup (tree : Tree.code) (forest : State.t) =
-  Logs.debug (fun m -> m "updating imports for %a" pp_identity tree.identity);
+let fixup ~uri (tree : Tree.(parsed tree)) (forest : State.t) =
+  Logs.debug (fun m -> m "updating imports for %a" URI.pp uri);
   let graph = forest.import_graph in
-  match tree.identity with
-  | Anonymous -> assert false
-  | URI uri ->
-    let this_vertex = T.Uri_vertex uri in
-    let old_deps =
+  let this_vertex = T.Uri_vertex uri in
+  let old_deps =
+    Vertex_set.of_list @@ Forest_graph.immediate_dependencies graph this_vertex
+  in
+  let new_deps =
+    let env = {forest; follow = false; graph; errors = []} in
+    begin
+      analyse_tree ~env ~uri:(Some uri) Tree.(nodes tree);
       Vertex_set.of_list
-      @@ Forest_graph.immediate_dependencies graph this_vertex
-    in
-    let new_deps =
-      let env = {forest; follow = false; graph; errors = []} in
-      begin
-        analyse_tree ~env tree;
-        Vertex_set.of_list
-        @@ Forest_graph.immediate_dependencies env.graph this_vertex
-      end
-    in
-    let unchanged_deps = Vertex_set.inter new_deps old_deps in
-    let added_deps = Vertex_set.diff new_deps unchanged_deps in
-    let removed_deps = Vertex_set.diff old_deps unchanged_deps in
-    Logs.debug (fun m ->
-        m "added %d dependencies" (Vertex_set.cardinal added_deps));
-    Logs.debug (fun m ->
-        m "removed %d dependencies" (Vertex_set.cardinal removed_deps));
-    Vertex_set.iter
-      (fun v -> Forest_graph.remove_edge graph v this_vertex)
-      removed_deps;
-    Vertex_set.iter
-      (fun v -> Forest_graph.add_edge graph v this_vertex)
-      added_deps
+      @@ Forest_graph.immediate_dependencies env.graph this_vertex
+    end
+  in
+  let unchanged_deps = Vertex_set.inter new_deps old_deps in
+  let added_deps = Vertex_set.diff new_deps unchanged_deps in
+  let removed_deps = Vertex_set.diff old_deps unchanged_deps in
+  Logs.debug (fun m ->
+      m "added %d dependencies" (Vertex_set.cardinal added_deps));
+  Logs.debug (fun m ->
+      m "removed %d dependencies" (Vertex_set.cardinal removed_deps));
+  Vertex_set.iter
+    (fun v -> Forest_graph.remove_edge graph v this_vertex)
+    removed_deps;
+  Vertex_set.iter
+    (fun v -> Forest_graph.add_edge graph v this_vertex)
+    added_deps
 
 let _minimal_dependency_graph : addr:URI.t -> Forest_graph.t =
  fun ~addr ->
@@ -185,5 +181,6 @@ let build forest =
   let env =
     {forest; follow = false; graph = Forest_graph.create (); errors = []}
   in
-  State.get_all_code ~forest:env.forest |> Seq.iter (analyse_tree ~env);
+  State.get_all_code ~forest:env.forest
+  |> Seq.iter (fun (uri, code) -> analyse_tree ~uri:(Some uri) ~env code);
   (env.errors, env.graph)

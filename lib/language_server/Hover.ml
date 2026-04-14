@@ -35,7 +35,7 @@ let compute ({position; textDocument; _} : L.HoverParams.t) =
            URI.pp uri
            *)
     | Some tree -> (
-      let* {nodes; _} = Tree.to_code tree in
+      let* nodes = Tree.(Option.map nodes @@ to_code tree) in
       let* node = Analysis.node_at_code ~position nodes in
       let tree_under_cursor =
         let* {value = addr; _} = Analysis.extract_addr node in

@@ -110,7 +110,7 @@ let compute (params : L.WorkspaceSymbolParams.t) : _ =
   let@ file_symbol =
     List.concat_map @~ Option.to_list
     @@
-    let@ source_path = Option.map @~ State.source_path_of_uri uri forest in
+    let@ source_path = Option.map @~ State.resolve ~forest ~uri in
     let lsp_uri = Lsp.Uri.of_string source_path in
     let location =
       L.Location.

@@ -30,7 +30,9 @@ let expand ~forest src =
   @@
   let@ code = Result.map @~ parse_string_no_loc src in
   S.run ~init_visible:Expand.initial_visible_trie @@ fun () ->
-  Expand.expand ~forest code
+  let nodes = Expand.expand ~forest code in
+  ({tree = {nodes; code; units = Trie.empty}; phase = Expanded; source = None}
+    : Tree.(expanded tree))
 
 let render ~forest expanded =
   let result, _ =
@@ -46,12 +48,17 @@ let render ~forest expanded =
         (fun article ->
           let@ uri = Option.iter @~ T.(article.frontmatter.uri) in
           forest.={uri} <-
-            Resource
+            Tree
               {
-                resource = Article article;
-                expanded = None;
-                route_locally = true;
-                include_in_manifest = true;
+                phase = Evaluated;
+                source = None;
+                tree =
+                  {
+                    resource = Article article;
+                    expanded = None;
+                    route_locally = true;
+                    include_in_manifest = true;
+                  };
               })
         articles
     in

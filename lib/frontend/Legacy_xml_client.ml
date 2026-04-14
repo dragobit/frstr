@@ -48,7 +48,7 @@ type env = {
 
 let range ~env =
   let@ uri = Option.bind env.uri in
-  let@ path = Option.map @~ State.source_path_of_uri uri env.forest in
+  let@ path = Option.map @~ URI.Tbl.find_opt env.forest.resolver uri in
   Range.initial (`File path)
 
 let render_xml_qname qname =

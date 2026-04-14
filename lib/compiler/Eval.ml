@@ -375,7 +375,7 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
       | Some addr -> Some (URI.named_uri ~base:env.config.url addr)
       | None -> None
     in
-    let* subtree = eval_tree_inner ~env ?uri nodes in
+    let* subtree = eval_tree_inner ~env ~range ?uri nodes in
     let frontmatter = env.frontmatter in
     let subtree =
       {
@@ -727,7 +727,7 @@ and focus ~env ?range = function
     match c with
     | Content content when T.strip_whitespace content = T.Content [] -> ok v
     | v' ->
-      let expected = [] in
+      let expected = [Content] in
       let got = Some v' in
       type_error ~got ~expected ~range
   end
@@ -765,7 +765,7 @@ and emit_content_nodes ~env ~range content =
 and emit_content_node ~env ~range content =
   emit_content_nodes ~env ~range [content]
 
-and eval_tree_inner ~env ?(uri : URI.t option) (syn : Syn.t) :
+and eval_tree_inner ~env ~range ?(uri : URI.t option) (syn : Syn.t) :
     (T.content T.article, _) result =
   let attribution_is_author attr =
     match T.(attr.role) with T.Author -> true | _ -> false
@@ -782,7 +782,7 @@ and eval_tree_inner ~env ?(uri : URI.t option) (syn : Syn.t) :
   let env = {env with frontmatter = ref frontmatter} in
   let* mainmatter =
     let* value = eval_tape ~env syn in
-    extract_content {value; range = None}
+    extract_content {value; range}
   in
   let frontmatter = env.frontmatter.contents in
   let backmatter =
@@ -794,15 +794,16 @@ let eval_tree :
     config:Config.t ->
     uri:URI.t ->
     source_path:string option ->
-    Syn.t ->
+    Tree.(expanded tree) ->
     eval_result option * Error.t list =
- fun ~config ~uri ~source_path tree ->
+ fun ~config ~uri ~source_path {tree = {nodes; _}; source; _} ->
   let res = ref None in
   let errors =
     let@ () = Error.collect in
     let fm = T.default_frontmatter ~uri ?source_path () in
     let env = initial_eval_env config (ref fm) in
-    match eval_tree_inner ~env ~uri tree with
+    let range = Option.map Range.(fun source -> total ~source) source in
+    match eval_tree_inner ~range ~env ~uri nodes with
     | Error error -> Error.yield_eval_error error
     | Ok main ->
       let side = env.emitted_trees |> Stack.to_seq |> List.of_seq in

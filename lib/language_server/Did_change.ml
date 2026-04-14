@@ -29,11 +29,12 @@ let compute (params : L.DidChangeTextDocumentParams.t) =
           (Lsp.Uri.to_string lsp_uri));
     assert false
   | Some doc ->
-    let new_doc =
-      Lsp.Text_document.apply_content_changes doc params.contentChanges
+    let updated =
+      Tree.of_doc
+      @@ Lsp.Text_document.apply_content_changes doc params.contentChanges
     in
-    forest.={uri} <- Document new_doc;
+    forest.={uri} <- Tree updated;
     Lsp_state.modify (fun ({forest; _} as lsp_state) ->
         let new_forest = Driver.run_until_done (Action.Parse lsp_uri) forest in
         {lsp_state with forest = new_forest});
-    Diagnostics.compute new_doc
+    Diagnostics.compute updated.tree

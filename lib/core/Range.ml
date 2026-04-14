@@ -10,6 +10,10 @@ include Range
 
 type t = Range.t
 
+let total ~source =
+  let eos_index = Byte_index.of_int @@ Source.length source in
+  create ~source Byte_index.initial eos_index
+
 let t =
   let module T = struct
     let byte_index =
@@ -53,12 +57,17 @@ let t =
   end in
   T.repr
 
-type 'a located = {value: 'a; range: t option}
+type 'a really_located = {value: 'a; range: t}
+type 'a located = {value: 'a; range: t option} [@@deriving show]
+
+let builtin =
+  initial
+    (`Reader {id = 0; length = 0; name = None; unsafe_get = (fun _ -> ' ')})
 
 let unloc a = {value = a; range = None}
 let get_value {value; _} = value
 
-let pp_located pp_arg fmt (x : 'a located) = pp_arg fmt x.value
+(*let pp_located pp_arg fmt (x : 'a located) = pp_arg fmt x.value*)
 let map : type a b. (a -> b) -> a located -> b located =
  fun f node -> {node with value = f node.value}
 

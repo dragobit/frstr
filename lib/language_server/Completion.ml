@@ -137,7 +137,7 @@ let completion_types (t : Tree.t) ~position =
       Option.bind @@ Analysis.enclosing_group_start ~enclosing_group ~position t
     in
     let@ code = Option.bind code_opt in
-    Analysis.parent_or_prev_at_code ~position code.nodes
+    Analysis.parent_or_prev_at_code ~position @@ Tree.nodes code
   in
   let syn_context =
     let enclosing_group = Analysis.get_enclosing_syn_group in
@@ -145,7 +145,7 @@ let completion_types (t : Tree.t) ~position =
       Option.bind @@ Analysis.enclosing_group_start ~enclosing_group ~position t
     in
     let@ syn = Option.bind syn_opt in
-    Analysis.parent_or_prev_at_syn ~position syn.nodes
+    Analysis.parent_or_prev_at_syn ~position syn.tree.nodes
   in
   completions
   |> List.fold_left
@@ -315,19 +315,11 @@ let new_addr_completions ~(forest : State.t) : L.CompletionItem.t list =
   ]
 
 let visible_completions ~(forest : State.t) ~(position : L.Position.t) :
-    Tree.code option -> L.CompletionItem.t list = function
-  | None ->
-    List.append syntax_completions
-    @@
-    let@ path, _ =
-      List.map @~ List.of_seq @@ Trie.to_seq Expand.initial_visible_trie
-    in
-    L.CompletionItem.create ~insertText:"todo" ~label:(String.concat "/" path)
-      ()
-  | Some {nodes; _} ->
-    Analysis.get_visible ~position ~forest nodes
-    |> Trie.to_seq |> List.of_seq |> List.filter_map make
-    |> List.append syntax_completions
+    Tree.parsed -> L.CompletionItem.t list =
+ fun nodes ->
+  Analysis.get_visible ~position ~forest nodes
+  |> Trie.to_seq |> List.of_seq |> List.filter_map make
+  |> List.append syntax_completions
 
 let date_completions () : L.CompletionItem.t list =
   let now = Human_datetime.now () in
@@ -348,7 +340,7 @@ let compute
   let base = config.url in
   let uri = URI_scheme.lsp_uri_to_uri ~base uri in
   let* tree = forest.={uri} in
-  let code = Tree.to_code tree in
+  let* code = Tree.to_code tree in
   let completion_types = completion_types ~position tree in
   let items =
     let@ completion = List.concat_map @~ S.to_list completion_types in
@@ -356,7 +348,7 @@ let compute
     | Addrs -> addr_completions ~forest
     | New_addr -> new_addr_completions ~forest
     | Assets -> asset_completions ~config
-    | Visible -> visible_completions ~forest ~position code
+    | Visible -> visible_completions ~forest ~position @@ Tree.nodes code
     | Date -> date_completions ()
   in
   Logs.debug (fun m -> m "items: %d" (List.length items));

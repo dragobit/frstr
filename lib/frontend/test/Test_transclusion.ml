@@ -32,21 +32,26 @@ let () =
   let uri = URI.named_uri ~base:config.url "transcludee" in
   let index = URI.Tbl.create 10 in
   URI.Tbl.add index uri
-  @@ Tree.Resource
+  @@ Tree.Tree
        {
-         resource =
-           T.Article
-             {
-               frontmatter =
-                 T.default_frontmatter
-                   ~uri:(URI.of_string_exn "forest://test/transcludee")
-                   ~title:(T.Content [Text "I am being transcluded"]) ();
-               mainmatter = Content [Text "Hello"];
-               backmatter = Content [];
-             };
-         expanded = None;
-         route_locally = true;
-         include_in_manifest = true;
+         phase = Evaluated;
+         source = None;
+         tree =
+           {
+             resource =
+               T.Article
+                 {
+                   frontmatter =
+                     T.default_frontmatter
+                       ~uri:(URI.of_string_exn "forest://test/transcludee")
+                       ~title:(T.Content [Text "I am being transcluded"]) ();
+                   mainmatter = Content [Text "Hello"];
+                   backmatter = Content [];
+                 };
+             expanded = None;
+             route_locally = true;
+             include_in_manifest = true;
+           };
        };
   let forest = {(State.make ~env ~config ~dev:false ()) with index} in
   let print_transclusion : T.transclusion -> unit =

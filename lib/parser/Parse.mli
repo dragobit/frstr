@@ -10,7 +10,6 @@ type error = {range: Grace.Range.t; msg: string} [@@deriving show]
 
 val parse : Grace.Source.t -> Lexing.lexbuf -> (Code.t, error) Result.t
 
-val parse_document :
-  config:Config.t -> Lsp.Text_document.t -> (Tree.code, error) result
+val parse_document : Lsp.Text_document.t -> (Code.t Tree.tree, error) result
 
 val parse_file : string -> (Code.t, error) result

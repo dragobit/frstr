@@ -81,21 +81,43 @@ let fold_range ~range msg =
     ~none:[]
 
 let render_type_error ~range Eval_error.{got; expected} =
+  let show_value : Value.t -> string = function
+    | Value.Content _ -> "content"
+    | Value.Clo (_, _, _) -> "a function"
+    | Value.Dx_prop _ -> "a datalog proposition"
+    | Value.Dx_sequent _ -> "a datalog sequent"
+    | Value.Dx_query _ -> "a datalog query"
+    | Value.Dx_var _ -> "a datalog variable"
+    | Value.Dx_const _ -> "a datalog constant"
+    | Value.Sym _ -> "a symbol"
+    | Value.Obj _ -> "an object"
+  in
   let labels =
     range
     |> Option.fold ~none:[] ~some:(fun range ->
         match got with
-        | Some (Value.Clo _) ->
+        | Some (Clo _) ->
           [
             Label.createf ~range ~priority:Primary
               "This is a function. Did you forget to provide some arguments?";
           ]
-        | Some got ->
+        | Some (Obj _) ->
           [
-            Label.createf ~range ~priority:Primary "this value is of type %a"
-              Value.pp got;
+            Label.createf ~range ~priority:Primary
+              "This is an object. Did you forget to bind this object to an \
+               identifier?";
           ]
+        | Some got ->
+          [Label.createf ~range ~priority:Primary "this is %s" (show_value got)]
         | None -> [])
+  in
+  let got_note =
+    match range with
+    | None ->
+      Option.fold got
+        ~some:(fun got -> [Message.createf "this is %s" (show_value got)])
+        ~none:[]
+    | Some _ -> []
   in
   let notes =
     match expected with
@@ -109,7 +131,8 @@ let render_type_error ~range Eval_error.{got; expected} =
       ]
   in
   let msg = Message.createf "mismatched type" in
-  Diagnostic.create Error ~code:`Type_error ~labels ~notes msg
+  Diagnostic.create Error ~code:`Type_error ~labels ~notes:(got_note @ notes)
+    msg
 
 (*
           Diagnostic.Label.createf ~range ~priority:Diagnostic.Priority.Primary
@@ -173,7 +196,6 @@ let render_config_error (error : string list Config_error.t) =
     Diagnostic.createf ~code:`Config_error Error "directory %s does not exist" s
   | Missing_file s ->
     Diagnostic.createf ~code:`Config_error Error "file %s does not exist" s
-  | Todo -> Diagnostic.createf Error "todo"
 
 let render_latex_error ({range; msg} : latex_error) =
   Diagnostic.create Error
@@ -221,14 +243,15 @@ let render = function
   | Io_error error -> render_io_error error
   | Configuration_error error -> render_config_error error
   | LaTeX_error error -> render_latex_error error
-  | Duplicate_tree _uri -> Diagnostic.createf Error "todo"
+  | Duplicate_tree uri ->
+    Diagnostic.createf Error "duplicate tree %a" URI.pp uri
   | Broken_link link -> render_broken_link link
   | Broken_transclusion t -> render_broken_transclusion t
   | Unlinked_attribution_warning w -> render_unlinked_attribution_warning w
-  | Failed_to_load_foreign_blob _ -> failwith "todo"
-  | Failed_to_parse_foreign_blob _ -> failwith "todo"
-  | Failed_to_add_edge (_, _) -> failwith "todo"
-  | Unknown_error _ -> failwith "todo"
+  | Failed_to_load_foreign_blob _ -> failwith "failed to load foreign blob"
+  | Failed_to_parse_foreign_blob _ -> failwith "failed to parse foreign bob"
+  | Failed_to_add_edge (_, _) -> failwith "failed to add edge"
+  | Unknown_error _ -> failwith "unknown error"
 
 (*
     let corrected = "\\tag/content" in

@@ -24,15 +24,19 @@ let load (tree_dir : Eio.Fs.dir_ty Eio.Path.t) =
   Dir_scanner.scan_directory tree_dir |> Seq.map Imports.load_tree
 
 let parse (forest : State.t) =
-  let trees = forest.index |> URI.Tbl.to_seq_values |> List.of_seq in
-  let results =
-    let@ tree = List.filter_map @~ trees in
+  let trees = forest.index |> URI.Tbl.to_seq |> List.of_seq in
+  let@ uri, result =
+    List.partition_map
+    @~
+    let@ uri, Tree tree = List.filter_map @~ trees in
     match tree with
-    | Document doc -> Some (Parse.parse_document ~config:forest.config doc)
-    | Parsed _ | Expanded _ | Resource _ -> None
+    | {phase; tree; _} -> begin
+      match phase with
+      | Parsed | Expanded | Evaluated -> None
+      | Loaded -> begin Some (uri, Parse.parse_document tree) end
+    end
   in
-  let@ result = List.partition_map @~ results in
-  match result with Ok t -> Right t | Error d -> Left d
+  match result with Ok tree -> Right (uri, tree) | Error e -> Left (uri, e)
 
 let reparse (doc : Lsp.Text_document.t) (forest : State.t) =
   Logs.debug (fun m -> m "reparsing");
@@ -40,13 +44,12 @@ let reparse (doc : Lsp.Text_document.t) (forest : State.t) =
     URI_scheme.lsp_uri_to_uri ~base:forest.config.url
     @@ Lsp.Text_document.documentUri doc
   in
-  begin match Parse.parse_document ~config:forest.config doc with
+  begin match Parse.parse_document doc with
   | Ok code ->
-    forest.={uri} <- Parsed code;
-    Imports.fixup code forest
+    forest.={uri} <- Tree code;
+    Imports.fixup ~uri code forest
   | Error d -> forest.?{uri} <- [Error.parse_error d]
-  end;
-  forest
+  end
 
 let build_import_graph ~(forest : State.t) : _ * _ = Imports.build forest
 
@@ -65,7 +68,7 @@ let expand_all (forest : State.t) =
         | Some tree ->
           let expanded, errors = Expand.expand_tree ~forest tree in
           diagnostics := errors @ !diagnostics;
-          forest.={uri} <- Expanded expanded;
+          forest.={uri} <- Tree expanded;
           forest.?{uri} <- errors
         | None ->
           Logs.debug (fun m -> m "expanding: no source code for %a" URI.pp uri);
@@ -100,27 +103,19 @@ let run_jobs (forest : State.t) jobs =
       match guess_uri (Error.tex_range tex_error) with
       | None -> assert false
       | Some uri ->
-        let uri = Tree.of_lsp_uri ~base:forest.config.url uri in
+        let uri = URI_scheme.lsp_uri_to_uri ~base:forest.config.url uri in
         forest.?{uri} <- [Error.of_tex_error tex_error]
     end
   end
 
 let eval (forest : State.t) =
-  let expanded_trees =
-    State.get_all_unevaluated ~forest
-    |> Seq.filter Tree.is_expanded
-    |> List.of_seq
-  in
+  let expanded_trees = State.get_all_expanded ~forest |> List.of_seq in
   let errors, results =
-    let@ expanded = List.partition_map @~ expanded_trees in
-    let tree = Option.get @@ Tree.to_syn expanded in
-    match identity_to_uri tree.identity with
-    | None -> left [Error.cant_eval_anonymous_tree]
-    | Some uri ->
-      let source_path =
-        if forest.dev then URI.Tbl.find_opt forest.resolver uri else None
-      in
-      right Eval.(eval_tree ~config:forest.config ~source_path ~uri tree.nodes)
+    let@ uri, tree = List.partition_map @~ expanded_trees in
+    let source_path =
+      if forest.dev then URI.Tbl.find_opt forest.resolver uri else None
+    in
+    right Eval.(eval_tree ~config:forest.config ~source_path ~uri tree)
   in
   let results, additional_errors =
     let organize =
@@ -133,20 +128,22 @@ let eval (forest : State.t) =
 let eval_only (uri : URI.t) (forest : State.t) =
   match forest.={uri} with
   | None -> assert false
-  | Some (Document _) -> assert false
-  | Some (Parsed _) | Some (Resource _) -> assert false
-  | Some (Expanded expanded) ->
-    let source_path =
-      if forest.dev then URI.Tbl.find_opt forest.resolver uri else None
-    in
-    (* TODO: run jobs. *)
-    let result, errors =
-      Eval.eval_tree ~config:forest.config ~source_path ~uri expanded.nodes
-    in
-    forest.?{uri} <- errors;
-    let@ {articles; _} = Option.iter @~ result in
-    let@ article = List.iter @~ articles in
-    State.plant_resource ~forest (Article article)
+  | Some (Tree ({phase; _} as t)) -> begin
+    match phase with
+    | Loaded | Parsed | Evaluated -> assert false
+    | Expanded ->
+      let source_path =
+        if forest.dev then URI.Tbl.find_opt forest.resolver uri else None
+      in
+      (* TODO: run jobs. *)
+      let result, errors =
+        Eval.eval_tree ~config:forest.config ~source_path ~uri t
+      in
+      forest.?{uri} <- errors;
+      let@ {articles; _} = Option.iter @~ result in
+      let@ article = List.iter @~ articles in
+      State.plant_resource ~forest (Article article)
+  end
 
 let implant ~(forest : State.t) (foreign : Config.foreign) =
   let* path =

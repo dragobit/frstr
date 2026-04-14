@@ -1082,14 +1082,16 @@ let builtins =
 let initial_visible_trie : (Syn.resolver_data, Range.t option) Trie.t =
   Yuujinchou.Trie.of_seq builtins
 
-let expand_tree_inner ~forest (code : Tree.code) : Tree.syn =
-  let@ () = Sc.section [] in
-  let nodes = expand_eff ~forest code.nodes in
-  let exports = Sc.get_export () in
-  Tree.{nodes; identity = code.identity; code; units = exports}
-
-let expand_tree ~(forest : State.t) (code : Tree.code) : Tree.syn * Error.t list
+let expand_tree_inner ~forest (code : Tree.(parsed tree)) : Tree.(expanded tree)
     =
+  let@ () = Sc.section [] in
+  let nodes = expand_eff ~forest Tree.(nodes code) in
+  let units = Sc.get_export () in
+  let tree : Tree.expanded = {nodes; code = Tree.nodes code; units} in
+  Tree.{tree; source = code.source; phase = Expanded}
+
+let expand_tree ~(forest : State.t) (code : Tree.(parsed tree)) :
+    Tree.(expanded tree) * Error.t list =
   let result = ref None in
   let errors =
     let@ () = Error.collect in

@@ -31,11 +31,11 @@ let update (action : Action.t) (forest : State.t) =
     let () =
       let@ tree_dir = List.iter @~ paths in
       assert (Eio.Path.is_directory tree_dir);
-      let@ tree_src = Seq.iter @~ Phases.load tree_dir in
-      let lsp_uri = Lsp.Text_document.documentUri tree_src in
+      let@ tree = Seq.iter @~ Phases.load tree_dir in
+      let lsp_uri = Tree.lsp_uri tree in
       let uri = URI_scheme.lsp_uri_to_uri ~base:forest.config.url lsp_uri in
       URI.Tbl.replace forest.resolver uri (Lsp.Uri.to_path lsp_uri);
-      forest.={uri} <- Document tree_src
+      forest.={uri} <- Tree tree
       (*lsp_documents ;*)
       (*Logs.debug (fun m -> m "loaded %d trees" (Seq.length lsp_documents))*)
     in
@@ -43,25 +43,18 @@ let update (action : Action.t) (forest : State.t) =
   | Parse_all ->
     let errors, codes = Phases.parse forest in
     let () =
-      let@ code = List.iter @~ codes in
-      let@ uri = Option.iter @~ Tree.(identity_to_uri code.identity) in
-      forest.={uri} <- Parsed code;
+      let@ uri, code = List.iter @~ codes in
+      forest.={uri} <- Tree code;
       forest.?{uri} <- []
     in
     if List.length errors = 0 then
       assert (Seq.for_all Tree.is_parsed (URI.Tbl.to_seq_values forest.index));
     let () =
-      let@ error = List.iter @~ errors in
-      let@ uri =
-        Option.iter
-        @~ Option.map
-             (URI_scheme.lsp_uri_to_uri ~base:forest.config.url)
-             (Phases.guess_uri error.range)
-      in
+      let@ uri, error = List.iter @~ errors in
       forest.?{uri} <- [Error.parse_error error]
     in
     ( report
-        ~errors:(List.map Error.parse_error errors)
+        ~errors:(List.map (snd >>> Error.parse_error) errors)
         ~and_then:Build_import_graph,
       forest )
   | Build_import_graph ->
@@ -78,7 +71,7 @@ let update (action : Action.t) (forest : State.t) =
     | None -> assert false
     | Some code ->
       let result, errors = Phases.expand forest code in
-      forest.={uri} <- Expanded result;
+      forest.={uri} <- Tree result;
       (report ~errors ~and_then:(Eval uri), forest)
   end
   | Eval_all ->
@@ -126,21 +119,20 @@ let update (action : Action.t) (forest : State.t) =
     (Done, forest)
   | Load_tree path ->
     let doc = Imports.load_tree path in
-    Logs.debug (fun m -> m "%s" (Lsp.Text_document.text doc));
-    let lsp_uri = Lsp.Text_document.documentUri doc in
+    let lsp_uri = Tree.lsp_uri doc in
     let uri = URI_scheme.lsp_uri_to_uri ~base:forest.config.url lsp_uri in
-    forest.={uri} <- Document doc;
+    forest.={uri} <- Tree doc;
     (Parse lsp_uri, forest)
   | Parse uri ->
     Logs.debug (fun m -> m "Reparsing");
     let uri = URI_scheme.lsp_uri_to_uri ~base:forest.config.url uri in
     begin match Option.bind forest.={uri} Tree.to_doc with
     | Some doc -> begin
-      match Parse.parse_document ~config:forest.config doc with
+      match Parse.parse_document doc with
       | Ok code ->
-        forest.={uri} <- Parsed code;
+        forest.={uri} <- Tree code;
         forest.?{uri} <- [];
-        Imports.fixup code forest;
+        Imports.fixup ~uri code forest;
         (Expand uri, forest)
       | Error parse_error ->
         let errors = [Error.parse_error parse_error] in
@@ -148,10 +140,10 @@ let update (action : Action.t) (forest : State.t) =
         (report ~errors ~and_then:Done, forest)
     end
     | None -> (
-      match Imports.resolve_uri_to_code forest uri with
+      match Imports.resolve_uri_to_code ~forest uri with
       | Ok code ->
-        Imports.fixup code forest;
-        forest.={uri} <- Parsed code;
+        Imports.fixup ~uri code forest;
+        forest.={uri} <- Tree code;
         (Expand uri, forest)
       | Error errors -> (Report_errors (errors, Expand uri), forest))
     end

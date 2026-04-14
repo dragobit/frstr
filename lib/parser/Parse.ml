@@ -51,7 +51,7 @@ let parse_channel filename ch =
   lexbuf.lex_curr_p <- {lexbuf.lex_curr_p with pos_fname = filename};
   parse (`File filename) lexbuf
 
-let parse_document ~(config : Config.t) doc =
+let parse_document doc : (Tree.(parsed tree), _) result =
   let uri = Lsp.Text_document.documentUri doc in
   let path = Lsp.Uri.to_path uri in
   let text = Lsp.Text_document.text doc in
@@ -59,13 +59,9 @@ let parse_document ~(config : Config.t) doc =
   lexbuf.lex_curr_p <- {lexbuf.lex_curr_p with pos_fname = path};
   parse (`String {content = text; name = Some path}) lexbuf
   |> Result.map (fun nodes ->
-      Tree.
-        {
-          nodes;
-          origin = Physical doc;
-          identity = URI (URI_scheme.path_to_uri ~base:config.url path);
-          timestamp = Some (Unix.time ());
-        })
+      let source = `File path in
+      (*let identity = URI (URI_scheme.path_to_uri ~base:config.url path) *)
+      Tree.of_code ~source nodes)
 
 let parse_file filename =
   let ch = open_in filename in

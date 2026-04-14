@@ -20,7 +20,7 @@ let compute (params : L.DefinitionParams.t) =
     URI_scheme.lsp_uri_to_uri ~base:forest.config.url params.textDocument.uri
   in
   let@ tree = Option.bind forest.={uri} in
-  let@ {nodes; _} = Option.bind @@ Tree.to_code tree in
+  let@ nodes = Option.bind Tree.(Option.map nodes @@ to_code tree) in
   let@ {value = str; _} =
     Option.bind @@ Analysis.addr_at ~position:params.position nodes
   in

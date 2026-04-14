@@ -65,21 +65,6 @@ let with_test_forest ~env ~raw_trees ~(config : Config.t) kont =
     raw_trees;
   kont tmp
 
-let mk_tree ~uri ~code ~expanded =
-  Tree.Expanded
-    {
-      nodes = expanded;
-      identity = URI uri;
-      units = Trie.empty;
-      code =
-        {
-          nodes = code;
-          identity = URI uri;
-          origin = Subtree {parent = Anonymous};
-          timestamp = None;
-        };
-    }
-
 type test_env = {
   dirs: Eio.Fs.dir_ty Eio.Path.t list;
   config: Config.t;

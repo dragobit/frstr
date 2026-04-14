@@ -120,7 +120,7 @@ let get_enclosing_code_group ~position tree =
   in
   match Tree.to_code tree with
   | None -> None
-  | Some code -> go ~position code.nodes
+  | Some code -> go ~position @@ Tree.nodes code
 
 let get_enclosing_syn_group ~position tree =
   let rec go ~position nodes =
@@ -139,7 +139,7 @@ let get_enclosing_syn_group ~position tree =
   in
   match Tree.to_syn tree with
   | None -> None
-  | Some syn -> go ~position syn.nodes
+  | Some syn -> go ~position syn.tree.nodes
 
 let enclosing_group_start ~position
     ~(enclosing_group :

@@ -26,10 +26,17 @@ let ranked_search : ?fuzz:int -> State.t -> string -> (URI.t * float) list =
       List.filter_map
         (fun (_, uri) ->
           match URI.Tbl.find_opt forest.index uri with
-          | Some (Resource {resource = T.Article a; _}) ->
-            Some (uri, Index.BM_25.score a terms forest.search_index)
-          | None -> assert false
-          | _ -> None)
+          | Some (Tree {phase; tree; source}) -> begin
+            match phase with
+            | Evaluated -> begin
+              match tree.resource with
+              | T.Article a ->
+                Some (uri, Index.BM_25.score a terms forest.search_index)
+              | T.Asset _ | T.Syndication _ -> None
+            end
+            | Loaded | Parsed | Expanded -> None
+          end
+          | None -> assert false)
         matches
     in
     List.sort

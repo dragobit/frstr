@@ -24,9 +24,9 @@ let compute (params : L.DocumentSymbolParams.t) :
     @@ URI_scheme.lsp_uri_to_uri ~base:forest.config.url uri
   with
   | None -> assert false
-  | Some {nodes; _} ->
+  | Some {tree; _} ->
     let symbols : L.DocumentSymbol.t list =
-      let@ {range; value} = List.filter_map @~ nodes in
+      let@ {range; value} = List.filter_map @~ tree in
       let open Code in
       let* range = Option.map Lsp_shims.lsp_range_of_range range in
       let selectionRange = range in

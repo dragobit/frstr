@@ -31,7 +31,7 @@ let compute (params : L.DocumentLinkParams.t) =
     match Option.bind forest.={uri} Tree.to_code with
     | None -> []
     | Some tree -> (
-      let@ Range.{range; value} = List.filter_map @~ tree.nodes in
+      let@ Range.{range; value} = List.filter_map @~ Tree.nodes tree in
       match value with
       | Code.Group (Squares, [{value = Text addr; _}])
       | Code.Group (Parens, [{value = Text addr; _}])

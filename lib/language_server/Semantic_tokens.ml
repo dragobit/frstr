@@ -270,8 +270,8 @@ let tokenize_document (identifier : L.TextDocumentIdentifier.t) :
   let uri = URI_scheme.lsp_uri_to_uri ~base:forest.config.url identifier.uri in
   Result.to_option
   @@
-  let@ {nodes; _} = Result.map @~ Imports.resolve_uri_to_code forest uri in
-  let tokens = tokens nodes in
+  let@ tree = Result.map @~ Imports.resolve_uri_to_code ~forest uri in
+  let tokens = tokens @@ Tree.nodes tree in
   Format.(
     Eio.traceln "%a"
       (pp_print_list ~pp_sep:(fun out () -> fprintf out "; ") pp_token)
@@ -288,8 +288,8 @@ let tokenize_document_delta (textDocument : L.TextDocumentIdentifier.t) :
   in
   Result.to_option
   @@
-  let@ tree = Result.map @~ Imports.resolve_uri_to_code forest uri in
-  semantic_tokens_delta tree.nodes
+  let@ tree = Result.map @~ Imports.resolve_uri_to_code ~forest uri in
+  semantic_tokens_delta @@ Tree.nodes tree
 
 let on_full_request (params : L.SemanticTokensParams.t) :
     L.SemanticTokens.t option =
