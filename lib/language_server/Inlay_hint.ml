@@ -49,9 +49,7 @@ let rec extract_inlayable_hints ~(config : Config.t) ~(forest : State.t)
 let compute (params : L.InlayHintParams.t) : L.InlayHint.t list option =
   let Lsp_state.{forest; _} = Lsp_state.get () in
   let config = forest.config in
-  let uri =
-    URI_scheme.lsp_uri_to_uri ~base:config.url params.textDocument.uri
-  in
+  let uri = URI.of_lsp_uri ~base:config.url params.textDocument.uri in
   let@ {tree = {nodes; _}; _} =
     Option.map @~ Option.bind forest.={uri} Tree.to_syn
   in

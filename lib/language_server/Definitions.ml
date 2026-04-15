@@ -16,9 +16,7 @@ open State.Syntax
 
 let compute (params : L.DefinitionParams.t) =
   let Lsp_state.{forest; _} = Lsp_state.get () in
-  let uri =
-    URI_scheme.lsp_uri_to_uri ~base:forest.config.url params.textDocument.uri
-  in
+  let uri = URI.of_lsp_uri ~base:forest.config.url params.textDocument.uri in
   let@ tree = Option.bind forest.={uri} in
   let@ nodes = Option.bind Tree.(Option.map nodes @@ to_code tree) in
   let@ {value = str; _} =

@@ -20,7 +20,7 @@ let compute ({files} : L.CreateFilesParams.t) =
   begin
     let@ {uri} = List.iter @~ files in
     let lsp_uri = L.DocumentUri.of_string uri in
-    let uri = URI_scheme.lsp_uri_to_uri ~base:forest.config.url lsp_uri in
+    let uri = URI.of_lsp_uri ~base:forest.config.url lsp_uri in
     let path = Eio.Path.(env#fs / L.DocumentUri.to_path lsp_uri) in
     let doc = Imports.load_tree path in
     forest.={uri} <- Tree doc

@@ -17,17 +17,10 @@ open State.Syntax
 let compute (params : L.DidChangeTextDocumentParams.t) =
   let Lsp_state.{forest; _} = Lsp_state.get () in
   let lsp_uri = params.textDocument.uri in
-  let uri = URI_scheme.lsp_uri_to_uri ~base:forest.config.url lsp_uri in
+  let uri = URI.of_lsp_uri ~base:forest.config.url lsp_uri in
   let@ tree = Option.iter @~ forest.={uri} in
   match Tree.to_doc tree with
-  | None ->
-    Logs.debug (fun m ->
-        m
-          "Did_change.compute fatal error, could not find tree with uri %a \
-           from LSP uri %s"
-          URI.pp uri
-          (Lsp.Uri.to_string lsp_uri));
-    assert false
+  | None -> assert false
   | Some doc ->
     let updated =
       Tree.of_doc

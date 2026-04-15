@@ -59,7 +59,7 @@ let find_tree dirs uri =
   let matches =
     let@ () = S.run in
     let@ fp = List.iter @~ dirs in
-    let@ name = Option.iter @~ URI_scheme.name uri in
+    let@ name = Option.iter @~ URI.name uri in
     process_dir (matching_basename name) fp
   in
   try

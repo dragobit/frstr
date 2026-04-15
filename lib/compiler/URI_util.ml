@@ -29,7 +29,7 @@ let next_uri ~(prefix : string option) ~(mode : [< `Random | `Sequential])
     @@
     let@ uri = Seq.filter_map @~ addrs in
     if URI.host config.url = URI.host uri then
-      let@ prefix', key = Option.bind @@ URI_scheme.split_addr uri in
+      let@ prefix', key = Option.bind @@ URI.split_addr uri in
       if prefix = prefix' then Some key else None
     else None
   in

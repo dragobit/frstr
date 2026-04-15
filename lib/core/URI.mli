@@ -40,4 +40,8 @@ module Tbl : Hashtbl.S with type key = t
 
 val named_uri : base:t -> string -> t
 
+val name : t -> string option
+val split_addr : t -> (string option * int) option
+val of_lsp_uri : base:t -> Lsp.Uri.t -> t
+val path_to_uri : base:t -> string -> t
 val last_segment : string -> string

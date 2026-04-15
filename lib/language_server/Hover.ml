@@ -21,9 +21,7 @@ end
 let compute ({position; textDocument; _} : L.HoverParams.t) =
   let Lsp_state.{forest; _} = Lsp_state.get () in
   let render = Plain_text_client.string_of_content ~forest in
-  let uri =
-    URI_scheme.lsp_uri_to_uri ~base:forest.config.url textDocument.uri
-  in
+  let uri = URI.of_lsp_uri ~base:forest.config.url textDocument.uri in
   let@ content =
     Option.map
     @~

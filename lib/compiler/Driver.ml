@@ -33,11 +33,9 @@ let update (action : Action.t) (forest : State.t) =
       assert (Eio.Path.is_directory tree_dir);
       let@ tree = Seq.iter @~ Phases.load tree_dir in
       let lsp_uri = Tree.lsp_uri tree in
-      let uri = URI_scheme.lsp_uri_to_uri ~base:forest.config.url lsp_uri in
+      let uri = URI.of_lsp_uri ~base:forest.config.url lsp_uri in
       URI.Tbl.replace forest.resolver uri (Lsp.Uri.to_path lsp_uri);
       forest.={uri} <- Tree tree
-      (*lsp_documents ;*)
-      (*Logs.debug (fun m -> m "loaded %d trees" (Seq.length lsp_documents))*)
     in
     (Parse_all, forest)
   | Parse_all ->
@@ -120,12 +118,12 @@ let update (action : Action.t) (forest : State.t) =
   | Load_tree path ->
     let doc = Imports.load_tree path in
     let lsp_uri = Tree.lsp_uri doc in
-    let uri = URI_scheme.lsp_uri_to_uri ~base:forest.config.url lsp_uri in
+    let uri = URI.of_lsp_uri ~base:forest.config.url lsp_uri in
     forest.={uri} <- Tree doc;
     (Parse lsp_uri, forest)
   | Parse uri ->
     Logs.debug (fun m -> m "Reparsing");
-    let uri = URI_scheme.lsp_uri_to_uri ~base:forest.config.url uri in
+    let uri = URI.of_lsp_uri ~base:forest.config.url uri in
     begin match Option.bind forest.={uri} Tree.to_doc with
     | Some doc -> begin
       match Parse.parse_document doc with

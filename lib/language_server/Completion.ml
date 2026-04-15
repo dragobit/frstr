@@ -297,7 +297,7 @@ let addr_completions ~(forest : State.t) : L.CompletionItem.t list =
     Some (`String content)
   in
   let@ uri = Option.bind @@ frontmatter.uri in
-  let@ uri_name = Option.bind @@ URI_scheme.name uri in
+  let@ uri_name = Option.bind @@ URI.name uri in
   let title_text = render title in
   Option.some
   @@ L.CompletionItem.create ?documentation
@@ -330,7 +330,7 @@ let compute
     ({context; position; textDocument = {uri}; _} : L.CompletionParams.t) : _ =
   Logs.debug (fun m ->
       m "when computing completions for %s" (Lsp.Uri.to_string uri));
-  let triggerCharacter =
+  let _triggerCharacter =
     match context with
     | Some {triggerCharacter; _} -> triggerCharacter
     | None -> None
@@ -338,7 +338,7 @@ let compute
   let Lsp_state.{forest; _} = Lsp_state.get () in
   let config = forest.config in
   let base = config.url in
-  let uri = URI_scheme.lsp_uri_to_uri ~base uri in
+  let uri = URI.of_lsp_uri ~base uri in
   let* tree = forest.={uri} in
   let* code = Tree.to_code tree in
   let completion_types = completion_types ~position tree in

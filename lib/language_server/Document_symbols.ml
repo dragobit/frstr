@@ -19,10 +19,7 @@ let compute (params : L.DocumentSymbolParams.t) :
     [> `DocumentSymbol of L.DocumentSymbol.t list] option =
   let uri = params.textDocument.uri in
   let Lsp_state.{forest; _} = Lsp_state.get () in
-  match
-    State.get_code forest
-    @@ URI_scheme.lsp_uri_to_uri ~base:forest.config.url uri
-  with
+  match State.get_code forest @@ URI.of_lsp_uri ~base:forest.config.url uri with
   | None -> assert false
   | Some {tree; _} ->
     let symbols : L.DocumentSymbol.t list =

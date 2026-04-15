@@ -93,7 +93,7 @@ let get_changed_paths ~(config : Config.t) (cache : t)
     (dirs : Eio.Fs.dir_ty Eio.Path.t List.t) : Eio.Fs.dir_ty Eio.Path.t Seq.t =
   let@ path = Seq.filter_map @~ Dir_scanner.scan_directories dirs in
   let path_str = Eio.Path.native_exn path in
-  let uri = URI_scheme.path_to_uri ~base:config.url path_str in
+  let uri = URI.path_to_uri ~base:config.url path_str in
   let last_modified = Eio.Path.(stat ~follow:true path).mtime in
   (* "flipped" bind, by default returns the current path. IDK, I am being lazy. *)
   let ( let* ) o f = match o with None -> Some path | Some v -> f v in

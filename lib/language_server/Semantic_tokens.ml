@@ -267,7 +267,7 @@ let semantic_tokens_delta (_code : Code.node Range.located list) :
 let tokenize_document (identifier : L.TextDocumentIdentifier.t) :
     L.SemanticTokens.t option =
   let Lsp_state.{forest; _} = Lsp_state.get () in
-  let uri = URI_scheme.lsp_uri_to_uri ~base:forest.config.url identifier.uri in
+  let uri = URI.of_lsp_uri ~base:forest.config.url identifier.uri in
   Result.to_option
   @@
   let@ tree = Result.map @~ Imports.resolve_uri_to_code ~forest uri in
@@ -283,9 +283,7 @@ let tokenize_document (identifier : L.TextDocumentIdentifier.t) :
 let tokenize_document_delta (textDocument : L.TextDocumentIdentifier.t) :
     L.SemanticTokensDelta.t option =
   let Lsp_state.{forest; _} = Lsp_state.get () in
-  let uri =
-    URI_scheme.lsp_uri_to_uri ~base:forest.config.url textDocument.uri
-  in
+  let uri = URI.of_lsp_uri ~base:forest.config.url textDocument.uri in
   Result.to_option
   @@
   let@ tree = Result.map @~ Imports.resolve_uri_to_code ~forest uri in

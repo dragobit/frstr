@@ -28,21 +28,17 @@ let parse (forest : State.t) =
   let@ uri, result =
     List.partition_map
     @~
-    let@ uri, Tree tree = List.filter_map @~ trees in
-    match tree with
-    | {phase; tree; _} -> begin
-      match phase with
-      | Parsed | Expanded | Evaluated -> None
-      | Loaded -> begin Some (uri, Parse.parse_document tree) end
-    end
+    let@ uri, tree = List.filter_map @~ trees in
+    match Tree.to_doc tree with
+    | Some document -> Some (uri, Parse.parse_document document)
+    | None -> None
   in
   match result with Ok tree -> Right (uri, tree) | Error e -> Left (uri, e)
 
 let reparse (doc : Lsp.Text_document.t) (forest : State.t) =
   Logs.debug (fun m -> m "reparsing");
   let uri =
-    URI_scheme.lsp_uri_to_uri ~base:forest.config.url
-    @@ Lsp.Text_document.documentUri doc
+    URI.of_lsp_uri ~base:forest.config.url @@ Lsp.Text_document.documentUri doc
   in
   begin match Parse.parse_document doc with
   | Ok code ->
@@ -103,7 +99,7 @@ let run_jobs (forest : State.t) jobs =
       match guess_uri (Error.tex_range tex_error) with
       | None -> assert false
       | Some uri ->
-        let uri = URI_scheme.lsp_uri_to_uri ~base:forest.config.url uri in
+        let uri = URI.of_lsp_uri ~base:forest.config.url uri in
         forest.?{uri} <- [Error.of_tex_error tex_error]
     end
   end

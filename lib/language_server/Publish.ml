@@ -38,7 +38,7 @@ let render_lsp_diagnostic (uri : L.DocumentUri.t) (diag : 'a Diagnostic.t) :
   in
   let source =
     let Lsp_state.{forest; _} = Lsp_state.get () in
-    let uri = URI_scheme.lsp_uri_to_uri ~base:forest.config.url uri in
+    let uri = URI.of_lsp_uri ~base:forest.config.url uri in
     let@ doc =
       Option.map @~ Option.bind (State.find_opt forest uri) Tree.to_doc
     in

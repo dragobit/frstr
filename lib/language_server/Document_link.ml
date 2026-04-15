@@ -24,10 +24,7 @@ let compute (params : L.DocumentLinkParams.t) =
   let config = forest.config in
   let Lsp_state.{forest; _} = Lsp_state.get () in
   let links =
-    let uri =
-      URI_scheme.lsp_uri_to_uri ~base:config.url params.textDocument.uri
-    in
-    (* match Imports.resolve_uri_to_code forest uri with *)
+    let uri = URI.of_lsp_uri ~base:config.url params.textDocument.uri in
     match Option.bind forest.={uri} Tree.to_code with
     | None -> []
     | Some tree -> (
