@@ -20,7 +20,7 @@ let () =
     init
     |> Driver.force
          [
-           Load_all_configured_dirs;
+           Load_configured_dirs;
            Parse_all;
            Build_import_graph;
            Expand_all;

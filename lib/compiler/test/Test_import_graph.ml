@@ -64,12 +64,12 @@ let test_import_graph ~env () =
   Sys.chdir (Eio.Path.native_exn tmp_dir);
   let forest, history =
     State.make ~env ~config ~dev:false ()
-    |> Driver.run_with_history Load_all_configured_dirs
+    |> Driver.run_with_history Load_configured_dirs
   in
   Alcotest.(check @@ list action)
     "evaluation succeeded"
     [
-      Load_all_configured_dirs;
+      Load_configured_dirs;
       Parse_all;
       Build_import_graph;
       Expand_all;

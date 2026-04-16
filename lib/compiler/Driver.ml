@@ -14,147 +14,77 @@ open struct
 end
 
 let update (action : Action.t) (forest : State.t) =
-  let open Action in
   let forest = State.update_history ~forest action in
-  let env = forest.env in
   match action with
   | Quit e -> begin match e with Fail -> exit 1 | Finished -> exit 0 end
   | Query q ->
     let r = Forest.run_datalog_query forest.graphs q in
-    (Query_results r, forest)
-  | Query_results _ -> (Done, forest)
-  | Report_errors (_, next_action) -> (next_action, forest)
-  | Load_all_configured_dirs ->
-    let errors, paths = Eio_util.paths_of_dirs ~env forest.config.trees in
-    (* Config validation prevents errors from happening at this stage *)
-    assert (List.is_empty errors);
-    let () =
-      let@ tree_dir = List.iter @~ paths in
-      assert (Eio.Path.is_directory tree_dir);
-      let@ tree = Seq.iter @~ Phases.load tree_dir in
-      let lsp_uri = Tree.Loaded.uri tree in
-      let uri = URI.of_lsp_uri ~base:forest.config.url lsp_uri in
-      URI.Tbl.replace forest.resolver uri (Lsp.Uri.to_path lsp_uri);
-      forest.={uri} <- Tree tree
-    in
-    (Parse_all, forest)
+    Query_results r
+  | Query_results _ -> Done
+  | Report_errors (_, next_action) -> next_action
+  | Load_configured_dirs ->
+    Phases.load_configured_dirs ~forest;
+    Parse_all
   | Parse_all ->
-    let errors, codes = Phases.parse forest in
-    let () =
-      let@ uri, code = List.iter @~ codes in
-      forest.={uri} <- Tree code;
-      forest.?{uri} <- []
-    in
-    if List.length errors = 0 then
-      assert (Seq.for_all Tree.is_parsed (URI.Tbl.to_seq_values forest.index));
-    let () =
-      let@ uri, error = List.iter @~ errors in
-      forest.?{uri} <- [Error.parse_error error]
-    in
-    ( report
-        ~errors:(List.map (snd >>> Error.parse_error) errors)
-        ~and_then:Build_import_graph,
-      forest )
+    let errors = Phases.parse_all forest in
+    report ~errors ~and_then:Build_import_graph
   | Build_import_graph ->
     let errors, import_graph = Phases.build_import_graph ~forest in
+    forest.import_graph <- import_graph;
     Logs.debug (fun m ->
         m "import graph has %d vertices" (Forest_graph.nb_vertex import_graph));
-    (report ~errors ~and_then:Expand_all, {forest with import_graph})
+    report ~errors ~and_then:Expand_all
   | Expand_all ->
     Logs.debug (fun m -> m "expanding trees");
     let errors = Phases.expand_all forest in
-    (report ~errors ~and_then:Eval_all, forest)
+    report ~errors ~and_then:Eval_all
   | Expand uri -> begin
-    match Option.bind forest.={uri} Tree.to_code with
-    | None -> assert false
-    | Some code ->
-      let result, errors = Phases.expand forest code in
-      forest.={uri} <- Tree result;
-      (report ~errors ~and_then:(Eval uri), forest)
+    Option.fold forest.={uri} ~none:(assert false) ~some:begin fun tree ->
+      match Tree.to_code tree with
+      | None -> assert false
+      | Some code ->
+        let result, errors = Phases.expand forest code in
+        forest.={uri} <- Tree result;
+        report ~errors ~and_then:(Eval uri)
+      end
   end
   | Eval_all ->
     Logs.debug (fun m -> m "evaluating");
-    let errors, results = Phases.eval forest in
-    let jobs =
-      let@ Eval.{articles; jobs} = List.concat_map @~ results in
-      let () =
-        let@ article = List.iter @~ articles in
-        State.plant_resource ~forest T.(Article article)
-      in
-      jobs
-    in
-    (report ~errors ~and_then:(Run_jobs jobs), forest)
-  | Eval uri -> begin
-    let jobs = Phases.eval_only uri forest in
-    (Run_jobs jobs, forest)
-  end
+    let jobs, errors = Phases.eval forest in
+    report ~errors ~and_then:(Run_jobs jobs)
+  | Eval uri ->
+    let errors, jobs = Phases.eval_only uri forest in
+    report ~errors ~and_then:(Run_jobs jobs)
   | Plant_assets ->
-    (* TODO: We really only need to plant the assets that are referred to (look
-       for calls to Asset_router.uri_of_asset).*)
-    let errors, paths = Eio_util.paths_of_dirs ~env forest.config.assets in
-    let paths = Dir_scanner.scan_asset_directories paths in
-    Logs.debug (fun m -> m "planting %i assets" (Seq.length paths));
-    let module EP = Eio.Path in
-    begin
-      let@ path = Eio.Fiber.List.iter ~max_fibers:20 @~ List.of_seq paths in
-      let content = EP.load path in
-      let source_path = EP.native_exn path in
-      match
-        Asset_router.install ~config:forest.config ~source_path ~content
-      with
-      | Error _ -> failwith "handle asset router install failure"
-      | Ok uri ->
-        Logs.debug (fun m -> m "Installed %s at %a" source_path URI.pp uri);
-        State.plant_resource ~forest (T.Asset {uri; content})
-    end;
-    (report ~errors:(List.map Error.io_error errors) ~and_then:Done, forest)
+    let () = Phases.plant_assets ~forest in
+    Done
   | Plant_foreign ->
     Logs.debug (fun m -> m "Planting foreign forests");
     let errors = Phases.implant_foreign ~forest in
-    (report ~errors ~and_then:Done, forest)
+    report ~errors ~and_then:Done
   | Run_jobs jobs ->
-    Phases.run_jobs forest jobs;
-    (Done, forest)
+    let () = Phases.run_jobs forest jobs in
+    Done
   | Load_tree path ->
     let doc = Imports.load_tree path in
     let lsp_uri = Tree.Loaded.uri doc in
     let uri = URI.of_lsp_uri ~base:forest.config.url lsp_uri in
     forest.={uri} <- Tree doc;
-    (Parse lsp_uri, forest)
+    Parse lsp_uri
   | Parse uri ->
     Logs.debug (fun m -> m "Reparsing");
     let uri = URI.of_lsp_uri ~base:forest.config.url uri in
-    begin match Option.bind forest.={uri} Tree.to_doc with
-    | Some doc -> begin
-      match Parse.parse_document doc with
-      | Ok code ->
-        forest.={uri} <- Tree code;
-        forest.?{uri} <- [];
-        Imports.fixup ~uri code forest;
-        (Expand uri, forest)
-      | Error parse_error ->
-        let errors = [Error.parse_error parse_error] in
-        forest.?{uri} <- errors;
-        (report ~errors ~and_then:Done, forest)
-    end
-    | None -> (
-      match Imports.resolve_uri_to_code ~forest uri with
-      | Ok code ->
-        Imports.fixup ~uri code forest;
-        forest.={uri} <- Tree code;
-        (Expand uri, forest)
-      | Error errors -> (Report_errors (errors, Expand uri), forest))
-    end
-  | Done -> (Done, forest)
+    Phases.parse forest uri
+  | Done -> Done
 
 let run_until_done a s : State.t =
   let rec go action state =
-    let new_action, new_state = update action state in
+    let new_action = update action state in
     match action with
     | Quit Fail -> exit 1
     | Quit Finished -> exit 0
-    | Done -> new_state
-    | _ -> go new_action new_state
+    | Done -> state
+    | _ -> go new_action state
   in
   go a s
 
@@ -169,44 +99,43 @@ let batch_run ~env ~(config : Config.t) ~config_path ~dev =
     |> plant_assets |> implant_foreign
   in
   let rec go action state =
-    let new_action, new_state = update action state in
+    let new_action = update action state in
     match action with
     | Quit Fail -> exit 1
     | Quit Finished -> exit 0
-    | Done -> new_state
+    | Done -> state
     | Report_errors (errors, _) ->
       assert (List.length errors > 0);
       Logs.debug (fun m -> m "got %d errors" (List.length errors));
       List.iter Error.print errors;
-      if any_fatal errors then go (Quit Fail) new_state
-      else go new_action new_state
-    | _ -> go new_action new_state
+      if any_fatal errors then go (Quit Fail) state else go new_action state
+    | _ -> go new_action state
   in
-  go Load_all_configured_dirs init
+  go Load_configured_dirs init
 
 let language_server ~env ~config =
   let init = State.make ~env ~config ~dev:true () in
   let rec go action state =
-    let new_action, new_state = update action state in
+    let new_action = update action state in
     match action with
     | Quit Fail -> exit 1
     | Quit Finished -> exit 0
-    | Done -> new_state
-    | _ -> go new_action new_state
+    | Done -> state
+    | _ -> go new_action state
   in
-  let _, state = update Plant_assets init in
+  let _ = update Plant_assets init in
   (* TODO: this ought to implant the foreign trees as well *)
-  go Load_all_configured_dirs state
+  go Load_configured_dirs init
 
 let run_with_history a s =
   let history = ref [] in
   let rec go action state =
     history := action :: !history;
     match update action state with
-    | new_action, new_state ->
-      if action = Done then new_state
+    | new_action ->
+      if action = Done then state
       else begin
-        go new_action new_state
+        go new_action state
       end
   in
   let forest = go a s in
@@ -216,14 +145,15 @@ let collect_emitted_errors a s =
   let errors = ref [] in
   let rec go action state =
     match update action state with
-    | new_action, new_state -> (
+    | new_action -> begin
       match action with
-      | Done -> new_state
+      | Done -> state
       | Report_errors (errs, _) -> begin
         errors := errs @ !errors;
-        go new_action new_state
+        go new_action state
       end
-      | _ -> go new_action new_state)
+      | _ -> go new_action state
+    end
   in
   let forest = go a s in
   (forest, List.rev !errors)
@@ -233,5 +163,5 @@ let rec force : Action.t list -> State.t -> State.t =
   match msgs with
   | [] -> state
   | msg :: remaining ->
-    let _discard, new_state = update msg state in
-    force remaining new_state
+    let _discard = update msg state in
+    force remaining state

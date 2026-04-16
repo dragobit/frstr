@@ -23,17 +23,55 @@ let guess_uri (d : Range.t) =
 let load (tree_dir : Eio.Fs.dir_ty Eio.Path.t) =
   Dir_scanner.scan_directory tree_dir |> Seq.map Imports.load_tree
 
-let parse (forest : State.t) =
-  let trees = forest.index |> URI.Tbl.to_seq |> List.of_seq in
-  let@ uri, result =
-    List.partition_map
-    @~
-    let@ uri, tree = List.filter_map @~ trees in
-    match Tree.to_doc tree with
-    | Some document -> Some (uri, Parse.parse_document document)
-    | None -> None
+let load_configured_dirs ~(forest : State.t) =
+  let errors, paths =
+    Eio_util.paths_of_dirs ~env:forest.env forest.config.trees
   in
-  match result with Ok tree -> Right (uri, tree) | Error e -> Left (uri, e)
+  (* Config validation prevents errors from happening at this stage *)
+  assert (List.is_empty errors);
+  let@ tree_dir = List.iter @~ paths in
+  assert (Eio.Path.is_directory tree_dir);
+  let@ tree = Seq.iter @~ load tree_dir in
+  let lsp_uri = Tree.Loaded.uri tree in
+  let uri = URI.of_lsp_uri ~base:forest.config.url lsp_uri in
+  URI.Tbl.replace forest.resolver uri (Lsp.Uri.to_path lsp_uri);
+  forest.={uri} <- Tree tree
+
+let parse (forest : State.t) uri =
+  let open Action in
+  Option.bind forest.={uri} Tree.to_doc
+  |> Option.fold
+       ~some:begin fun tree ->
+         match Parse.parse_document tree with
+         | Ok code ->
+           forest.={uri} <- Tree code;
+           forest.?{uri} <- [];
+           Imports.fixup ~uri code forest;
+           Expand uri
+         | Error parse_error ->
+           let errors = [Error.parse_error parse_error] in
+           forest.?{uri} <- errors;
+           report ~errors ~and_then:Done
+       end
+       ~none:begin match Imports.resolve_uri_to_code ~forest uri with
+       | Ok code ->
+         Imports.fixup ~uri code forest;
+         forest.={uri} <- Tree code;
+         Expand uri
+       | Error errors -> report ~errors ~and_then:(Expand uri)
+       end
+
+let parse_all (forest : State.t) =
+  let@ uri, tree = List.filter_map @~ State.get_all_unparsed ~forest in
+  match Parse.parse_document tree with
+  | Ok tree -> begin
+    forest.={uri} <- Tree tree;
+    forest.?{uri} <- [];
+    None
+  end
+  | Error error ->
+    forest.?{uri} <- [Error.parse_error error];
+    Some (Error.parse_error error)
 
 let reparse (doc : Lsp.Text_document.t) (forest : State.t) =
   Logs.debug (fun m -> m "reparsing");
@@ -105,21 +143,27 @@ let run_jobs (forest : State.t) jobs =
   end
 
 let eval (forest : State.t) =
-  let expanded_trees = State.get_all_expanded ~forest |> List.of_seq in
-  let errors, results =
-    let@ uri, tree = List.partition_map @~ expanded_trees in
+  let (articles, jobs), errors =
+    let open List in
+    Pair.map_fst (split >>> Pair.map concat concat)
+    @@ Pair.map
+         (filter_map (function
+           | None -> None
+           | Some Eval.{articles; jobs} -> Some (articles, jobs)))
+         concat
+    @@ split
+    @@
+    let@ uri, tree = map @~ State.get_all_expanded ~forest in
     let source_path =
       if forest.dev then URI.Tbl.find_opt forest.resolver uri else None
     in
-    right Eval.(eval_tree ~config:forest.config ~source_path ~uri tree)
+    Eval.(eval_tree ~config:forest.config ~source_path ~uri tree)
   in
-  let results, additional_errors =
-    let organize =
-      List.split >>> Pair.map (List.filter_map Fun.id) List.concat
-    in
-    organize results
+  let () =
+    let@ article = List.iter @~ articles in
+    State.plant_resource ~forest T.(Article article)
   in
-  (additional_errors @ List.concat errors, results)
+  (jobs, errors)
 
 let eval_only (uri : URI.t) (forest : State.t) =
   match forest.={uri} with
@@ -136,15 +180,35 @@ let eval_only (uri : URI.t) (forest : State.t) =
       in
       forest.?{uri} <- errors;
       match result with
-      | None -> []
+      | None -> (errors, [])
       | Some {articles; jobs} ->
         let () =
           let@ article = List.iter @~ articles in
           State.plant_resource ~forest (Article article)
         in
-        jobs
+        (errors, jobs)
     end
   end
+
+let plant_assets ~(forest : State.t) =
+  (* TODO: We really only need to plant the assets that are referred to (look
+       for calls to Asset_router.uri_of_asset).*)
+  let errors, paths =
+    Eio_util.paths_of_dirs ~env:forest.env forest.config.assets
+  in
+  (* Config validation prevents errors from happening at this stage *)
+  assert (List.length errors = 0);
+  let paths = Dir_scanner.scan_asset_directories paths in
+  Logs.debug (fun m -> m "planting %i assets" (Seq.length paths));
+  let module EP = Eio.Path in
+  let@ path = Eio.Fiber.List.iter ~max_fibers:20 @~ List.of_seq paths in
+  let content = EP.load path in
+  let source_path = EP.native_exn path in
+  match Asset_router.install ~config:forest.config ~source_path ~content with
+  | Error _ -> failwith "handle asset router install failure"
+  | Ok uri ->
+    Logs.debug (fun m -> m "Installed %s at %a" source_path URI.pp uri);
+    State.plant_resource ~forest (T.Asset {uri; content})
 
 let implant ~(forest : State.t) (foreign : Config.foreign) =
   let* path =

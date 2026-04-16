@@ -106,7 +106,7 @@ let query_handler ~(env : env) ~resource =
         Result.to_option @@ query_parser @@ Uri.pct_decode @@ query)
   in
   let run_query ~forest q =
-    let result, _ = Driver.update (Query q) forest in
+    let result = Driver.update (Query q) forest in
     match result with Query_results vertex_set -> Some vertex_set | _ -> None
   in
   match query with

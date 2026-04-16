@@ -55,7 +55,7 @@ let create_tree ~env ~dest_dir ~prefix ~template ~mode ~(forest : State.t) =
 let complete ~(forest : State.t) prefix : (string * string) List.t =
   let config = forest.config in
   let@ article =
-    List.filter_map @~ List.of_seq @@ State.get_all_articles forest
+    List.filter_map @~ List.of_seq @@ State.get_all_articles ~forest
   in
   let@ uri = Option.bind article.frontmatter.uri in
   let short_uri = URI.display_path_string ~base:config.url uri in
@@ -97,9 +97,7 @@ let json_manifest ~dev ~(forest : State.t) : string =
   |> (fun t -> `List t)
   |> Yojson.Safe.to_string
 
-let outputs_for_article
-    ~(forest : State.t)
-    ~emit_legacy_xml
+let outputs_for_article ~(forest : State.t) ~emit_legacy_xml
     (article : _ T.article) =
   match article.frontmatter.uri with
   | None -> []
@@ -128,8 +126,7 @@ let outputs_for_asset (asset : T.asset) =
   let route = asset.uri in
   [(route, asset.content)]
 
-let outputs_for_json_blob_syndication
-    ~(forest : State.t)
+let outputs_for_json_blob_syndication ~(forest : State.t)
     (syndication : _ T.json_blob_syndication) =
   if URI.host syndication.blob_uri = URI.host forest.config.url then
     let vertices = Forest.run_datalog_query forest.graphs syndication.query in
@@ -145,8 +142,7 @@ let outputs_for_json_blob_syndication
     [(syndication.blob_uri, json_content)]
   else []
 
-let outputs_for_atom_feed_syndication
-    ~(forest : State.t)
+let outputs_for_atom_feed_syndication ~(forest : State.t)
     (syndication : T.atom_feed_syndication) =
   let* atom_nodes =
     Atom_client.render_feed forest ~source_uri:syndication.source_uri
@@ -161,9 +157,7 @@ let outputs_for_syndication ~(forest : State.t) = function
   | T.Atom_feed syndication ->
     outputs_for_atom_feed_syndication ~forest syndication
 
-let outputs_for_resource
-    ~(forest : State.t)
-    ~emit_legacy_xml
+let outputs_for_resource ~(forest : State.t) ~emit_legacy_xml
     (evaluated : Tree.evaluated) =
   if not evaluated.route_locally then ok []
   else
@@ -178,7 +172,7 @@ let uri_to_local_path ~(forest : State.t) uri =
 
 let render_forest ~dev ~emit_legacy_xml ~(forest : State.t) : unit =
   let cwd = Eio.Stdenv.cwd forest.env in
-  let all_resources = forest |> State.get_all_evaluated in
+  let all_resources = State.get_all_evaluated ~forest in
   Logs.debug (fun m -> m "Rendering %i resources" (Seq.length all_resources));
   begin
     let json_string = json_manifest ~dev ~forest in

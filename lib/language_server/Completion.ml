@@ -280,7 +280,7 @@ let syntax_completions =
      L.CompletionItem.create ~insertText ~label ()
 
 let addr_completions ~(forest : State.t) : L.CompletionItem.t list =
-  let articles = List.of_seq @@ State.get_all_articles forest in
+  let articles = List.of_seq @@ State.get_all_articles ~forest in
   let@ article = List.filter_map @~ articles in
   let frontmatter = article.frontmatter in
   let@ _ = Option.bind frontmatter.title in

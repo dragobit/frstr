@@ -64,7 +64,7 @@ let main ~env () =
   in
   let dev = true in
   let forest = Driver.batch_run ~env ~dev ~config ~config_path:"forest.toml" in
-  let articles = List.of_seq @@ State.get_all_articles forest in
+  let articles = List.of_seq @@ State.get_all_articles ~forest in
   let index = Index.create articles in
   let size = Obj.reachable_words @@ Obj.repr index in
   Format.printf "index size: %i@." size;

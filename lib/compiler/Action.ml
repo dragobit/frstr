@@ -14,7 +14,7 @@ type t =
   | Plant_assets
   | Plant_foreign
   | Done
-  | Load_all_configured_dirs
+  | Load_configured_dirs
   | Parse_all
   | Expand_all
   | Eval_all

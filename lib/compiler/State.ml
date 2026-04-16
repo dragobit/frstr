@@ -22,7 +22,7 @@ type t = {
   index: Tree.t URI.Tbl.t;
   diagnostics: Error.t list URI.Tbl.t;
   graphs: (module Forest_graphs.S);
-  import_graph: Forest_graph.t;
+  mutable import_graph: Forest_graph.t;
   dependency_cache: Cache.t;
   resolver: string URI.Tbl.t;
   search_index: Forester_search.Index.t;
@@ -102,7 +102,10 @@ let find_opt state uri = URI.Tbl.find_opt state.index uri
 let to_seq state = URI.Tbl.to_seq state.index
 
 let get_all_unparsed ~forest =
-  forest.index |> URI.Tbl.to_seq_values |> Seq.filter is_unparsed
+  forest.index |> URI.Tbl.to_seq
+  |> Seq.filter_map (fun (uri, tree) ->
+      match Tree.to_doc tree with Some doc -> Some (uri, doc) | _ -> None)
+  |> List.of_seq
 
 let get_all_code ~forest =
   forest.index |> URI.Tbl.to_seq
@@ -118,18 +121,18 @@ let get_all_expanded ~forest =
   forest.index |> URI.Tbl.to_seq
   |> Seq.filter_map (fun (uri, tree) ->
       match to_syn tree with None -> None | Some tree -> Some (uri, tree))
+  |> List.of_seq
 
 let get_all_unevaluated ~forest =
   forest.index |> URI.Tbl.to_seq
   |> Seq.filter_map (fun (uri, tree) ->
       if is_unevaluated tree then Some (uri, tree) else None)
 
-let get_all_articles : t -> T.content T.article Seq.t =
- fun state -> state.index |> URI.Tbl.to_seq_values |> Seq.filter_map to_article
+let get_all_articles ~forest =
+  forest.index |> URI.Tbl.to_seq_values |> Seq.filter_map to_article
 
-let get_all_evaluated : t -> evaluated Seq.t =
- fun state ->
-  state.index |> URI.Tbl.to_seq_values |> Seq.filter_map to_evaluated
+let get_all_evaluated ~forest =
+  forest.index |> URI.Tbl.to_seq_values |> Seq.filter_map to_evaluated
 
 let get_all_resources : t -> T.content T.resource Seq.t =
  fun state -> state.index |> URI.Tbl.to_seq_values |> Seq.filter_map to_resource

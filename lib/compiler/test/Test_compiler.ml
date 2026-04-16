@@ -32,12 +32,12 @@ let test_batch_run ~env () =
     let@ path = with_test_forest ~raw_trees ~env ~config in
     Sys.chdir (Eio.Path.native_exn path);
     let forest = State.make ~env ~config ~dev:false () in
-    Driver.run_with_history Load_all_configured_dirs forest
+    Driver.run_with_history Load_configured_dirs forest
   in
   Alcotest.(check @@ list action)
     "all actions have run"
     [
-      Load_all_configured_dirs;
+      Load_configured_dirs;
       Parse_all;
       Build_import_graph;
       Expand_all;
@@ -48,7 +48,7 @@ let test_batch_run ~env () =
     history;
   Alcotest.(check @@ int)
     "no tree is unparsed" 0
-    (Seq.length (State.get_all_unparsed ~forest));
+    (List.length (State.get_all_unparsed ~forest));
   Alcotest.(check @@ int)
     "no tree is unexpanded" 0
     (Seq.length (State.get_all_unexpanded ~forest));
@@ -57,7 +57,7 @@ let test_batch_run ~env () =
     (Seq.length (State.get_all_unevaluated ~forest));
   Alcotest.(check @@ int)
     "has correct number of articles" 8
-    (Seq.length (State.get_all_articles forest))
+    (Seq.length (State.get_all_articles ~forest))
 
 let test_includes_paths ~env () =
   let config = Config.default () in
@@ -65,7 +65,7 @@ let test_includes_paths ~env () =
       Sys.chdir (Eio.Path.native_exn path);
       let forest, history =
         State.make ~env ~config ~dev:true ()
-        |> Driver.run_with_history Load_all_configured_dirs
+        |> Driver.run_with_history Load_configured_dirs
       in
       Alcotest.(check int)
         "number of parsed trees" 8
@@ -76,7 +76,7 @@ let test_includes_paths ~env () =
       Alcotest.(check @@ list action)
         "evaluation succeeded"
         [
-          Load_all_configured_dirs;
+          Load_configured_dirs;
           Parse_all;
           Build_import_graph;
           Expand_all;
@@ -105,7 +105,7 @@ let test_reparsing ~env () =
       m "In temp dir %s" (Unix.realpath @@ Eio.Path.native_exn tmp_path));
   let forest =
     State.make ~env ~config ~dev:false ()
-    |> Driver.run_until_done Load_all_configured_dirs
+    |> Driver.run_until_done Load_configured_dirs
   in
   let reparse_addr = "t8.tree" in
   let reparse_uri = URI.path_to_uri ~base:config.url reparse_addr in
