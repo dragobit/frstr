@@ -46,11 +46,6 @@ type env = {
   xmlns: Xmlns.t;
 }
 
-let range ~env =
-  let@ uri = Option.bind env.uri in
-  let@ path = Option.map @~ URI.Tbl.find_opt env.forest.resolver uri in
-  Range.initial (`File path)
-
 let render_xml_qname qname =
   match qname.prefix with
   | "" -> qname.uname

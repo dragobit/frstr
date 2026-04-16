@@ -12,21 +12,19 @@ open struct
   include Base
 end
 
+type source = [`File of string]
+
 type exports = (R.P.data, Grace.Range.t option) Trie.t
 
 type loaded = Lsp.Text_document.t
 type parsed = Code.t
-
-type expanded = {nodes: Syn.t; code: Code.t; units: exports [@opaque]}
-[@@deriving show]
-
+type expanded = {nodes: Syn.t; code: Code.t; units: exports}
 type evaluated = {
   resource: T.content T.resource;
   route_locally: bool;
   include_in_manifest: bool;
   expanded: expanded option;
 }
-[@@deriving show]
 
 type 'a tag =
   | Loaded : loaded tag
@@ -34,12 +32,58 @@ type 'a tag =
   | Expanded : expanded tag
   | Evaluated : evaluated tag
 
-type 'a tree = {phase: 'a tag; tree: 'a; source: Grace.Source.t option}
+type 'a tree = {phase: 'a tag; tree: 'a; source: source option}
+
+module Loaded = struct
+  type t = loaded tree
+  let create : ?source:source -> loaded -> t =
+   fun ?source tree -> {tree; phase = Loaded; source}
+  let source {source; _} = source
+  let uri {tree; _} = Lsp.Text_document.documentUri tree
+end
+
+module Parsed = struct
+  type t = parsed tree
+  let create : ?source:source -> parsed -> t =
+   fun ?source tree -> {tree; phase = Parsed; source}
+  let source {source; _} = source
+end
+
+module Expanded = struct
+  type t = expanded tree
+  let create : ?source:source -> expanded -> t =
+   fun ?source tree -> {tree; phase = Expanded; source}
+  let source {source; _} = source
+  let nodes {tree = {nodes; _}; _} = nodes
+end
+
+module Evaluated = struct
+  type t = evaluated tree
+  let create ~route_locally ~include_in_manifest ?expanded ?source
+      (resource : _ T.resource) =
+    let tree = {resource; route_locally; include_in_manifest; expanded} in
+    {tree; phase = Evaluated; source}
+
+  let source {source; _} = source
+end
 
 type t = Tree : 'a tree -> t
 
-let source : t -> Grace.Source.t option = function
-  | Tree {phase; tree; source} -> source
+type phase = Phase : 'a tag -> phase
+
+let source : t -> _ option = function
+  | Tree {source; _} -> begin
+    match source with Some s -> Some s | _ -> None
+  end
+
+let phase : type a. a tree -> phase = function
+  | {phase; _} -> begin
+    match phase with
+    | Loaded -> Phase Loaded
+    | Parsed -> Phase Parsed
+    | Expanded -> Phase Expanded
+    | Evaluated -> Phase Evaluated
+  end
 
 let equal_phases =
  fun (Tree {phase = phase1; _}) (Tree {phase = phase2; _}) ->
@@ -50,35 +94,44 @@ let equal_phases =
   | Evaluated, Evaluated -> true
   | _ -> false
 
-let lsp_uri : loaded tree -> Lsp.Uri.t = function
-  | {phase; tree; source} -> Lsp.Text_document.documentUri tree
-
-let to_doc : t -> loaded option = function
-  | Tree {phase; tree; source} -> begin
+let lsp_uri : t -> Lsp.Uri.t option = function
+  | Tree {tree; phase; source} -> begin
     match phase with
-    | Loaded -> Some tree
-    | Parsed -> None
-    | Expanded -> None
-    | Evaluated -> None
+    | Loaded -> Some (Lsp.Text_document.documentUri tree)
+    | Parsed | Expanded | Evaluated -> begin
+      match source with
+      | None -> None
+      | Some (`File string) -> Some (Lsp.Uri.of_string string)
+    end
   end
 
-let of_code : source:Grace.Source.t -> Code.t -> Code.t tree =
- fun ~source nodes -> {phase = Parsed; tree = nodes; source = Some source}
+let to_doc : t -> loaded option = function
+  | Tree {phase; tree; _} -> begin
+    match phase with Loaded -> Some tree | _ -> None
+  end
 
-let of_doc : Lsp.Text_document.t -> loaded tree =
+let of_code : path:string -> Code.t -> t =
+ fun ~path nodes ->
+  Tree {phase = Parsed; tree = nodes; source = Some (`File path)}
+
+let of_doc : Lsp.Text_document.t -> t =
  fun doc ->
   let uri = Lsp.Text_document.documentUri doc in
   let path = Lsp.Uri.to_path uri in
-  {phase = Loaded; tree = doc; source = Some (`File path)}
+  Tree {phase = Loaded; tree = doc; source = Some (`File path)}
 
-let of_syn ~source syn = {phase = Expanded; tree = syn; source}
-let of_resource ~source resource = {phase = Evaluated; tree = resource; source}
+let of_syn ~source syn = Tree {phase = Expanded; tree = syn; source}
 
-let show_phase = function
-  | Loaded -> "loaded"
-  | Parsed -> "parsed"
-  | Expanded -> "expanded"
-  | Evaluated -> "evaluated"
+let syn = function {tree; _} -> tree.nodes
+
+let get_syn = function
+  | Tree {phase = Expanded; tree; _} -> Some (tree.nodes : Syn.t)
+  | Tree {phase = Evaluated; tree; _} -> begin
+    match tree.expanded with
+    | Some expanded -> Some expanded.nodes
+    | None -> None
+  end
+  | _ -> None
 
 let to_resource : t -> T.content T.resource option = function
   | Tree {phase; tree; _} -> begin
@@ -87,6 +140,14 @@ let to_resource : t -> T.content T.resource option = function
     | Parsed -> None
     | Expanded -> None
     | Evaluated -> Some tree.resource
+  end
+
+let to_expanded : t -> expanded option = function
+  | Tree {phase; tree; _} -> begin
+    match phase with
+    | Expanded -> Some (tree : expanded)
+    | Evaluated -> tree.expanded
+    | _ -> None
   end
 
 let to_evaluated : t -> evaluated option = function
@@ -153,22 +214,24 @@ let get_units : t -> exports option = function
       match tree.expanded with Some {units; _} -> Some units | None -> None
     end)
 
-let is_unparsed = function
-  | Tree {phase; _} -> begin match phase with Loaded -> true | _ -> false end
+let is_parsed = function
+  | Tree {phase; _} -> begin match phase with Loaded -> false | _ -> true end
 
-let is_parsed tree = not @@ is_unparsed tree
+let is_unparsed = is_parsed >>> not
 
-let is_unexpanded = function
+let is_expanded = function
   | Tree {phase; _} -> begin
-    match phase with Loaded | Parsed -> true | Expanded | Evaluated -> false
+    match phase with Loaded | Parsed -> false | Expanded | Evaluated -> true
   end
 
-let is_expanded tree = not @@ is_unexpanded tree
+let is_unexpanded = is_expanded >>> not
 
-let is_unevaluated = function
+let is_evaluated = function
   | Tree {phase; _} -> begin
-    match phase with Loaded | Parsed | Expanded -> true | Evaluated -> false
+    match phase with Loaded | Parsed | Expanded -> false | Evaluated -> true
   end
+
+let is_unevaluated = is_evaluated >>> not
 
 let is_asset : t -> bool = function
   | Tree {phase; tree; _} -> begin

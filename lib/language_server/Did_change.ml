@@ -23,7 +23,7 @@ let compute (params : L.DidChangeTextDocumentParams.t) =
   | None -> assert false
   | Some doc ->
     let updated =
-      Tree.of_doc
+      Tree.Loaded.create
       @@ Lsp.Text_document.apply_content_changes doc params.contentChanges
     in
     forest.={uri} <- Tree updated;

@@ -1088,7 +1088,8 @@ let expand_tree_inner ~forest (code : Tree.(parsed tree)) : Tree.(expanded tree)
   let nodes = expand_eff ~forest Tree.(nodes code) in
   let units = Sc.get_export () in
   let tree : Tree.expanded = {nodes; code = Tree.nodes code; units} in
-  Tree.{tree; source = code.source; phase = Expanded}
+  let source = Tree.Parsed.source code in
+  Tree.Expanded.create ?source tree
 
 let expand_tree ~(forest : State.t) (code : Tree.(parsed tree)) :
     Tree.(expanded tree) * Error.t list =

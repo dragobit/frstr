@@ -30,7 +30,7 @@ let load_tree path : Tree.(loaded tree) =
           {languageId = "forester"; text = content; uri; version = 1};
       }
   in
-  {phase = Loaded; tree = doc; source = Some (`File path_str)}
+  Tree.Loaded.create ~source:(`File path_str) doc
 
 (* Only add edge if both vertices are already present*)
 let add_edge g v w =

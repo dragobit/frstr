@@ -32,7 +32,7 @@ let update (action : Action.t) (forest : State.t) =
       let@ tree_dir = List.iter @~ paths in
       assert (Eio.Path.is_directory tree_dir);
       let@ tree = Seq.iter @~ Phases.load tree_dir in
-      let lsp_uri = Tree.lsp_uri tree in
+      let lsp_uri = Tree.Loaded.uri tree in
       let uri = URI.of_lsp_uri ~base:forest.config.url lsp_uri in
       URI.Tbl.replace forest.resolver uri (Lsp.Uri.to_path lsp_uri);
       forest.={uri} <- Tree tree
@@ -117,7 +117,7 @@ let update (action : Action.t) (forest : State.t) =
     (Done, forest)
   | Load_tree path ->
     let doc = Imports.load_tree path in
-    let lsp_uri = Tree.lsp_uri doc in
+    let lsp_uri = Tree.Loaded.uri doc in
     let uri = URI.of_lsp_uri ~base:forest.config.url lsp_uri in
     forest.={uri} <- Tree doc;
     (Parse lsp_uri, forest)

@@ -58,10 +58,7 @@ let parse_document doc : (Tree.(parsed tree), _) result =
   let lexbuf = Lexing.from_string text in
   lexbuf.lex_curr_p <- {lexbuf.lex_curr_p with pos_fname = path};
   parse (`String {content = text; name = Some path}) lexbuf
-  |> Result.map (fun nodes ->
-      let source = `File path in
-      (*let identity = URI (URI_scheme.path_to_uri ~base:config.url path) *)
-      Tree.of_code ~source nodes)
+  |> Result.map (Tree.Parsed.create ~source:(`File path))
 
 let parse_file filename =
   let ch = open_in filename in

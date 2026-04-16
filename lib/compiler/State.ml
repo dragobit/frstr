@@ -76,9 +76,7 @@ module Syntax = struct
     | None -> URI.Tbl.replace state.index uri tree
     | Some existing ->
       if
-        Option.(compare Grace.Source.compare)
-          (Tree.source tree) (Tree.source existing)
-        = 0
+        (Option.compare compare) (Tree.source tree) (Tree.source existing) = 0
         && Tree.(equal_phases tree existing)
       then
         let () = state.?{uri} <- [Error.duplicate_tree ~uri] in
@@ -90,28 +88,9 @@ module Syntax = struct
   let ( ./{} ) state uri =
     Option.bind (URI.Tbl.find_opt state.index uri) Tree.get_units
 
-  (*
-  (* updating units*)
-  let ( ./{}<- ) state uri units : _ result =
-    match URI.Tbl.find_opt state.index uri with
-    | None ->
-      error
-      @@ Diagnostic.createf Error ~code:`Internal_error
-           "Updating units: %a not found" URI.pp uri
-    | Some (Document _) | Some (Parsed _) ->
-      error
-      @@ Diagnostic.createf Error ~code:`Internal_error
-           "%a has not been expanded yet" URI.pp uri
-    | Some (Expanded expanded) ->
-      ok @@ URI.Tbl.replace state.index uri (Expanded {expanded with units})
-    | Some (Resource _) -> Ok ()
-    *)
-
   (* @ for article/resource *)
   let ( .@{} ) state uri =
-    match URI.Tbl.find_opt state.index uri with
-    | Some (Tree {phase = Evaluated; tree; _}) -> Some tree.resource
-    | _ -> None
+    Option.bind (URI.Tbl.find_opt state.index uri) Tree.to_resource
 end
 
 open Syntax
@@ -296,30 +275,18 @@ let plant_resource :
     let@ wrong_variant = List.iter @~ wrong_variants_for_uri uri in
     URI.Tbl.add forest.suggestions wrong_variant uri
   end;
-  match forest.={uri} with
-  | None ->
-    forest.={uri} <-
-      Tree
-        {
-          phase = Evaluated;
-          tree = {resource; route_locally; include_in_manifest; expanded = None};
-          source = None;
-        }
-  | Some (Tree {phase; tree; source}) -> begin
-    match phase with
-    | Expanded ->
-      forest.={uri} <-
-        Tree
-          {
-            phase = Evaluated;
-            tree =
-              {
-                resource;
-                route_locally;
-                include_in_manifest;
-                expanded = Some tree;
-              };
-            source;
-          }
-    | Loaded | Evaluated | Parsed -> assert false
-  end
+  let tree =
+    Option.fold forest.={uri}
+      ~some:begin fun tree ->
+        let expanded = Tree.to_expanded tree in
+        let source = Tree.source tree in
+        Tree.Evaluated.create ?source ~route_locally ~include_in_manifest
+          ?expanded resource
+      end
+      ~none:begin
+        let source = (* TODO: *) None in
+        Tree.Evaluated.create ?source ~route_locally ~include_in_manifest
+          resource
+      end
+  in
+  forest.={uri} <- Tree tree

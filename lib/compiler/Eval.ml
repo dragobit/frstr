@@ -796,13 +796,19 @@ let eval_tree :
     source_path:string option ->
     Tree.(expanded tree) ->
     eval_result option * Error.t list =
- fun ~config ~uri ~source_path {tree = {nodes; _}; source; _} ->
+ fun ~config ~uri ~source_path tree ->
   let res = ref None in
   let errors =
     let@ () = Error.collect in
     let fm = T.default_frontmatter ~uri ?source_path () in
     let env = initial_eval_env config (ref fm) in
-    let range = Option.map Range.(fun source -> total ~source) source in
+    let source = Tree.Expanded.source tree in
+    let nodes = Tree.Expanded.nodes tree in
+    let range =
+      Option.map
+        Range.(fun source -> total ~source)
+        (source :> Grace.Source.t option)
+    in
     match eval_tree_inner ~range ~env ~uri nodes with
     | Error error -> Error.yield_eval_error error
     | Ok main ->

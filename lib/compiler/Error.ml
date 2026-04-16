@@ -24,14 +24,6 @@ type t =
 
 and latex_error = {range: Grace.Range.t; msg: string}
 
-(* There are only a couple of situations I can think of where it makes sense to
-   have this error without a range:
-     - In the server, if the user enters a nonexistent link via the url bar.
-     - The case of a typo should actually be covered by the Broken_link error.
-     - ... any others? 
-  *)
-and resource_not_found = {uri: URI.t; range: Range.t option}
-
 and unlinked_attribution_warning = {
   role: T.attribution_role;
   range: Range.t option;
@@ -171,12 +163,6 @@ let render_eval_error Eval_error.{error; range} =
 let render_parse_error Parse.{range; msg} =
   let labels = [empty_label ~range] in
   Diagnostic.createf Error ~code:`Parse_error ~labels "%s" msg
-
-let render_resource_not_found ({range; _} : resource_not_found) =
-  let labels =
-    Option.fold ~none:[] ~some:(fun range -> [empty_label ~range]) range
-  in
-  Diagnostic.createf ~labels Error ""
 
 let render_io_error _ = Diagnostic.createf Error "io_error"
 
