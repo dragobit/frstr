@@ -85,8 +85,8 @@ let update (action : Action.t) (forest : State.t) =
     in
     (report ~errors ~and_then:(Run_jobs jobs), forest)
   | Eval uri -> begin
-    Phases.eval_only uri forest;
-    (Done, forest)
+    let jobs = Phases.eval_only uri forest in
+    (Run_jobs jobs, forest)
   end
   | Plant_assets ->
     (* TODO: We really only need to plant the assets that are referred to (look

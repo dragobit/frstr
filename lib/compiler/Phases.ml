@@ -127,18 +127,23 @@ let eval_only (uri : URI.t) (forest : State.t) =
   | Some (Tree ({phase; _} as t)) -> begin
     match phase with
     | Loaded | Parsed | Evaluated -> assert false
-    | Expanded ->
+    | Expanded -> begin
       let source_path =
         if forest.dev then URI.Tbl.find_opt forest.resolver uri else None
       in
-      (* TODO: run jobs. *)
       let result, errors =
         Eval.eval_tree ~config:forest.config ~source_path ~uri t
       in
       forest.?{uri} <- errors;
-      let@ {articles; _} = Option.iter @~ result in
-      let@ article = List.iter @~ articles in
-      State.plant_resource ~forest (Article article)
+      match result with
+      | None -> []
+      | Some {articles; jobs} ->
+        let () =
+          let@ article = List.iter @~ articles in
+          State.plant_resource ~forest (Article article)
+        in
+        jobs
+    end
   end
 
 let implant ~(forest : State.t) (foreign : Config.foreign) =
