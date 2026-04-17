@@ -5,7 +5,6 @@
  *)
 
 open Forester_core
-open Forester_parser
 open State.Syntax
 open Action
 
