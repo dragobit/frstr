@@ -1085,9 +1085,9 @@ let initial_visible_trie : (Syn.resolver_data, Range.t option) Trie.t =
 let expand_tree_inner ~forest (code : Tree.(parsed tree)) : Tree.(expanded tree)
     =
   let@ () = Sc.section [] in
-  let nodes = expand_eff ~forest Tree.(nodes code) in
+  let nodes = expand_eff ~forest Tree.Parsed.(nodes code) in
   let units = Sc.get_export () in
-  let tree : Tree.expanded = {nodes; code = Tree.nodes code; units} in
+  let tree : Tree.expanded = {nodes; code = Tree.Parsed.nodes code; units} in
   let source = Tree.Parsed.source code in
   Tree.Expanded.create ?source tree
 

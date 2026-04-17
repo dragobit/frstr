@@ -54,10 +54,7 @@ let create_tree ~env ~dest_dir ~prefix ~template ~mode ~(forest : State.t) =
 
 let complete ~(forest : State.t) prefix : (string * string) List.t =
   let config = forest.config in
-  let@ article =
-    List.filter_map @~ List.of_seq @@ State.get_all_articles ~forest
-  in
-  let@ uri = Option.bind article.frontmatter.uri in
+  let@ uri, article = List.filter_map @~ State.get_all_articles ~forest in
   let short_uri = URI.display_path_string ~base:config.url uri in
   let@ title = Option.bind article.frontmatter.title in
   let title = Plain_text_client.string_of_content ~forest title in
@@ -88,8 +85,8 @@ let json_manifest ~dev ~(forest : State.t) : string =
   let render = Json_manifest_client.render_tree ~forest in
   let articles =
     let@ tree = Seq.filter_map @~ Forest.to_seq_values forest.index in
-    let@ evaluated = Option.bind @@ Tree.to_evaluated tree in
-    if evaluated.include_in_manifest then Tree.to_article tree else None
+    let@ evaluated = Option.bind @@ Tree.evaluated tree in
+    if evaluated.include_in_manifest then Tree.article tree else None
   in
   articles |> List.of_seq
   |> List.sort (Forest_util.compare_article ~forest)
@@ -134,7 +131,7 @@ let outputs_for_json_blob_syndication ~(forest : State.t)
       let@ vertex = List.filter_map @~ Vertex_set.elements vertices in
       match vertex with
       | Content_vertex _ -> None
-      | Uri_vertex uri -> State.get_resource forest uri
+      | Uri_vertex uri -> State.get_resource ~forest uri
     in
     let json_content =
       Repr.to_json_string ~minify:true (T.forest_t T.content_t) resources
@@ -173,7 +170,7 @@ let uri_to_local_path ~(forest : State.t) uri =
 let render_forest ~dev ~emit_legacy_xml ~(forest : State.t) : unit =
   let cwd = Eio.Stdenv.cwd forest.env in
   let all_resources = State.get_all_evaluated ~forest in
-  Logs.debug (fun m -> m "Rendering %i resources" (Seq.length all_resources));
+  Logs.debug (fun m -> m "Rendering %i resources" (List.length all_resources));
   begin
     let json_string = json_manifest ~dev ~forest in
     let json_path = EP.(output_path ~cwd ~forest / "forest.json") in
@@ -188,9 +185,9 @@ let render_forest ~dev ~emit_legacy_xml ~(forest : State.t) : unit =
            ~path:(uri_to_local_path ~forest forest.config.home)
     in
     let errors, jobs =
-      all_resources |> List.of_seq
-      |> Eio.Fiber.List.map ~max_fibers:40
-           (outputs_for_resource ~forest ~emit_legacy_xml)
+      all_resources
+      |> Eio.Fiber.List.map ~max_fibers:40 (fun (_, tree) ->
+          outputs_for_resource ~forest ~emit_legacy_xml tree)
       |> List.partition_map (function Ok v -> Right v | Error e -> Left e)
     in
     (errors, List.cons [(home_route, home_content)] jobs)

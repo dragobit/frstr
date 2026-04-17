@@ -51,13 +51,13 @@ let test_batch_run ~env () =
     (List.length (State.get_all_unparsed ~forest));
   Alcotest.(check @@ int)
     "no tree is unexpanded" 0
-    (Seq.length (State.get_all_unexpanded ~forest));
+    (List.length (State.get_all_unexpanded ~forest));
   Alcotest.(check @@ int)
     "no tree is unevaluated" 0
-    (Seq.length (State.get_all_unevaluated ~forest));
+    (List.length (State.get_all_unevaluated ~forest));
   Alcotest.(check @@ int)
     "has correct number of articles" 8
-    (Seq.length (State.get_all_articles ~forest))
+    (List.length (State.get_all_articles ~forest))
 
 let test_includes_paths ~env () =
   let config = Config.default () in

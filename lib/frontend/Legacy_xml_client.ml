@@ -29,7 +29,7 @@ let route (forest : State.t) uri : URI.t =
   match forest.={uri} with
   | None -> uri
   | Some tree -> begin
-    match Tree.to_evaluated tree with
+    match Tree.evaluated tree with
     | Some evaluated when evaluated.route_locally ->
       let path = "" :: local_path_components forest.config uri in
       URI.make ~path ()

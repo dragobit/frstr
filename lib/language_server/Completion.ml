@@ -125,9 +125,9 @@ let completion_types (t : Tree.t) ~position =
       date_completion;
     ]
   in
-  let code_opt = Tree.to_code t in
-  let syn_opt = Tree.to_syn t in
-  let doc_opt = Tree.to_doc t in
+  let code_opt = Tree.code t in
+  let syn_opt = Tree.syn t in
+  let doc_opt = Tree.document t in
   let text_context = Option.bind doc_opt @@ Analysis.word_before ~position in
   Logs.debug (fun m ->
       m "Text_context: %a" Format.(pp_print_option pp_print_string) text_context);
@@ -137,7 +137,7 @@ let completion_types (t : Tree.t) ~position =
       Option.bind @@ Analysis.enclosing_group_start ~enclosing_group ~position t
     in
     let@ code = Option.bind code_opt in
-    Analysis.parent_or_prev_at_code ~position @@ Tree.nodes code
+    Analysis.parent_or_prev_at_code ~position @@ Tree.Parsed.nodes code
   in
   let syn_context =
     let enclosing_group = Analysis.get_enclosing_syn_group in
@@ -280,8 +280,7 @@ let syntax_completions =
      L.CompletionItem.create ~insertText ~label ()
 
 let addr_completions ~(forest : State.t) : L.CompletionItem.t list =
-  let articles = List.of_seq @@ State.get_all_articles ~forest in
-  let@ article = List.filter_map @~ articles in
+  let@ uri, article = List.filter_map @~ State.get_all_articles ~forest in
   let frontmatter = article.frontmatter in
   let@ _ = Option.bind frontmatter.title in
   let title = State.get_expanded_title frontmatter forest in
@@ -340,7 +339,7 @@ let compute
   let base = config.url in
   let uri = URI.of_lsp_uri ~base uri in
   let* tree = forest.={uri} in
-  let* code = Tree.to_code tree in
+  let* code = Tree.code tree in
   let completion_types = completion_types ~position tree in
   let items =
     let@ completion = List.concat_map @~ S.to_list completion_types in
@@ -348,7 +347,7 @@ let compute
     | Addrs -> addr_completions ~forest
     | New_addr -> new_addr_completions ~forest
     | Assets -> asset_completions ~config
-    | Visible -> visible_completions ~forest ~position @@ Tree.nodes code
+    | Visible -> visible_completions ~forest ~position @@ Tree.Parsed.nodes code
     | Date -> date_completions ()
   in
   Logs.debug (fun m -> m "items: %d" (List.length items));

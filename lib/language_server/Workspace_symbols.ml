@@ -100,7 +100,7 @@ let compute (params : L.WorkspaceSymbolParams.t) : _ =
   @@
   let@ uri, item = List.concat_map @~ List.of_seq @@ State.to_seq forest in
   let@ {frontmatter; _} =
-    List.concat_map @~ Option.to_list (Tree.to_article item)
+    List.concat_map @~ Option.to_list (Tree.article item)
   in
   let title = render @@ State.get_expanded_title frontmatter forest in
   let@ () =

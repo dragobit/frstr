@@ -19,7 +19,7 @@ let compute (params : L.DidChangeTextDocumentParams.t) =
   let lsp_uri = params.textDocument.uri in
   let uri = URI.of_lsp_uri ~base:forest.config.url lsp_uri in
   let@ tree = Option.iter @~ forest.={uri} in
-  match Tree.to_doc tree with
+  match Tree.document tree with
   | None -> assert false
   | Some doc ->
     let updated =

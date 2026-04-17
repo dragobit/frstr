@@ -25,10 +25,10 @@ let compute (params : L.DocumentLinkParams.t) =
   let Lsp_state.{forest; _} = Lsp_state.get () in
   let links =
     let uri = URI.of_lsp_uri ~base:config.url params.textDocument.uri in
-    match Option.bind forest.={uri} Tree.to_code with
+    match Option.bind forest.={uri} Tree.code with
     | None -> []
     | Some tree -> (
-      let@ Range.{range; value} = List.filter_map @~ Tree.nodes tree in
+      let@ Range.{range; value} = List.filter_map @~ Tree.Parsed.nodes tree in
       match value with
       | Code.Group (Squares, [{value = Text addr; _}])
       | Code.Group (Parens, [{value = Text addr; _}])

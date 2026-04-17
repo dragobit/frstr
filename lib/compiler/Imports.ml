@@ -50,17 +50,19 @@ let resolve_uri_to_code ~(forest : State.t) (uri : URI.t) :
      result in some errors.*)
   assert (List.is_empty errors);
   match Forest.find_opt forest.index uri with
-  | Some tree -> begin
-    match Tree.to_code tree with None -> assert false | Some code -> ok code
-  end
-  | None -> begin
-    match URI.Tbl.find_opt forest.resolver uri with
+  | Some tree ->
+    begin match Tree.code tree with
+    | None -> assert false
+    | Some code -> ok code
+    end
+  | None ->
+    begin match URI.Tbl.find_opt forest.resolver uri with
     | Some path ->
       let doc = load_tree Eio.Path.(forest.env#fs / path) in
       Result.map_error (Error.parse_error >>> List.singleton)
       @@ Parse.parse_document doc.tree
-    | None -> begin
-      match Dir_scanner.find_tree dirs uri with
+    | None ->
+      begin match Dir_scanner.find_tree dirs uri with
       | Some path ->
         let native = Eio.Path.native_exn path in
         URI.Tbl.add forest.resolver uri native;
@@ -68,8 +70,8 @@ let resolve_uri_to_code ~(forest : State.t) (uri : URI.t) :
         Result.map_error (Error.parse_error >>> List.singleton)
         @@ Parse.parse_document doc.tree
       | None -> assert false
+      end
     end
-  end
 
 let rec analyse_tree ~env ~uri code =
   let@ root = Option.iter @~ uri in
@@ -88,11 +90,12 @@ and analyse_node ~env ~root (node : Code.node Range.located) : unit =
     let target = T.Uri_vertex root in
     Forest_graph.add_vertex env.graph dependency;
     assert (Result.is_ok @@ add_edge env.graph dependency target);
-    if env.follow then begin
-      match resolve_uri_to_code ~forest:env.forest dep_uri with
-      | Ok code -> analyse_tree ~env ~uri:(Some dep_uri) Tree.(nodes code)
+    if env.follow then
+      begin match resolve_uri_to_code ~forest:env.forest dep_uri with
+      | Ok code ->
+        analyse_tree ~env ~uri:(Some dep_uri) Tree.Parsed.(nodes code)
       | Error error -> env.errors <- List.append error env.errors
-    end
+      end
   | Subtree (addr, nodes) ->
     let uri = Option.map (URI.named_uri ~base:config.url) addr in
     analyse_tree ~env ~uri nodes
@@ -145,7 +148,7 @@ let fixup ~uri (tree : Tree.(parsed tree)) (forest : State.t) =
   let new_deps =
     let env = {forest; follow = false; graph; errors = []} in
     begin
-      analyse_tree ~env ~uri:(Some uri) Tree.(nodes tree);
+      analyse_tree ~env ~uri:(Some uri) Tree.Parsed.(nodes tree);
       Vertex_set.of_list
       @@ Forest_graph.immediate_dependencies env.graph this_vertex
     end
@@ -182,5 +185,6 @@ let build forest =
     {forest; follow = false; graph = Forest_graph.create (); errors = []}
   in
   State.get_all_code ~forest:env.forest
-  |> Seq.iter (fun (uri, code) -> analyse_tree ~uri:(Some uri) ~env code);
+  |> List.iter (fun (uri, code) ->
+      analyse_tree ~uri:(Some uri) ~env Tree.Parsed.(nodes code));
   (env.errors, env.graph)

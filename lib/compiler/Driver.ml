@@ -39,7 +39,7 @@ let update (action : Action.t) (forest : State.t) =
     report ~errors ~and_then:Eval_all
   | Expand uri -> begin
     Option.fold forest.={uri} ~none:(assert false) ~some:begin fun tree ->
-      match Tree.to_code tree with
+      match Tree.code tree with
       | None -> assert false
       | Some code ->
         let result, errors = Phases.expand forest code in

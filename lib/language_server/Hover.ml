@@ -26,14 +26,9 @@ let compute ({position; textDocument; _} : L.HoverParams.t) =
     Option.map
     @~
     match forest.={uri} with
-    | None ->
-      assert false
-      (*error
-      @@ Diagnostic.createf Error ~code:Internal_error "%a is not in the index"
-           URI.pp uri
-           *)
+    | None -> assert false
     | Some tree -> (
-      let* nodes = Tree.(Option.map nodes @@ to_code tree) in
+      let* nodes = Option.map Tree.Parsed.nodes Tree.(code tree) in
       let* node = Analysis.node_at_code ~position nodes in
       let tree_under_cursor =
         let* {value = addr; _} = Analysis.extract_addr node in
@@ -43,7 +38,7 @@ let compute ({position; textDocument; _} : L.HoverParams.t) =
       match tree_under_cursor with
       | Some article -> Some (render article.mainmatter)
       | None ->
-        let* doc = Tree.to_doc tree in
+        let* doc = Tree.document tree in
         let* search_term = Analysis.word_at ~position doc in
         let results =
           List.map snd @@ Index.search forest.search_index search_term

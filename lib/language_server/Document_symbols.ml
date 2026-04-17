@@ -15,11 +15,11 @@ open struct
   let ( let* ) = Option.bind
 end
 
-let compute (params : L.DocumentSymbolParams.t) :
+let compute ({textDocument = {uri; _}; _} : L.DocumentSymbolParams.t) :
     [> `DocumentSymbol of L.DocumentSymbol.t list] option =
-  let uri = params.textDocument.uri in
   let Lsp_state.{forest; _} = Lsp_state.get () in
-  match State.get_code forest @@ URI.of_lsp_uri ~base:forest.config.url uri with
+  let uri = URI.of_lsp_uri ~base:forest.config.url uri in
+  match State.get_code ~forest uri with
   | None -> assert false
   | Some {tree; _} ->
     let symbols : L.DocumentSymbol.t list =

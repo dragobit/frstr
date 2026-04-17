@@ -85,70 +85,44 @@ module Syntax = struct
   (* URI.Tbl.replace state.index uri item *)
 
   (* / for units*)
-  let ( ./{} ) state uri =
-    Option.bind (URI.Tbl.find_opt state.index uri) Tree.get_units
+  let ( ./{} ) state uri = Option.bind state.={uri} Tree.units
 
   (* @ for article/resource *)
-  let ( .@{} ) state uri =
-    Option.bind (URI.Tbl.find_opt state.index uri) Tree.to_resource
+  let ( .@{} ) state uri = Option.bind state.={uri} Tree.resource
 end
-
-open Syntax
 
 let update_history ~forest action =
   {forest with history = action :: forest.history}
 
-let find_opt state uri = URI.Tbl.find_opt state.index uri
 let to_seq state = URI.Tbl.to_seq state.index
 
-let get_all_unparsed ~forest =
+let get_all ~forest f =
   forest.index |> URI.Tbl.to_seq
-  |> Seq.filter_map (fun (uri, tree) ->
-      match Tree.to_doc tree with Some doc -> Some (uri, doc) | _ -> None)
+  |> Seq.filter_map (fun (uri, t) ->
+      match f t with Some tree -> Some (uri, tree) | _ -> None)
   |> List.of_seq
 
-let get_all_code ~forest =
-  forest.index |> URI.Tbl.to_seq
-  |> Seq.filter_map (fun (uri, code) ->
-      match to_code code with
-      | None -> None
-      | Some code -> Some (uri, nodes code))
-
-let get_all_unexpanded ~forest =
-  forest.index |> URI.Tbl.to_seq_values |> Seq.filter is_unexpanded
-
-let get_all_expanded ~forest =
+let filter ~forest f =
   forest.index |> URI.Tbl.to_seq
   |> Seq.filter_map (fun (uri, tree) ->
-      match to_syn tree with None -> None | Some tree -> Some (uri, tree))
+      if f tree then Some (uri, tree) else None)
   |> List.of_seq
 
-let get_all_unevaluated ~forest =
-  forest.index |> URI.Tbl.to_seq
-  |> Seq.filter_map (fun (uri, tree) ->
-      if is_unevaluated tree then Some (uri, tree) else None)
+let get_all_unparsed = get_all Tree.document
+let get_all_code = get_all Tree.code
+let get_all_expanded = get_all Tree.syn
+let get_all_articles = get_all Tree.article
+let get_all_evaluated = get_all Tree.evaluated
+let get_all_resources = get_all Tree.resource
 
-let get_all_articles ~forest =
-  forest.index |> URI.Tbl.to_seq_values |> Seq.filter_map to_article
+let get_all_unevaluated = filter Tree.is_unevaluated
+let get_all_unexpanded = filter Tree.is_unexpanded
 
-let get_all_evaluated ~forest =
-  forest.index |> URI.Tbl.to_seq_values |> Seq.filter_map to_evaluated
+open Syntax
 
-let get_all_resources : t -> T.content T.resource Seq.t =
- fun state -> state.index |> URI.Tbl.to_seq_values |> Seq.filter_map to_resource
-
-let get_resource state uri =
-  match state.={uri} with None -> None | Some tree -> to_resource tree
-
-let get_code state uri =
-  match state.={uri} with None -> None | Some tree -> to_code tree
-
-let get_article : forest:t -> URI.t -> T.content T.article option =
- fun ~forest uri ->
-  match URI.Tbl.find_opt forest.index uri with
-  | None -> None
-  | Some tree -> Tree.to_article tree
-
+let get_resource ~forest uri = Option.bind forest.={uri} Tree.resource
+let get_code ~forest uri = Option.bind forest.={uri} Tree.code
+let get_article ~forest uri = Option.bind forest.={uri} Tree.article
 let resolve ~forest ~uri = URI.Tbl.find_opt forest.resolver uri
 
 let section_symbol = "§"
@@ -158,11 +132,11 @@ let rec get_expanded_title ?scope ?(flags = T.{empty_when_untitled = false})
   let short_title =
     match frontmatter.title with
     | Some content -> content
-    | None when not flags.empty_when_untitled -> begin
-      match frontmatter.uri with
+    | None when not flags.empty_when_untitled ->
+      begin match frontmatter.uri with
       | Some uri -> T.Content [T.Uri uri]
       | _ -> T.Content [T.Text "Untitled"]
-    end
+      end
     | _ -> T.Content []
   in
   Option.value ~default:short_title
@@ -221,11 +195,11 @@ let get_section ~forest (transclusion : T.transclusion) :
 let get_title_or_content_of_vertex ?(not_found = fun _ -> None) vertex forest =
   match vertex with
   | T.Content_vertex content -> Some content
-  | T.Uri_vertex uri -> begin
-    match get_article ~forest uri with
+  | T.Uri_vertex uri ->
+    begin match get_article ~forest uri with
     | Some article -> article.frontmatter.title
     | None -> not_found uri
-  end
+    end
 
 (* A list of mistakes that a user might make when typing a given URI. For
    example, they might type "https://www.forester-notes.com/005P" instead of
@@ -281,7 +255,7 @@ let plant_resource :
   let tree =
     Option.fold forest.={uri}
       ~some:begin fun tree ->
-        let expanded = Tree.to_expanded tree in
+        let expanded = Tree.syn tree in
         let source = Tree.source tree in
         Tree.Evaluated.create ?source ~route_locally ~include_in_manifest
           ?expanded resource

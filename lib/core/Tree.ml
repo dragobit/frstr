@@ -47,6 +47,7 @@ module Parsed = struct
   let create : ?source:source -> parsed -> t =
    fun ?source tree -> {tree; phase = Parsed; source}
   let source {source; _} = source
+  let nodes ({tree; _} : t) = tree
 end
 
 module Expanded = struct
@@ -61,7 +62,12 @@ module Evaluated = struct
   type t = evaluated tree
   let create ~route_locally ~include_in_manifest ?expanded ?source
       (resource : _ T.resource) =
-    let tree = {resource; route_locally; include_in_manifest; expanded} in
+    let tree =
+      let expanded =
+        match expanded with Some expanded -> Some expanded.tree | None -> None
+      in
+      {resource; route_locally; include_in_manifest; expanded}
+    in
     {tree; phase = Evaluated; source}
 
   let source {source; _} = source
@@ -105,7 +111,7 @@ let lsp_uri : t -> Lsp.Uri.t option = function
     end
   end
 
-let to_doc : t -> loaded option = function
+let document : t -> loaded option = function
   | Tree {phase; tree; _} -> begin
     match phase with Loaded -> Some tree | _ -> None
   end
@@ -133,7 +139,7 @@ let get_syn = function
   end
   | _ -> None
 
-let to_resource : t -> T.content T.resource option = function
+let resource : t -> T.content T.resource option = function
   | Tree {phase; tree; _} -> begin
     match phase with
     | Loaded -> None
@@ -150,14 +156,14 @@ let to_expanded : t -> expanded option = function
     | _ -> None
   end
 
-let to_evaluated : t -> evaluated option = function
+let evaluated : t -> evaluated option = function
   | Tree {phase; tree; _} -> begin
     match phase with
     | Loaded | Parsed | Expanded -> None
     | Evaluated -> Some tree
   end
 
-let to_article : t -> T.content T.article option = function
+let article : t -> T.content T.article option = function
   | Tree {phase; tree; _} -> begin
     match phase with
     | Loaded | Parsed | Expanded -> None
@@ -177,7 +183,7 @@ let get_frontmatter : t -> T.content T.frontmatter option = function
     | _ -> None
   end
 
-let to_code : t -> Code.t tree option = function
+let code : t -> Code.t tree option = function
   | Tree ({phase; tree; source} as t) -> begin
     match phase with
     | Loaded -> None
@@ -192,7 +198,7 @@ let to_code : t -> Code.t tree option = function
 
 let nodes : Code.t tree -> Code.t = function {tree; _} -> tree
 
-let to_syn : t -> expanded tree option = function
+let syn : t -> expanded tree option = function
   | Tree {phase; tree; source} -> begin
     match phase with
     | Loaded -> None
@@ -204,7 +210,7 @@ let to_syn : t -> expanded tree option = function
       | None -> None)
   end
 
-let get_units : t -> exports option = function
+let units : t -> exports option = function
   | Tree {phase; tree; _} -> (
     match phase with
     | Loaded -> None

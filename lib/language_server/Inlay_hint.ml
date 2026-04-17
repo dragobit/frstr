@@ -51,6 +51,6 @@ let compute (params : L.InlayHintParams.t) : L.InlayHint.t list option =
   let config = forest.config in
   let uri = URI.of_lsp_uri ~base:config.url params.textDocument.uri in
   let@ {tree = {nodes; _}; _} =
-    Option.map @~ Option.bind forest.={uri} Tree.to_syn
+    Option.map @~ Option.bind forest.={uri} Tree.syn
   in
   extract_inlayable_hints ~config ~forest nodes

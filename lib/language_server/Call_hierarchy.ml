@@ -83,7 +83,7 @@ let compute (params : L.CallHierarchyPrepareParams.t) =
     | Error _ -> None
     | Ok tree ->
       let item =
-        match Analysis.node_at_code ~position (Tree.nodes tree) with
+        match Analysis.node_at_code ~position (Tree.Parsed.nodes tree) with
         | None -> None
         | Some {range = _; value} -> (
           match value with

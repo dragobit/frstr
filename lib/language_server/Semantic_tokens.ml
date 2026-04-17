@@ -271,7 +271,7 @@ let tokenize_document (identifier : L.TextDocumentIdentifier.t) :
   Result.to_option
   @@
   let@ tree = Result.map @~ Imports.resolve_uri_to_code ~forest uri in
-  let tokens = tokens @@ Tree.nodes tree in
+  let tokens = tokens @@ Tree.Parsed.nodes tree in
   Format.(
     Eio.traceln "%a"
       (pp_print_list ~pp_sep:(fun out () -> fprintf out "; ") pp_token)
@@ -287,7 +287,7 @@ let tokenize_document_delta (textDocument : L.TextDocumentIdentifier.t) :
   Result.to_option
   @@
   let@ tree = Result.map @~ Imports.resolve_uri_to_code ~forest uri in
-  semantic_tokens_delta @@ Tree.nodes tree
+  semantic_tokens_delta @@ Tree.Parsed.nodes tree
 
 let on_full_request (params : L.SemanticTokensParams.t) :
     L.SemanticTokens.t option =

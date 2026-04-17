@@ -111,16 +111,16 @@ let get_enclosing_code_group ~position tree =
     | None -> None
     | Some ({value; range} as node) -> (
       match value with
-      | Code.Group (delim, t) -> begin
-        match go ~position t with
+      | Code.Group (delim, t) ->
+        begin match go ~position t with
         | None -> Some Range.{value = (delim, t); range}
         | Some t -> Some t
-      end
+        end
       | _ -> (go ~position) (Code.children node))
   in
-  match Tree.to_code tree with
+  match Tree.code tree with
   | None -> None
-  | Some code -> go ~position @@ Tree.nodes code
+  | Some code -> go ~position @@ Tree.Parsed.nodes code
 
 let get_enclosing_syn_group ~position tree =
   let rec go ~position nodes =
@@ -130,14 +130,14 @@ let get_enclosing_syn_group ~position tree =
     | None -> None
     | Some ({value; range} as node) -> (
       match value with
-      | Syn.Group (delim, children) -> begin
-        match go ~position children with
+      | Syn.Group (delim, children) ->
+        begin match go ~position children with
         | None -> Some Range.{value = (delim, children); range}
         | Some t -> Some t
-      end
+        end
       | _ -> go ~position (Syn.children node))
   in
-  match Tree.to_syn tree with
+  match Tree.syn tree with
   | None -> None
   | Some syn -> go ~position syn.tree.nodes
 
@@ -172,13 +172,13 @@ let parent_or_prev_at : type a.
   let go ~position ~children nodes =
     match find_with_prev ~position nodes with
     | None -> None
-    | Some (None, node) -> begin
-      match (node_at ~position ~children) (children node) with
+    | Some (None, node) ->
+      begin match (node_at ~position ~children) (children node) with
       | Some inner ->
         (* go ~position ~children (children inner) *)
         Some (Context.Top inner)
       | None -> Some (Top node)
-    end
+      end
     | Some (Some prev, node) -> (
       match (node_at ~position ~children) (children node) with
       | None -> Some (Prev (prev, node))

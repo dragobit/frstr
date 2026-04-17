@@ -39,7 +39,7 @@ let load_configured_dirs ~(forest : State.t) =
 
 let parse (forest : State.t) uri =
   let open Action in
-  Option.bind forest.={uri} Tree.to_doc
+  Option.bind forest.={uri} Tree.document
   |> Option.fold
        ~some:begin fun tree ->
          match Parse.parse_document tree with
@@ -98,7 +98,7 @@ let expand_all (forest : State.t) =
       match forest.={uri} with
       | None -> ()
       | Some tree -> (
-        match Tree.to_code tree with
+        match Tree.code tree with
         | Some tree ->
           let expanded, errors = Expand.expand_tree ~forest tree in
           diagnostics := errors @ !diagnostics;

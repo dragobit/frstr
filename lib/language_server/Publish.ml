@@ -7,6 +7,7 @@
 
 open Forester_core
 open Forester_compiler
+open State.Syntax
 
 open struct
   module L = Lsp.Types
@@ -39,9 +40,7 @@ let render_lsp_diagnostic (uri : L.DocumentUri.t) (diag : 'a Diagnostic.t) :
   let source =
     let Lsp_state.{forest; _} = Lsp_state.get () in
     let uri = URI.of_lsp_uri ~base:forest.config.url uri in
-    let@ doc =
-      Option.map @~ Option.bind (State.find_opt forest uri) Tree.to_doc
-    in
+    let@ doc = Option.map @~ Option.bind forest.={uri} Tree.document in
     Lsp.Text_document.text doc
   in
   let message = Format.asprintf "%a" Diagnostic.Message.pp diag.message in
