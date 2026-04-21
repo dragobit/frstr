@@ -48,10 +48,16 @@ let update (action : Action.t) (forest : State.t) =
         report ~errors ~and_then:(Eval uri)
       end
   end
+  | Render uri ->
+    let errors = Phases.render uri in
+    report ~errors ~and_then:Done
   | Eval_all ->
     Logs.debug (fun m -> m "evaluating");
     let jobs, errors = Phases.eval forest in
     report ~errors ~and_then:(Run_jobs jobs)
+  | Render_all ->
+    let errors = Phases.render forest in
+    report ~errors ~and_then:Done
   | Eval uri ->
     let errors, jobs = Phases.eval_only uri forest in
     report ~errors ~and_then:(Run_jobs jobs)
@@ -64,7 +70,7 @@ let update (action : Action.t) (forest : State.t) =
     report ~errors ~and_then:Done
   | Run_jobs jobs ->
     let () = Phases.run_jobs forest jobs in
-    Done
+    Render_all
   | Load_tree path ->
     let doc = Imports.load_tree path in
     let lsp_uri = Tree.Loaded.uri doc in

@@ -238,3 +238,5 @@ let implant_foreign ~(forest : State.t) : _ =
       m "implanting %i foreign forests" (List.length forest.config.foreign));
   let@ foreign = List.filter_map @~ forest.config.foreign in
   implant ~forest foreign |> function Ok () -> None | Error e -> Some e
+
+let render _forest = []

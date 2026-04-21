@@ -18,12 +18,14 @@ type t =
   | Parse_all
   | Expand_all
   | Eval_all
+  | Render_all
   | Load_tree of (Eio.Fs.dir_ty Eio.Path.t[@printer Eio.Path.pp])
   | Parse of
       (Lsp.Uri.t
       [@printer fun fmt uri -> fprintf fmt "%s" (Lsp.Uri.to_string uri)])
   | Expand of URI.t
   | Eval of URI.t
+  | Render of URI.t
   | Query of (string, Vertex.t) Datalog_expr.query
   | Query_results of (Vertex_set.t[@opaque])
   | Report_errors of ((Error.t[@opaque]) list * t)
@@ -46,10 +48,12 @@ let log : Format.formatter -> t -> unit =
   | Parse_all -> p "parse_all"
   | Expand_all -> p "expand_all"
   | Eval_all -> p "eval_all"
+  | Render_all -> p "render_all"
   | Load_tree _ -> p "load_tree"
   | Parse _ -> p "parse"
   | Expand _ -> p "expand"
   | Eval _ -> p "eval"
+  | Render _ -> p "render"
   | Query _ -> p "query"
   | Query_results _ -> p "query_results"
   | Report_errors _ -> p "report_errors"
