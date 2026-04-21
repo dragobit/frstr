@@ -14,6 +14,7 @@ end
 
 let update (action : Action.t) (forest : State.t) =
   let forest = State.update_history ~forest action in
+  Logs.debug (fun m -> m "compiler: %a" Action.log action);
   match action with
   | Quit e -> begin match e with Fail -> exit 1 | Finished -> exit 0 end
   | Query q ->
