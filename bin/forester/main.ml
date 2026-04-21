@@ -60,9 +60,9 @@ let build ~env _ config_path dev no_theme emit_legacy_xml =
         }
       else config
     in
+    let forest = Driver.batch_run ~env ~dev ~config in
     Logs.debug (fun m -> m "Parsed config file %s" config_path);
-    let forest = Driver.batch_run ~env ~dev ~config ~config_path in
-    forest.diagnostics |> URI.Tbl.iter (fun _ d -> List.iter Error.print d);
+    State.iter_diagnostics (fun _ d -> List.iter Error.print d) forest;
     if not no_theme then begin
       let theme_dir =
         Option.value
@@ -80,7 +80,7 @@ let new_tree ~env config_path dest_dir prefix template random =
   match Config_parser.parse_forest_config_file ~env config_path with
   | Error config_errors -> List.iter Error.print_config_error config_errors
   | Ok config -> begin
-    let forest = Driver.batch_run ~env ~dev:true ~config ~config_path in
+    let forest = Driver.batch_run ~env ~dev:true ~config in
     let mode = if random then `Random else `Sequential in
     match
       Forester.create_tree ~env ~dest_dir ~prefix ~template ~mode ~forest
@@ -96,7 +96,7 @@ let complete ~env config_path title =
   match Config_parser.parse_forest_config_file ~env config_path with
   | Error config_errors -> List.iter Error.print_config_error config_errors
   | Ok config ->
-    let forest = Driver.batch_run ~env ~dev:true ~config ~config_path in
+    let forest = Driver.batch_run ~env ~dev:true ~config in
     let@ uri, title = List.iter @~ Forester.complete ~forest title in
     Format.printf "%s, %s\n" uri title
 
@@ -104,7 +104,7 @@ let query_all ~env config_path =
   match Config_parser.parse_forest_config_file ~env config_path with
   | Error config_errors -> List.iter Error.print_config_error config_errors
   | Ok config ->
-    let forest = Driver.batch_run ~env ~config ~dev:true ~config_path in
+    let forest = Driver.batch_run ~env ~config ~dev:true in
     Format.printf "%s" (Forester.json_manifest ~dev:true ~forest)
 
 let default_config_str =

@@ -267,10 +267,9 @@ let semantic_tokens_delta (_code : Code.node Range.located list) :
 let tokenize_document (identifier : L.TextDocumentIdentifier.t) :
     L.SemanticTokens.t option =
   let Lsp_state.{forest; _} = Lsp_state.get () in
-  let uri = URI.of_lsp_uri ~base:forest.config.url identifier.uri in
-  Result.to_option
-  @@
-  let@ tree = Result.map @~ Imports.resolve_uri_to_code ~forest uri in
+  let base = State.base forest in
+  let uri = URI.of_lsp_uri ~base identifier.uri in
+  let@ tree = Option.map @~ State.get_code ~forest uri in
   let tokens = tokens @@ Tree.Parsed.nodes tree in
   Format.(
     Eio.traceln "%a"
@@ -283,10 +282,9 @@ let tokenize_document (identifier : L.TextDocumentIdentifier.t) :
 let tokenize_document_delta (textDocument : L.TextDocumentIdentifier.t) :
     L.SemanticTokensDelta.t option =
   let Lsp_state.{forest; _} = Lsp_state.get () in
-  let uri = URI.of_lsp_uri ~base:forest.config.url textDocument.uri in
-  Result.to_option
-  @@
-  let@ tree = Result.map @~ Imports.resolve_uri_to_code ~forest uri in
+  let base = State.base forest in
+  let uri = URI.of_lsp_uri ~base textDocument.uri in
+  let@ tree = Option.map @~ State.get_code ~forest uri in
   semantic_tokens_delta @@ Tree.Parsed.nodes tree
 
 let on_full_request (params : L.SemanticTokensParams.t) :

@@ -82,6 +82,10 @@ let source : t -> _ option = function
     match source with Some s -> Some s | _ -> None
   end
 
+let path t =
+  let@ (`File p) = Option.map @~ source t in
+  p
+
 let phase : type a. a tree -> phase = function
   | {phase; _} -> begin
     match phase with

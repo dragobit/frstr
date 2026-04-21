@@ -99,10 +99,9 @@ let plant_assets = run_until_done Plant_assets
 
 let any_fatal = List.fold_left (fun acc x -> acc || Error.is_fatal x) false
 
-let batch_run ~env ~(config : Config.t) ~config_path ~dev =
+let batch_run ~env ~(config : Config.t) ~dev =
   let init =
-    State.make ~env ~config ~dev ~config_path ()
-    |> plant_assets |> implant_foreign
+    State.make ~env ~config ~dev () |> plant_assets |> implant_foreign
   in
   let rec go action state =
     let new_action = update action state in

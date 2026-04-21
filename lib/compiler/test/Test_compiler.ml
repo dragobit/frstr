@@ -69,10 +69,7 @@ let test_includes_paths ~env () =
       in
       Alcotest.(check int)
         "number of parsed trees" 8
-        (URI.Tbl.length forest.index);
-      Alcotest.(check int)
-        "number of trees in resolver" 8
-        (URI.Tbl.length forest.resolver);
+        (List.length @@ State.get_all_uris ~forest);
       Alcotest.(check @@ list action)
         "evaluation succeeded"
         [
@@ -112,29 +109,28 @@ let test_reparsing ~env () =
   let vtx = T.Uri_vertex reparse_uri in
   Alcotest.(check int)
     "Number of vertices before reparsing" 8
-    (Forest_graph.nb_vertex forest.import_graph);
+    (Forest_graph.nb_vertex State.(imports forest));
   Alcotest.(check int)
     "old vertex has no import" 0
-    (Forest_graph.in_degree forest.import_graph vtx);
+    (Forest_graph.in_degree State.(imports forest) vtx);
   let _, path =
-    Option.get
-    @@ Seq.find_map
-         (fun (uri, path) ->
-           if String.ends_with ~suffix:"t8.tree" path then begin
-             Logs.debug (fun m -> m "%s" path);
-             Some (uri, Eio.Path.(forest.env#fs / path))
-           end
-           else None)
-         (URI.Tbl.to_seq forest.resolver)
+    State.get_all_paths ~forest
+    |> List.find_map (fun (uri, path) ->
+        if String.ends_with ~suffix:"t8.tree" path then begin
+          Logs.debug (fun m -> m "%s" path);
+          Some (uri, Eio.Path.(env#fs / path))
+        end
+        else None)
+    |> Option.get
   in
   Eio.Path.save ~create:(`Or_truncate 0o644) path {|\import{t1}|};
   let reparsed = Driver.run_until_done (Load_tree path) forest in
   Alcotest.(check bool)
     "vertex has an import" true
-    (Forest_graph.in_degree reparsed.import_graph vtx > 0)
+    (Forest_graph.in_degree State.(imports reparsed) vtx > 0)
 
 let test_omits_paths ~env () =
-  let forest = Driver.batch_run ~env ~config ~dev:false ~config_path:"" in
+  let forest = Driver.batch_run ~env ~config ~dev:false in
   let path =
     match forest.@{URI.of_string_exn "http://forest.local/t8/"} with
     | Some (Article {frontmatter = {source_path; _}; _}) -> source_path

@@ -203,7 +203,7 @@ let config_handler ~env request_headers request_body forest =
         in
         (H.div [] errors, `OK)
       | Ok config ->
-        let f = Driver.batch_run ~env ~config ~dev:true ~config_path:filename in
+        let f = Driver.batch_run ~env ~config ~dev:true in
         forest := Some f;
         let home =
           match f.@{Config.home_uri config} with
@@ -290,7 +290,7 @@ let run ~env ~port ~no_browser ~dev ?config () =
       match Config_parser.parse_forest_config_file ~env config_path with
       | Error _ -> ref None
       | Ok config ->
-        let forest = Driver.batch_run ~env ~dev ~config ~config_path in
+        let forest = Driver.batch_run ~env ~dev ~config in
         ref (Some forest))
   in
   let socket =

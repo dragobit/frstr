@@ -8,6 +8,7 @@
 open Forester_core
 open Forester_compiler
 open Forester_frontend
+open State.Syntax
 
 open struct
   module L = Lsp.Types
@@ -110,7 +111,7 @@ let compute (params : L.WorkspaceSymbolParams.t) : _ =
   let@ file_symbol =
     List.concat_map @~ Option.to_list
     @@
-    let@ source_path = Option.map @~ State.resolve ~forest ~uri in
+    let@ source_path = Option.map @~ Option.bind forest.={uri} Tree.path in
     let lsp_uri = Lsp.Uri.of_string source_path in
     let location =
       L.Location.

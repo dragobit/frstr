@@ -40,39 +40,6 @@ let add_edge g v w =
     ok @@ Forest_graph.add_edge g v w
   with Assert_failure _ -> error @@ Error.failed_to_add_edge v w
 
-let resolve_uri_to_code ~(forest : State.t) (uri : URI.t) :
-    (Tree.(parsed tree), Error.t list) Result.t =
-  let errors, dirs =
-    Pair.map_fst (List.map Error.io_error)
-    @@ Eio_util.paths_of_dirs ~env:forest.env forest.config.trees
-  in
-  (* In principle it is possible for the user delete a folder which would
-     result in some errors.*)
-  assert (List.is_empty errors);
-  match Forest.find_opt forest.index uri with
-  | Some tree ->
-    begin match Tree.code tree with
-    | None -> assert false
-    | Some code -> ok code
-    end
-  | None ->
-    begin match URI.Tbl.find_opt forest.resolver uri with
-    | Some path ->
-      let doc = load_tree Eio.Path.(forest.env#fs / path) in
-      Result.map_error (Error.parse_error >>> List.singleton)
-      @@ Parse.parse_document doc.tree
-    | None ->
-      begin match Dir_scanner.find_tree dirs uri with
-      | Some path ->
-        let native = Eio.Path.native_exn path in
-        URI.Tbl.add forest.resolver uri native;
-        let doc = load_tree path in
-        Result.map_error (Error.parse_error >>> List.singleton)
-        @@ Parse.parse_document doc.tree
-      | None -> assert false
-      end
-    end
-
 let rec analyse_tree ~env ~uri code =
   let@ root = Option.iter @~ uri in
   Forest_graph.add_vertex env.graph (T.Uri_vertex root);
@@ -90,12 +57,12 @@ and analyse_node ~env ~root (node : Code.node Range.located) : unit =
     let target = T.Uri_vertex root in
     Forest_graph.add_vertex env.graph dependency;
     assert (Result.is_ok @@ add_edge env.graph dependency target);
-    if env.follow then
-      begin match resolve_uri_to_code ~forest:env.forest dep_uri with
-      | Ok code ->
+    if env.follow then begin
+      match State.get_code ~forest:env.forest dep_uri with
+      | Some code ->
         analyse_tree ~env ~uri:(Some dep_uri) Tree.Parsed.(nodes code)
-      | Error error -> env.errors <- List.append error env.errors
-      end
+      | None -> assert false
+    end
   | Subtree (addr, nodes) ->
     let uri = Option.map (URI.named_uri ~base:config.url) addr in
     analyse_tree ~env ~uri nodes

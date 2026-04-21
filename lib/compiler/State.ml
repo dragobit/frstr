@@ -18,41 +18,38 @@ type t = {
   env: Eio_unix.Stdenv.base;
   dev: bool;
   config: Config.t;
-  config_path: string option;
   index: Tree.t URI.Tbl.t;
   diagnostics: Error.t list URI.Tbl.t;
   graphs: (module Forest_graphs.S);
   mutable import_graph: Forest_graph.t;
-  dependency_cache: Cache.t;
-  resolver: string URI.Tbl.t;
   search_index: Forester_search.Index.t;
-  usages: (Tree.exports, URI.t Forester_core.Range.located) Hashtbl.t;
   history: Action.t list;
   hosts: (string, unit) Hashtbl.t;
   suggestions: URI.t URI.Tbl.t;
 }
 
+let dev forest = forest.dev
+let config forest = forest.config
+let env forest = forest.env
+let base forest = forest.config.url
+let iter_diagnostics f forest = Forest.iter f forest.diagnostics
+let imports forest = forest.import_graph
+
 let make ~(env : Eio_unix.Stdenv.base) ~(config : Config.t) ~(dev : bool)
-    ?config_path ?(graphs = (module Forest_graphs.Make () : Forest_graphs.S))
+    ?(graphs = (module Forest_graphs.Make () : Forest_graphs.S))
     ?(import_graph = Forest_graph.create ~size:1000 ())
-    ?(resolver = URI.Tbl.create 1000) ?(index = URI.Tbl.create 1000)
-    ?(diagnostics = URI.Tbl.create 1000) ?(usages = Hashtbl.create 1000)
+    ?(index = URI.Tbl.create 1000) ?(diagnostics = URI.Tbl.create 1000)
     ?(search_index = Forester_search.Index.create [])
-    ?(dependency_cache = Cache.empty) ?(hosts = Hashtbl.create 10)
-    ?(suggestions = URI.Tbl.create 1000) () =
+    ?(hosts = Hashtbl.create 10) ?(suggestions = URI.Tbl.create 1000) () =
   {
     env;
     dev;
     config;
-    config_path;
     index;
     diagnostics;
-    resolver;
     import_graph;
     graphs;
     search_index;
-    dependency_cache;
-    usages;
     hosts;
     suggestions;
     history = [];
@@ -108,6 +105,8 @@ let filter ~forest f =
       if f tree then Some (uri, tree) else None)
   |> List.of_seq
 
+let get_all_uris ~forest = forest.index |> URI.Tbl.to_seq_keys |> List.of_seq
+let get_all_paths = get_all Tree.path
 let get_all_unparsed = get_all Tree.document
 let get_all_code = get_all Tree.code
 let get_all_expanded = get_all Tree.syn
@@ -123,7 +122,6 @@ open Syntax
 let get_resource ~forest uri = Option.bind forest.={uri} Tree.resource
 let get_code ~forest uri = Option.bind forest.={uri} Tree.code
 let get_article ~forest uri = Option.bind forest.={uri} Tree.article
-let resolve ~forest ~uri = URI.Tbl.find_opt forest.resolver uri
 
 let section_symbol = "§"
 

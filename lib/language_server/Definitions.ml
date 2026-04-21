@@ -16,17 +16,17 @@ open State.Syntax
 
 let compute (params : L.DefinitionParams.t) =
   let Lsp_state.{forest; _} = Lsp_state.get () in
-  let uri = URI.of_lsp_uri ~base:forest.config.url params.textDocument.uri in
+  let base = State.base forest in
+  let uri = URI.of_lsp_uri ~base params.textDocument.uri in
   let@ tree = Option.bind forest.={uri} in
   let@ nodes = Option.bind Tree.(Option.map Parsed.nodes @@ code tree) in
   let@ {value = str; _} =
     Option.bind @@ Analysis.addr_at ~position:params.position nodes
   in
-  let uri = URI.named_uri ~base:forest.config.url str in
-  let@ path = Option.map @~ URI.Tbl.find_opt forest.resolver uri in
-  let uri = Lsp.Uri.of_path path in
+  let uri = URI.named_uri ~base str in
+  let@ lsp_uri = Option.map @~ Option.bind forest.={uri} Tree.lsp_uri in
   let range =
     L.Range.create ~start:{character = 1; line = 0}
       ~end_:{character = 1; line = 0}
   in
-  `Location [L.Location.{uri; range}]
+  `Location [L.Location.{uri = lsp_uri; range}]

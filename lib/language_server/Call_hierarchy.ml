@@ -76,39 +76,39 @@ let outgoing (params : L.CallHierarchyOutgoingCallsParams.t) =
 
 let compute (params : L.CallHierarchyPrepareParams.t) =
   let Lsp_state.{forest; _} = Lsp_state.get () in
+  let base = State.base forest in
   match params with
-  | {position; textDocument; _} -> (
-    let uri = URI.of_lsp_uri ~base:forest.config.url textDocument.uri in
-    match Imports.resolve_uri_to_code ~forest uri with
-    | Error _ -> None
-    | Ok tree ->
-      let item =
-        match Analysis.node_at_code ~position (Tree.Parsed.nodes tree) with
-        | None -> None
-        | Some {range = _; value} -> (
-          match value with
-          | Def (_, _, _) | Fun (_, _) -> None
-          | Text _ | Verbatim _
-          | Group (_, _)
-          | Math (_, _)
-          | Ident _ | Hash_ident _
-          | Xml_ident (_, _)
-          | Subtree (_, _)
-          | Let (_, _, _)
-          | Open _ | Scope _
-          | Put (_, _)
-          | Default (_, _)
-          | Get _ | Object _ | Patch _
-          | Call (_, _)
-          | Import (_, _)
-          | Decl_xmlns (_, _)
-          | Alloc _
-          | Namespace (_, _)
-          | Dx_sequent (_, _)
-          | Dx_query (_, _, _)
-          | Dx_prop (_, _)
-          | Dx_var _ | Dx_const_content _ | Dx_const_uri _ | Comment _ | Error _
-            ->
-            None)
-      in
-      Option.map (fun item -> [item]) item)
+  | {position; textDocument; _} -> begin
+    let uri = URI.of_lsp_uri ~base textDocument.uri in
+    let@ tree = Option.map @~ State.get_code ~forest uri in
+    Option.to_list
+      begin match Analysis.node_at_code ~position (Tree.Parsed.nodes tree) with
+      | None -> None
+      | Some {range = _; value} -> begin
+        match value with
+        | Def (_, _, _) | Fun (_, _) -> None
+        | Text _ | Verbatim _
+        | Group (_, _)
+        | Math (_, _)
+        | Ident _ | Hash_ident _
+        | Xml_ident (_, _)
+        | Subtree (_, _)
+        | Let (_, _, _)
+        | Open _ | Scope _
+        | Put (_, _)
+        | Default (_, _)
+        | Get _ | Object _ | Patch _
+        | Call (_, _)
+        | Import (_, _)
+        | Decl_xmlns (_, _)
+        | Alloc _
+        | Namespace (_, _)
+        | Dx_sequent (_, _)
+        | Dx_query (_, _, _)
+        | Dx_prop (_, _)
+        | Dx_var _ | Dx_const_content _ | Dx_const_uri _ | Comment _ | Error _
+          ->
+          None
+      end
+      end
+  end
