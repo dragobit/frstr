@@ -8,25 +8,11 @@ module EP = Eio.Path
 
 let () = Logs.set_level (Some Debug)
 
-let index : Tree.t URI.Tbl.t = URI.Tbl.create 100
-
 let () =
   Logs.set_reporter (Logs_fmt.reporter ());
   let@ env = Eio_main.run in
-  let dev = true in
   let config = Config.(default ~url:docs_url) () in
-  let init = State.make ~env ~config ~dev ~index () in
-  let forest =
-    init
-    |> Driver.force
-         [
-           Load_configured_dirs;
-           Parse_all;
-           Build_import_graph;
-           Expand_all;
-           Eval_all;
-         ]
-  in
+  let forest = Driver.batch_run ~env ~config ~dev:false in
   let syndication =
     let blob_uri = URI.append_path_component Config.docs_url "index" in
     let query =

@@ -20,6 +20,7 @@ type t =
   | Failed_to_load_foreign_blob of string
   | Failed_to_parse_foreign_blob of string
   | Failed_to_add_edge of Vertex.t * Vertex.t
+  | Failed_to_add_vertex of Range.t option * URI.t
   | Unknown_error of string
 
 and latex_error = {range: Grace.Range.t; msg: string}
@@ -39,6 +40,7 @@ let broken_transclusion t = Broken_transclusion t
 let broken_link t = Broken_link t
 let duplicate_tree ~uri = Duplicate_tree uri
 let failed_to_add_edge v w = Failed_to_add_edge (v, w)
+let failed_to_add_vertex ~range v = Failed_to_add_vertex (range, v)
 let cant_eval_anonymous_tree = Cant_eval_anonymous_tree
 let unknown_error str = Unknown_error str
 let failed_to_load_foreign_blob str = Failed_to_load_foreign_blob str
@@ -237,6 +239,13 @@ let render = function
   | Failed_to_load_foreign_blob _ -> failwith "failed to load foreign blob"
   | Failed_to_parse_foreign_blob _ -> failwith "failed to parse foreign bob"
   | Failed_to_add_edge (_, _) -> failwith "failed to add edge"
+  | Failed_to_add_vertex (range, uri) ->
+    let name = Option.get @@ URI.(name uri) in
+    let labels =
+      fold_range ~range
+        Grace.Diagnostic.Message.(createf "No file %s.tree found." name)
+    in
+    Grace.Diagnostic.createf ~labels Error "Unresolved import"
   | Unknown_error _ -> failwith "unknown error"
 
 (*
@@ -268,7 +277,7 @@ let is_fatal = function
   | Cant_eval_anonymous_tree | Duplicate_tree _ | Failed_to_load_foreign_blob _
   | Failed_to_parse_foreign_blob _
   | Failed_to_add_edge (_, _)
-  | Unknown_error _ ->
+  | Failed_to_add_vertex _ | Unknown_error _ ->
     true
 
 let print_config_error error = print @@ config_error error

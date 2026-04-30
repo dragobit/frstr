@@ -5,7 +5,6 @@
  *)
 
 open Forester_core
-open Forester_parser
 
 open struct
   module T = Types
@@ -18,20 +17,6 @@ type analysis_env = {
   mutable errors: Error.t list;
 }
 
-let load_tree path : Tree.(loaded tree) =
-  let content = Eio.Path.load path in
-  let path_str = Eio.Path.native_exn path in
-  assert (not @@ Filename.is_relative path_str);
-  let uri = Lsp.Uri.of_path path_str in
-  let doc =
-    Lsp.Text_document.make ~position_encoding:`UTF8
-      {
-        textDocument =
-          {languageId = "forester"; text = content; uri; version = 1};
-      }
-  in
-  Tree.Loaded.create ~source:(`File path_str) doc
-
 (* Only add edge if both vertices are already present*)
 let add_edge g v w =
   try
@@ -39,6 +24,13 @@ let add_edge g v w =
     assert (Forest_graph.mem_vertex g w);
     ok @@ Forest_graph.add_edge g v w
   with Assert_failure _ -> error @@ Error.failed_to_add_edge v w
+
+let add_vertex ~env ~range v =
+  let uri = Option.get @@ Vertex.uri_of_vertex v in
+  try
+    assert (Forest.mem env.forest.index uri);
+    ok @@ Forest_graph.add_vertex env.graph v
+  with Assert_failure _ -> error @@ Error.failed_to_add_vertex ~range uri
 
 let rec analyse_tree ~env ~uri code =
   let@ root = Option.iter @~ uri in
@@ -55,8 +47,14 @@ and analyse_node ~env ~root (node : Code.node Range.located) : unit =
     let dep_uri = URI.named_uri ~base:config.url dep in
     let dependency = T.Uri_vertex dep_uri in
     let target = T.Uri_vertex root in
-    Forest_graph.add_vertex env.graph dependency;
-    assert (Result.is_ok @@ add_edge env.graph dependency target);
+    begin match add_vertex ~env ~range:node.range dependency with
+    | Ok () -> begin
+      match add_edge env.graph dependency target with
+      | Ok () -> ()
+      | Error e -> env.errors <- e :: env.errors
+    end
+    | Error e -> env.errors <- e :: env.errors
+    end;
     if env.follow then begin
       match State.get_code ~forest:env.forest dep_uri with
       | Some code ->

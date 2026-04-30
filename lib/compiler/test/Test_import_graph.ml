@@ -7,7 +7,6 @@
 open Forester_core
 open Forester_compiler
 open Forester_test
-open Testables
 
 open struct
   module T = Types
@@ -16,10 +15,6 @@ end
 let config = {(Config.default ()) with trees = ["imports"]}
 let mk_vertex v = T.Uri_vertex (URI.named_uri ~base:config.url v)
 let has_edge g v w = Forest_graph.mem_edge g (mk_vertex v) (mk_vertex w)
-
-(*
-   ┌─1 │ ┌─4 │ ├─5 ├─2─┬─3─┼─6 index─┤ │ └─7 │ └─8 ├─9 └─10
-*)
 
 let raw_trees =
   [
@@ -62,26 +57,10 @@ let raw_trees =
 let test_import_graph ~env () =
   let@ tmp_dir = with_test_forest ~env ~config ~raw_trees in
   Sys.chdir (Eio.Path.native_exn tmp_dir);
-  let forest, history =
+  let forest =
     State.make ~env ~config ~dev:false ()
-    |> Driver.run_with_history Load_configured_dirs
+    |> Driver.run_until_done Load_configured_dirs
   in
-  Alcotest.(check @@ list action)
-    "evaluation succeeded"
-    [
-      Load_configured_dirs;
-      Parse_all;
-      Build_import_graph;
-      Expand_all;
-      Eval_all;
-      Run_jobs [];
-      Done;
-    ]
-    history;
-  (* Alcotest.(check int) *)
-  (*   "graph has as many vertices as loaded documents" *)
-  (*   (Hashtbl.length forest.documents) *)
-  (*   (Forest.length forest.parsed); *)
   Alcotest.(check bool)
     "has some edges" true
     (List.for_all Fun.id

@@ -13,7 +13,6 @@ type analysis_env = {
   mutable errors: Error.t list;
 }
 
-val load_tree : Eio.Fs.dir_ty Eio.Path.t -> Tree.(loaded tree)
 val build : State.t -> Error.t list * Forest_graph.t
 val dependencies : uri:URI.t option -> Code.t -> State.t -> Forest_graph.t
 val fixup : uri:URI.t -> Tree.(parsed tree) -> State.t -> unit

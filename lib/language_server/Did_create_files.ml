@@ -22,7 +22,7 @@ let compute ({files} : L.CreateFilesParams.t) =
     let lsp_uri = L.DocumentUri.of_string uri in
     let uri = URI.of_lsp_uri ~base:forest.config.url lsp_uri in
     let path = Eio.Path.(env#fs / L.DocumentUri.to_path lsp_uri) in
-    let doc = Imports.load_tree path in
+    let doc = Phases.load_tree path in
     forest.={uri} <- Tree doc
   end;
   let new_forest = Driver.run_until_done Parse_all forest in

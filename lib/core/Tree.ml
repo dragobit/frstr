@@ -60,8 +60,8 @@ end
 
 module Evaluated = struct
   type t = evaluated tree
-  let create ~route_locally ~include_in_manifest ?expanded ?source
-      (resource : _ T.resource) =
+  let create ?(route_locally = true) ?(include_in_manifest = true) ?expanded
+      ?source (resource : _ T.resource) =
     let tree =
       let expanded =
         match expanded with Some expanded -> Some expanded.tree | None -> None

@@ -60,8 +60,8 @@ let build ~env _ config_path dev no_theme emit_legacy_xml =
         }
       else config
     in
-    let forest = Driver.batch_run ~env ~dev ~config in
     Logs.debug (fun m -> m "Parsed config file %s" config_path);
+    let forest = Driver.batch_run ~env ~dev ~config in
     State.iter_diagnostics (fun _ d -> List.iter Error.print d) forest;
     if not no_theme then begin
       let theme_dir =

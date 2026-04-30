@@ -56,5 +56,7 @@ let log : Format.formatter -> t -> unit =
   | Render _ -> p "render"
   | Query _ -> p "query"
   | Query_results _ -> p "query_results"
-  | Report_errors _ -> p "report_errors"
+  | Report_errors (errors, _) ->
+    let i = Int.to_string @@ List.length errors in
+    p @@ "report_errors (" ^ i ^ " errors)"
   | Run_jobs _ -> p "run_jobs"

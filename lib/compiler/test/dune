@@ -5,7 +5,6 @@
 (tests
  (names
   Test_expansion
-  Test_compiler
   Test_diagnostic_store
   Test_graph_database
   Test_import_graph

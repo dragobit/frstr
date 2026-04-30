@@ -20,8 +20,22 @@ let guess_uri (d : Range.t) =
   | `Reader _ -> assert false
   | `String {name; _} -> Option.map Lsp.Uri.of_path name
 
+let load_tree path : Tree.(loaded tree) =
+  let content = Eio.Path.load path in
+  let path_str = Eio.Path.native_exn path in
+  assert (not @@ Filename.is_relative path_str);
+  let uri = Lsp.Uri.of_path path_str in
+  let doc =
+    Lsp.Text_document.make ~position_encoding:`UTF8
+      {
+        textDocument =
+          {languageId = "forester"; text = content; uri; version = 1};
+      }
+  in
+  Tree.Loaded.create ~source:(`File path_str) doc
+
 let load (tree_dir : Eio.Fs.dir_ty Eio.Path.t) =
-  Dir_scanner.scan_directory tree_dir |> Seq.map Imports.load_tree
+  Dir_scanner.scan_directory tree_dir |> Seq.map load_tree
 
 let load_configured_dirs ~(forest : State.t) =
   let env = State.env forest in
@@ -85,7 +99,8 @@ let reparse (doc : Lsp.Text_document.t) (forest : State.t) =
   | Error d -> forest.?{uri} <- [Error.parse_error d]
   end
 
-let build_import_graph ~(forest : State.t) : _ * _ = Imports.build forest
+let build_import_graph ~(forest : State.t) : Error.t list * Forest_graph.t =
+  Imports.build forest
 
 let expand (forest : State.t) = Expand.expand_tree ~forest
 
