@@ -7,6 +7,8 @@ type t
 
 val is_fatal : t -> bool
 
+val any_fatal : t list -> bool
+
 type latex_error
 val tex_range : latex_error -> Range.t
 val latex_error : range:Grace.Range.t -> string -> latex_error

@@ -223,7 +223,9 @@ let render_unlinked_attribution_warning
              corrected_attribution_code))
     "Unlinked attribution"
 
-let render = function
+let render =
+  let open Grace.Diagnostic in
+  function
   | Cant_eval_anonymous_tree -> failwith "todo: can't eval"
   | Eval_error error -> render_eval_error error
   | Expand_error error -> Expand_error.render error
@@ -236,16 +238,19 @@ let render = function
   | Broken_link link -> render_broken_link link
   | Broken_transclusion t -> render_broken_transclusion t
   | Unlinked_attribution_warning w -> render_unlinked_attribution_warning w
-  | Failed_to_load_foreign_blob _ -> failwith "failed to load foreign blob"
-  | Failed_to_parse_foreign_blob _ -> failwith "failed to parse foreign bob"
+  | Failed_to_load_foreign_blob _ ->
+    let labels = [] in
+    createf ~labels Error ""
+  | Failed_to_parse_foreign_blob s ->
+    let labels = [] in
+    createf ~labels Error "Failed to parse foreign blob: %s" s
   | Failed_to_add_edge (_, _) -> failwith "failed to add edge"
   | Failed_to_add_vertex (range, uri) ->
     let name = Option.get @@ URI.(name uri) in
     let labels =
-      fold_range ~range
-        Grace.Diagnostic.Message.(createf "No file %s.tree found." name)
+      fold_range ~range Message.(createf "No file %s.tree found." name)
     in
-    Grace.Diagnostic.createf ~labels Error "Unresolved import"
+    createf ~labels Error "Unresolved import"
   | Unknown_error _ -> failwith "unknown error"
 
 (*
@@ -279,5 +284,7 @@ let is_fatal = function
   | Failed_to_add_edge (_, _)
   | Failed_to_add_vertex _ | Unknown_error _ ->
     true
+
+let any_fatal = List.fold_left (fun acc x -> acc || is_fatal x) false
 
 let print_config_error error = print @@ config_error error

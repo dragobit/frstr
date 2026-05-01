@@ -76,11 +76,13 @@ let parse (forest : State.t) uri =
        end
 
 let parse_all (forest : State.t) =
-  let@ uri, tree = List.filter_map @~ State.get_all_unparsed ~forest in
-  match Parse.parse_document tree with
+  let documents = State.get_all_unparsed ~forest in
+  Logs.debug (fun m -> m "parse: got %i documents" List.(length documents));
+  let@ uri, document = List.filter_map @~ documents in
+  match Parse.parse_document document with
   | Ok tree -> begin
     forest.={uri} <- Tree tree;
-    forest.?{uri} <- [];
+    URI.Tbl.remove forest.diagnostics uri;
     None
   end
   | Error error ->
@@ -99,8 +101,9 @@ let reparse (doc : Lsp.Text_document.t) (forest : State.t) =
   | Error d -> forest.?{uri} <- [Error.parse_error d]
   end
 
-let build_import_graph ~(forest : State.t) : Error.t list * Forest_graph.t =
-  Imports.build forest
+let build_import_graph ~(forest : State.t) : Error.t list * _ =
+  let errors, graph = Imports.build forest in
+  (errors, graph)
 
 let expand (forest : State.t) = Expand.expand_tree ~forest
 
@@ -109,10 +112,10 @@ let expand_all (forest : State.t) =
   let task vertex =
     match vertex with
     | T.Content_vertex _ -> assert false
-    | T.Uri_vertex uri -> (
+    | T.Uri_vertex uri -> begin
       match forest.={uri} with
-      | None -> ()
-      | Some tree -> (
+      | None -> assert false
+      | Some tree -> begin
         match Tree.code tree with
         | Some tree ->
           let expanded, errors = Expand.expand_tree ~forest tree in
@@ -121,7 +124,9 @@ let expand_all (forest : State.t) =
           forest.?{uri} <- errors
         | None ->
           Logs.debug (fun m -> m "expanding: no source code for %a" URI.pp uri);
-          assert false))
+          assert false
+      end
+    end
   in
   Forest_graph.topo_iter task forest.import_graph;
   !diagnostics
@@ -157,19 +162,25 @@ let run_jobs (forest : State.t) jobs =
     end
   end
 
+let organize results =
+  let open List in
+  Pair.map_fst (split >>> Pair.map concat concat)
+  @@ Pair.map
+       (filter_map (function
+         | None -> None
+         | Some Eval.{articles; jobs} -> Some (articles, jobs)))
+       concat
+  @@ split results
+
 let eval (forest : State.t) =
   let config = State.config forest in
   let (articles, jobs), errors =
-    let open List in
-    Pair.map_fst (split >>> Pair.map concat concat)
-    @@ Pair.map
-         (filter_map (function
-           | None -> None
-           | Some Eval.{articles; jobs} -> Some (articles, jobs)))
-         concat
-    @@ split
+    let expanded = State.get_all_expanded ~forest in
+    Logs.debug (fun m ->
+        m "eval: got %i expanded trees " List.(length expanded));
+    organize
     @@
-    let@ uri, tree = map @~ State.get_all_expanded ~forest in
+    let@ uri, tree = List.map @~ expanded in
     let source_path =
       if State.dev forest then Option.bind forest.={uri} Tree.path else None
     in

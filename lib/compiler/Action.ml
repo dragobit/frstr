@@ -32,12 +32,11 @@ type t =
   | Run_jobs of Job.job Range.located list
 [@@deriving show]
 
-let report ~errors ~and_then =
-  if List.length errors > 0 then Report_errors (errors, and_then) else and_then
+let report ~errors ~and_then = Report_errors (errors, and_then)
 
-let log : Format.formatter -> t -> unit =
- fun fmt t ->
-  let p = Format.pp_print_string fmt in
+let log : t -> unit =
+ fun t ->
+  let p s = Logs.debug (fun m -> m s) in
   match t with
   | Quit _ -> p "quit"
   | Build_import_graph -> p "build_import_graph"
@@ -57,6 +56,7 @@ let log : Format.formatter -> t -> unit =
   | Query _ -> p "query"
   | Query_results _ -> p "query_results"
   | Report_errors (errors, _) ->
-    let i = Int.to_string @@ List.length errors in
-    p @@ "report_errors (" ^ i ^ " errors)"
+    let i = List.length errors in
+    if i > 0 then Logs.debug @@ fun m -> m "report_errors ( %i errors)" i
+    else ()
   | Run_jobs _ -> p "run_jobs"

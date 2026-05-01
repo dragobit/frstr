@@ -1,5 +1,4 @@
-(*
- * SPDX-FileCopyrightText: 2024 The Forester Project Contributors
+(* * SPDX-FileCopyrightText: 2024 The Forester Project Contributors
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *)
@@ -27,6 +26,15 @@ type t = {
   hosts: (string, unit) Hashtbl.t;
   suggestions: URI.t URI.Tbl.t;
 }
+
+let summarize : t -> unit = function
+  | {index; diagnostics; import_graph; _} ->
+    Logs.debug @@ fun m ->
+    m "Trees in index: %i" (Forest.length index);
+    Logs.debug @@ fun m ->
+    m "Total diagnostics: %i" (Forest.length diagnostics);
+    Logs.debug @@ fun m ->
+    m "Graph vertices: %d" (Forest_graph.nb_vertex import_graph)
 
 let dev forest = forest.dev
 let config forest = forest.config
@@ -130,11 +138,11 @@ let rec get_expanded_title ?scope ?(flags = T.{empty_when_untitled = false})
   let short_title =
     match frontmatter.title with
     | Some content -> content
-    | None when not flags.empty_when_untitled ->
-      begin match frontmatter.uri with
+    | None when not flags.empty_when_untitled -> begin
+      match frontmatter.uri with
       | Some uri -> T.Content [T.Uri uri]
       | _ -> T.Content [T.Text "Untitled"]
-      end
+    end
     | _ -> T.Content []
   in
   Option.value ~default:short_title
@@ -193,11 +201,11 @@ let get_section ~forest (transclusion : T.transclusion) :
 let get_title_or_content_of_vertex ?(not_found = fun _ -> None) vertex forest =
   match vertex with
   | T.Content_vertex content -> Some content
-  | T.Uri_vertex uri ->
-    begin match get_article ~forest uri with
+  | T.Uri_vertex uri -> begin
+    match get_article ~forest uri with
     | Some article -> article.frontmatter.title
     | None -> not_found uri
-    end
+  end
 
 (* A list of mistakes that a user might make when typing a given URI. For
    example, they might type "https://www.forester-notes.com/005P" instead of
