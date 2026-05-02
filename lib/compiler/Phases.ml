@@ -113,7 +113,7 @@ let expand_all (forest : State.t) =
     | T.Content_vertex _ -> assert false
     | T.Uri_vertex uri -> begin
       match forest.={uri} with
-      | None -> assert false
+      | None -> ()
       | Some tree -> begin
         match Tree.code tree with
         | Some tree ->
