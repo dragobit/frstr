@@ -24,14 +24,14 @@ let consume_addr_for_inlay ~(config : Config.t) ~(forest : State.t)
   | _ -> (None, Syn.children node)
 
 let inlay_hint_for_addr ~(config : Config.t) ~(forest : State.t)
-    ~(pos : Range.t) (addr : string) : L.InlayHint.t option =
+    ~(range : Range.t) (addr : string) : L.InlayHint.t option =
   let uri = URI.named_uri ~base:config.url addr in
   let@ {frontmatter; _} = Option.bind @@ State.get_article ~forest uri in
   let@ title = Option.bind frontmatter.title in
   let content = " " ^ Plain_text_client.string_of_content ~forest title in
   Option.some
   @@ L.InlayHint.create
-       ~position:(Lsp_shims.lsp_pos_of_range pos)
+       ~position:(Lsp_shims.lsp_pos_of_range range)
        ~label:(`String content) ()
 
 let rec extract_inlayable_hints ~(config : Config.t) ~(forest : State.t)
@@ -40,8 +40,7 @@ let rec extract_inlayable_hints ~(config : Config.t) ~(forest : State.t)
   let addr_opt, rest = consume_addr_for_inlay ~config ~forest node in
   let hint_opt =
     let@ addr = Option.bind addr_opt in
-    let@ pos = Option.bind @@ node.range in
-    inlay_hint_for_addr ~config ~forest ~pos addr
+    inlay_hint_for_addr ~config ~forest ~range:node.range addr
   in
   let hints = extract_inlayable_hints ~config ~forest rest in
   list_of_option hint_opt @ hints

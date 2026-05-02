@@ -167,48 +167,45 @@ let builtin ~(start : L.Position.t) str tks =
 
 let tokens (nodes : Code.t) : token list =
   let@ Range.{range; value} = List.concat_map @~ nodes in
-  let range = Option.map Lsp_shims.lsp_range_of_range range in
-  match range with
-  | None -> []
-  | Some L.Range.{start; end_} -> (
-    if
-      (* Multiline tokens not supported*)
-      start.line <> end_.line
-    then []
-    else
-      match value with
-      | Code.Ident path -> tokenize_path ~start path
-      | Code.Text _ -> []
-      | Code.Put (_path, _t) -> []
-      (* -> *)
-      (*     builtin *)
-      (*       ~start *)
-      (*       "put" @@ *)
-      (*     tokenize_path ~start path @ tokens t *)
-      | Code.Math (_, _)
-      | Code.Verbatim _
-      | Code.Import (_, _)
-      | Code.Let (_, _, _)
-      | Code.Def (_, _, _)
-      | Code.Group (_, _)
-      | Code.Hash_ident _
-      | Code.Xml_ident (_, _)
-      | Code.Subtree (_, _)
-      | Code.Open _ | Code.Scope _
-      | Code.Default (_, _)
-      | Code.Get _
-      | Code.Fun (_, _)
-      | Code.Object _ | Code.Patch _
-      | Code.Call (_, _)
-      | Code.Decl_xmlns (_, _)
-      | Code.Alloc _
-      | Code.Dx_sequent (_, _)
-      | Code.Dx_query (_, _, _)
-      | Code.Dx_prop (_, _)
-      | Code.Dx_var _ | Code.Dx_const_content _ | Code.Dx_const_uri _
-      | Code.Error _ | Code.Comment _
-      | Code.Namespace (_, _) ->
-        [])
+  let L.Range.{start; end_} = Lsp_shims.lsp_range_of_range range in
+  if
+    (* Multiline tokens not supported*)
+    start.line <> end_.line
+  then []
+  else
+    match value with
+    | Code.Ident path -> tokenize_path ~start path
+    | Code.Text _ -> []
+    | Code.Put (_path, _t) -> []
+    (* -> *)
+    (*     builtin *)
+    (*       ~start *)
+    (*       "put" @@ *)
+    (*     tokenize_path ~start path @ tokens t *)
+    | Code.Math (_, _)
+    | Code.Verbatim _
+    | Code.Import (_, _)
+    | Code.Let (_, _, _)
+    | Code.Def (_, _, _)
+    | Code.Group (_, _)
+    | Code.Hash_ident _
+    | Code.Xml_ident (_, _)
+    | Code.Subtree (_, _)
+    | Code.Open _ | Code.Scope _
+    | Code.Default (_, _)
+    | Code.Get _
+    | Code.Fun (_, _)
+    | Code.Object _ | Code.Patch _
+    | Code.Call (_, _)
+    | Code.Decl_xmlns (_, _)
+    | Code.Alloc _
+    | Code.Dx_sequent (_, _)
+    | Code.Dx_query (_, _, _)
+    | Code.Dx_prop (_, _)
+    | Code.Dx_var _ | Code.Dx_const_content _ | Code.Dx_const_uri _
+    | Code.Error _ | Code.Comment _
+    | Code.Namespace (_, _) ->
+      []
 
 let process_line_delta (index_of_last_line : int option) (tokens : token list) :
     int * delta_token list =

@@ -20,7 +20,7 @@ type t =
   | Failed_to_load_foreign_blob of string
   | Failed_to_parse_foreign_blob of string
   | Failed_to_add_edge of Vertex.t * Vertex.t
-  | Failed_to_add_vertex of Range.t option * URI.t
+  | Failed_to_add_vertex of Range.t * URI.t
   | Unknown_error of string
 
 and latex_error = {range: Grace.Range.t; msg: string}
@@ -87,32 +87,24 @@ let render_type_error ~range Eval_error.{got; expected} =
     | Value.Obj _ -> "an object"
   in
   let labels =
-    range
-    |> Option.fold ~none:[] ~some:(fun range ->
-        match got with
-        | Some (Clo _) ->
-          [
-            Label.createf ~range ~priority:Primary
-              "This is a function. Did you forget to provide some arguments?";
-          ]
-        | Some (Obj _) ->
-          [
-            Label.createf ~range ~priority:Primary
-              "This is an object. Did you forget to bind this object to an \
-               identifier?";
-          ]
-        | Some got ->
-          [Label.createf ~range ~priority:Primary "this is %s" (show_value got)]
-        | None -> [])
+    match got with
+    | Some (Clo _) ->
+      [
+        Label.createf ~range ~priority:Primary
+          "This is a function. Did you forget to provide some arguments?";
+      ]
+    | Some (Obj _) ->
+      [
+        Label.createf ~range ~priority:Primary
+          "This is an object. Did you forget to bind this object to an \
+           identifier?";
+      ]
+    | Some got ->
+      [Label.createf ~range ~priority:Primary "this is %s" (show_value got)]
+    | None -> []
   in
-  let got_note =
-    match range with
-    | None ->
-      Option.fold got
-        ~some:(fun got -> [Message.createf "this is %s" (show_value got)])
-        ~none:[]
-    | Some _ -> []
-  in
+  (*let got_note = [Message.createf "this is %s" (show_value got)] in*)
+  let got_note = [] in
   let notes =
     match expected with
     | [] -> []
@@ -136,9 +128,7 @@ let render_type_error ~range Eval_error.{got; expected} =
             *)
 
 let render_eval_error Eval_error.{error; range} =
-  let default_labels =
-    Option.fold ~none:[] ~some:(fun range -> [empty_label ~range]) range
-  in
+  let default_labels = [empty_label ~range] in
   match error with
   | Type_error err -> render_type_error ~range err
   | Invalid_URI _ -> Diagnostic.createf Error ~labels:[] ~notes:[] ""
@@ -158,8 +148,7 @@ let render_eval_error Eval_error.{error; range} =
     Diagnostic.createf ~labels:default_labels Error "asset error"
   | Unresolved_identifier {suggestions; path} ->
     Diagnostic.createf Error
-      ~labels:
-        (Option.fold ~none:[] ~some:(fun range -> [empty_label ~range]) range)
+      ~labels:[empty_label ~range]
       ~notes:suggestions "unresolved identifier %a" Trie.pp_path path
 
 let render_parse_error Parse.{range; msg} =
@@ -238,9 +227,9 @@ let render =
   | Broken_link link -> render_broken_link link
   | Broken_transclusion t -> render_broken_transclusion t
   | Unlinked_attribution_warning w -> render_unlinked_attribution_warning w
-  | Failed_to_load_foreign_blob _ ->
+  | Failed_to_load_foreign_blob s ->
     let labels = [] in
-    createf ~labels Error ""
+    createf ~labels Error "Failed to load foreign blob: %s" s
   | Failed_to_parse_foreign_blob s ->
     let labels = [] in
     createf ~labels Error "Failed to parse foreign blob: %s" s
@@ -248,7 +237,10 @@ let render =
   | Failed_to_add_vertex (range, uri) ->
     let name = Option.get @@ URI.(name uri) in
     let labels =
-      fold_range ~range Message.(createf "No file %s.tree found." name)
+      [
+        Label.create ~range ~priority:Primary
+          Message.(createf "No file %s.tree found." name);
+      ]
     in
     createf ~labels Error "Unresolved import"
   | Unknown_error _ -> failwith "unknown error"

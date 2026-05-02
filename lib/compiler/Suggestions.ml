@@ -32,7 +32,7 @@ let create_suggestions ~visible path : Diagnostic.Message.t list =
       let path, data, _ = List.hd suggestions in
       let location_hint =
         match data with
-        | Syn.Term ({range = Some range; _} :: _) -> begin
+        | Syn.Term ({range; _} :: _) -> begin
           match Range.source range with
           | `File name | `Reader {name = Some name; _} ->
             [Diagnostic.Message.createf "defined in %s" name]

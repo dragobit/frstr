@@ -24,6 +24,6 @@ val expand : forest:State.t -> Code.t -> Syn.t
 val expand_tree :
   forest:State.t -> Tree.(parsed tree) -> Tree.(expanded tree) * Error.t list
 
-type 'a Effect.t += Entered_range : Range.t option -> unit Effect.t
+type 'a Effect.t += Entered_range : Range.t -> unit Effect.t
 
 val expand_eff : forest:State.t -> Code.t -> Syn.t

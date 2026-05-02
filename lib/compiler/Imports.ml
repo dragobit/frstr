@@ -149,9 +149,7 @@ let build forest =
   let env =
     {forest; follow = false; graph = Forest_graph.create (); errors = []}
   in
-  let code = State.get_all_code ~forest:env.forest in
-  Logs.debug (fun m -> m "imports: got %i parsed trees" List.(length code));
-  code
+  State.get_all_code ~forest:env.forest
   |> List.iter (fun (uri, code) ->
       analyse_tree ~uri:(Some uri) ~env Tree.Parsed.(nodes code));
   (env.errors, env.graph)

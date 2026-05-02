@@ -25,7 +25,7 @@ let compute ({textDocument = {uri; _}; _} : L.DocumentSymbolParams.t) :
     let symbols : L.DocumentSymbol.t list =
       let@ {range; value} = List.filter_map @~ tree in
       let open Code in
-      let* range = Option.map Lsp_shims.lsp_range_of_range range in
+      let range = Lsp_shims.lsp_range_of_range range in
       let selectionRange = range in
       match value with
       | Subtree (addr, _) ->

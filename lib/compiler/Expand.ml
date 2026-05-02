@@ -31,9 +31,9 @@ let rec expand_method_calls (base : Syn.t) : Code.t -> Syn.t * Code.t = function
     expand_method_calls base rest
   | rest -> (base, rest)
 
-type 'a Effect.t += Entered_range : Range.t option -> unit Effect.t
+type 'a Effect.t += Entered_range : Range.t -> unit Effect.t
 
-let entered_range (range : Range.t option) : unit =
+let entered_range (range : Range.t) : unit =
   Effect.perform @@ Entered_range range
 
 let rec expand_eff ~(forest : State.t) : Code.t -> Syn.t = function
@@ -71,7 +71,7 @@ let rec expand_eff ~(forest : State.t) : Code.t -> Syn.t = function
           (* Done? *)
           {
             value = Link {dest = y; title = Some x};
-            range = Range.merge_opt node.range yrange;
+            range = Range.merge node.range yrange;
           }
           :: expand_eff ~forest rest
         | _ -> {node with value = Group (Squares, x)} :: expand_eff ~forest rest
@@ -110,7 +110,7 @@ let rec expand_eff ~(forest : State.t) : Code.t -> Syn.t = function
     | Alloc x ->
       let symbol = Symbol.named x in
       Sc.include_singleton x
-        (Term [Range.locate_opt node.range (Syn.Sym symbol)], node.range);
+        (Term [Range.locate node.range (Syn.Sym symbol)], Some node.range);
       expand_eff ~forest rest
     | Put (k, v) ->
       let k = expand_ident node.range k in
@@ -156,15 +156,15 @@ let rec expand_eff ~(forest : State.t) : Code.t -> Syn.t = function
     | Let (x, ys, def) ->
       let lam = expand_lambda ~forest node.range (ys, def) in
       let@ () = Sc.section [] in
-      Sc.import_singleton x (Term [lam], node.range);
+      Sc.import_singleton x (Term [lam], Some node.range);
       expand_eff ~forest rest
     | Def (x, ys, def) ->
       let lam = expand_lambda ~forest node.range (ys, def) in
-      Sc.include_singleton x (Term [lam], node.range);
+      Sc.include_singleton x (Term [lam], Some node.range);
       expand_eff ~forest rest
     | Decl_xmlns (prefix, xmlns) ->
       let path = ["xmlns"; prefix] in
-      Sc.include_singleton path (Xmlns {prefix; xmlns}, node.range);
+      Sc.include_singleton path (Xmlns {prefix; xmlns}, Some node.range);
       expand_eff ~forest rest
     | Object {self; methods} ->
       let methods =
@@ -173,7 +173,7 @@ let rec expand_eff ~(forest : State.t) : Code.t -> Syn.t = function
           let@ self = Option.iter @~ self in
           let var = Range.{value = Syn.Var self; range = node.range} in
           (* TODO: correct the location *)
-          Sc.import_singleton [self] (Term [var], node.range)
+          Sc.import_singleton [self] (Term [var], Some node.range)
           (* TODO: correct the location*)
         end;
         List.map (expand_method ~forest) methods
@@ -185,11 +185,13 @@ let rec expand_eff ~(forest : State.t) : Code.t -> Syn.t = function
         let@ () = Sc.section [] in
         begin
           let@ self = Option.iter @~ self in
-          let self_var = Range.locate_opt None @@ Syn.Var self in
-          Sc.import_singleton [self] (Term [self_var], node.range);
+          (* TODO: Don't use builtin range*)
+          let self_var = Range.(locate builtin_range) @@ Syn.Var self in
+          Sc.import_singleton [self] (Term [self_var], Some node.range);
           let@ super = Option.iter @~ super in
-          let super_var = Range.locate_opt None @@ Syn.Var super in
-          Sc.import_singleton [super] (Term [super_var], node.range)
+          (* TODO: Don't use builtin range*)
+          let super_var = Range.(locate builtin_range) @@ Syn.Var super in
+          Sc.import_singleton [super] (Term [super_var], Some node.range)
         end;
         List.map (expand_method ~forest) methods
       in
@@ -270,8 +272,8 @@ and expand_lambda ~forest range (xs, body) =
   let@ () = Sc.section [] in
   let xs =
     let@ strategy, x = List.map @~ xs in
-    let var = Range.locate_opt None @@ Syn.Var x in
-    Sc.import_singleton [x] (Term [var], range);
+    let var = Range.locate range @@ Syn.Var x in
+    Sc.import_singleton [x] (Term [var], Some range);
     (strategy, x)
   in
   Range.{value = Syn.Fun (xs, expand_eff ~forest body); range}
@@ -318,8 +320,7 @@ let builtins =
                show_metadata_sym;
              ]
            |> Seq.map @@ fun sym ->
-              ( Symbol.name sym,
-                (Syn.Term [Range.locate_opt None (Syn.Sym sym)], None) )
+              (Symbol.name sym, (Syn.Term [Range.builtin (Syn.Sym sym)], None))
          end;
          begin
            List.to_seq
@@ -377,7 +378,7 @@ let builtins =
                (["current-tree"], Syn.Current_tree);
              ]
            |> Seq.map @@ fun (path, node) ->
-              (path, (Syn.Term [Range.locate_opt None node], None))
+              (path, (Syn.Term [Range.builtin node], None))
          end;
        ]
 
@@ -391,7 +392,7 @@ let expand_tree_inner ~forest (code : Tree.(parsed tree)) : Tree.(expanded tree)
   let units = Sc.get_export () in
   let tree : Tree.expanded = {nodes; code = Tree.Parsed.nodes code; units} in
   let source = Tree.Parsed.source code in
-  Tree.Expanded.create ?source tree
+  Tree.Expanded.create ~source tree
 
 let expand_tree ~(forest : State.t) (code : Tree.(parsed tree)) :
     Tree.(expanded tree) * Error.t list =

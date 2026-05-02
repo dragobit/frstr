@@ -101,9 +101,8 @@ let reparse (doc : Lsp.Text_document.t) (forest : State.t) =
   | Error d -> forest.?{uri} <- [Error.parse_error d]
   end
 
-let build_import_graph ~(forest : State.t) : Error.t list * _ =
-  let errors, graph = Imports.build forest in
-  (errors, graph)
+let build_import_graph ~(forest : State.t) : Error.t list * Forest_graph.t =
+  Imports.build forest
 
 let expand (forest : State.t) = Expand.expand_tree ~forest
 
@@ -139,12 +138,11 @@ let run_jobs (forest : State.t) jobs =
      export. *)
   let resources_to_plant =
     let@ Range.{value; range} = Eio.Fiber.List.map ~max_fibers:20 @~ jobs in
-    let range = Option.get range in
     match value with
     | Job.LaTeX_to_svg job ->
       let* svg = Build_latex.latex_to_svg ~env:forest.env ~range job.source in
       let uri = Job.uri_for_latex_to_svg_job ~base:forest.config.url job in
-      ok (T.Asset {uri; content = svg})
+      ok (T.Asset {uri; content = svg; source = job.source})
     | Job.Syndicate syndication -> ok (T.Syndication syndication)
   in
   begin
@@ -176,13 +174,11 @@ let eval (forest : State.t) =
   let config = State.config forest in
   let (articles, jobs), errors =
     let expanded = State.get_all_expanded ~forest in
-    Logs.debug (fun m ->
-        m "eval: got %i expanded trees " List.(length expanded));
     organize
     @@
     let@ uri, tree = List.map @~ expanded in
     let source_path =
-      if State.dev forest then Option.bind forest.={uri} Tree.path else None
+      if State.dev forest then Option.map Tree.path forest.={uri} else None
     in
     Eval.(eval_tree ~config ~source_path ~uri tree)
   in
@@ -201,7 +197,7 @@ let eval_only (uri : URI.t) (forest : State.t) =
     | Loaded | Parsed | Evaluated -> assert false
     | Expanded -> begin
       let source_path =
-        if State.dev forest then Option.bind forest.={uri} Tree.path else None
+        if State.dev forest then Option.map Tree.path forest.={uri} else None
       in
       let result, errors = Eval.eval_tree ~config ~source_path ~uri t in
       forest.?{uri} <- errors;
@@ -230,11 +226,14 @@ let plant_assets ~(forest : State.t) =
   let@ path = Eio.Fiber.List.iter ~max_fibers:20 @~ List.of_seq paths in
   let content = EP.load path in
   let source_path = EP.native_exn path in
-  match Asset_router.install ~config:forest.config ~source_path ~content with
+  let range = Range.total ~source:(`File source_path) in
+  match
+    Asset_router.install ~config:forest.config ~source_path ~content ~range
+  with
   | Error _ -> failwith "handle asset router install failure"
   | Ok uri ->
     Logs.debug (fun m -> m "Installed %s at %a" source_path URI.pp uri);
-    State.plant_resource ~forest (T.Asset {uri; content})
+    State.plant_resource ~forest (T.Asset {uri; content; source = source_path})
 
 let implant ~(forest : State.t) (foreign : Config.foreign) =
   let* path =

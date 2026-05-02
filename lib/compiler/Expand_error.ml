@@ -6,7 +6,7 @@ type error =
   | Unresolved_xmlns of string
 [@@deriving show]
 
-type t = {range: Range.t option; error: error} [@@deriving show]
+type t = {range: Range.t; error: error} [@@deriving show]
 
 let import_not_found ~range uri = {range; error = Import_not_found uri}
 let unresolved_identifier ~range = {range; error = Unresolved_identifier}
@@ -23,11 +23,7 @@ let render_unresolved_xmlns ~range prefix =
         "You may fix this by defining an XML namespace:@.\\xmlns:%s{...}" prefix;
     ]
   in
-  let labels =
-    Option.fold ~none:[]
-      ~some:(fun range -> [Label.createf ~range ~priority:Primary ""])
-      range
-  in
+  let labels = [Label.createf ~range ~priority:Primary ""] in
   Diagnostic.createf Error ~labels ~notes "Unresolved XML namespace"
 
 let render {range; error} =

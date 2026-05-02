@@ -133,16 +133,16 @@ let completion_types (t : Tree.t) ~position =
       m "Text_context: %a" Format.(pp_print_option pp_print_string) text_context);
   let code_context =
     let enclosing_group = Analysis.get_enclosing_code_group in
-    let@ position =
-      Option.bind @@ Analysis.enclosing_group_start ~enclosing_group ~position t
+    let position =
+      Analysis.enclosing_group_start ~enclosing_group ~position t
     in
     let@ code = Option.bind code_opt in
     Analysis.parent_or_prev_at_code ~position @@ Tree.Parsed.nodes code
   in
   let syn_context =
     let enclosing_group = Analysis.get_enclosing_syn_group in
-    let@ position =
-      Option.bind @@ Analysis.enclosing_group_start ~enclosing_group ~position t
+    let position =
+      Analysis.enclosing_group_start ~enclosing_group ~position t
     in
     let@ syn = Option.bind syn_opt in
     Analysis.parent_or_prev_at_syn ~position syn.tree.nodes

@@ -90,7 +90,8 @@ type 'content article = {
 }
 [@@deriving show, repr]
 
-type asset = {uri: URI.t; content: string} [@@deriving show, repr]
+type asset = {uri: URI.t; content: string; source: string}
+[@@deriving show, repr]
 
 type 'a json_blob_syndication = {
   blob_uri: URI.t;
@@ -213,19 +214,9 @@ let trim_whitespace xs =
   and trim_back xs = List.rev @@ trim_front @@ List.rev xs in
   trim_back @@ trim_front xs
 
-let default_frontmatter
-    ?uri
-    ?source_path
-    ?designated_parent
-    ?(dates = [])
-    ?(attributions = [])
-    ?taxon
-    ?number
-    ?(metas = [])
-    ?(tags = [])
-    ?title
-    ?last_changed
-    () =
+let default_frontmatter ?uri ?source_path ?designated_parent ?(dates = [])
+    ?(attributions = []) ?taxon ?number ?(metas = []) ?(tags = []) ?title
+    ?last_changed () =
   {
     uri;
     source_path;
@@ -240,9 +231,7 @@ let default_frontmatter
     last_changed;
   }
 
-let article_to_section
-    ?(flags = default_section_flags)
-    ?range
+let article_to_section ?(flags = default_section_flags) ?range
     (article : 'a article) =
   let mainmatter =
     match article.frontmatter.uri with

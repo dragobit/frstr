@@ -167,7 +167,7 @@ let get_current_uri ~env ~range =
 let get_transclusion_flags ~env ~range =
   let get_bool key =
     let@ value = Option.bind @@ Symbol_map.find_opt key env.dyn_env in
-    Result.to_option @@ extract_bool @@ Range.locate_opt range value
+    Result.to_option @@ extract_bool @@ Range.locate range value
   in
   let module S = Expand.Builtins.Transclude in
   let open Option_util in
@@ -269,7 +269,7 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
     in
     emit_content_node ~env ~range @@ T.prim p @@ T.Content content
   | Fun (xs, body) ->
-    focus_clo ~env ?range env.lex_env
+    focus_clo ~env ~range env.lex_env
       (List.map (fun (info, x) -> (info, Some x)) xs)
       body
   | Ref -> begin
@@ -278,12 +278,12 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
       let content =
         T.Content
           [
-            T.Transclude {href; target = T.Taxon; range};
+            T.Transclude {href; target = T.Taxon; range = Some range};
             T.Text " ";
             T.Contextual_number href;
           ]
       in
-      emit_content_node ~env ~range @@ Link {href; content; range}
+      emit_content_node ~env ~range @@ Link {href; content; range = Some range}
     | Error _ ->
       let got = None in
       let expected = [URI] in
@@ -300,21 +300,17 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
         @@ T.Content
              [
                T.Transclude
-                 {href; target = T.Title {empty_when_untitled = false}; range};
+                 {
+                   href;
+                   target = T.Title {empty_when_untitled = false};
+                   range = Some range;
+                 };
              ]
       | Some title ->
         let* value = eval_tape ~env title in
         {node with value} |> extract_content
     in
-    emit_content_node ~env ~range
-    @@ Link
-         {
-           href;
-           content;
-           range =
-             (assert (Option.is_some range);
-              range);
-         }
+    emit_content_node ~env ~range @@ Link {href; content; range = Some range}
   | Math (mode, body) ->
     let* content =
       let* value = eval_tape ~env:{env with mode = TeX_mode} body in
@@ -367,7 +363,7 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
     let* href_arg = eval_pop_arg ~env ~range in
     let* {value = href; range} = extract_uri ~env href_arg in
     emit_content_node ~env ~range
-    @@ T.Transclude {href; target = Full flags; range}
+    @@ T.Transclude {href; target = Full flags; range = Some range}
   | Subtree (addr_opt, nodes) ->
     let flags = get_transclusion_flags ~env ~range in
     let uri =
@@ -387,7 +383,9 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
     begin match uri with
     | Some uri ->
       Stack.push subtree env.emitted_trees;
-      let transclusion = T.{href = uri; target = Full flags; range} in
+      let transclusion =
+        T.{href = uri; target = Full flags; range = Some range}
+      in
       emit_content_node ~env ~range @@ Transclude transclusion
     | None ->
       emit_content_node ~env ~range
@@ -411,8 +409,7 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
     | Dx_query query ->
       let job = Job.Syndicate (Json_blob {blob_uri; query}) in
       (* TODO: *)
-      let range = Some (Option.get range) in
-      Stack.push (Range.locate_opt range job) env.jobs;
+      Stack.push (Range.locate range job) env.jobs;
       process_tape ~env
     | other ->
       let expected = [Dx_query] in
@@ -423,7 +420,7 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
     let* source_uri = get_current_uri ~env ~range:node.range in
     let feed_uri = URI.append_path_component source_uri "atom.xml" in
     let job = Job.Syndicate (Atom_feed {source_uri; feed_uri}) in
-    Stack.push (Range.locate_opt range job) env.jobs;
+    Stack.push (Range.locate range job) env.jobs;
     process_tape ~env
   | Embed_tex ->
     let* preamble, body =
@@ -469,13 +466,13 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
       ]
     in
     let artefact = T.{hash; content; sources} in
-    Stack.push (Range.locate_opt range (Job.LaTeX_to_svg job)) env.jobs;
+    Stack.push (Range.locate range (Job.LaTeX_to_svg job)) env.jobs;
     emit_content_node ~env ~range @@ T.Artefact artefact
   | Route_asset ->
     let* Range.{value = source_path; range = path_range} =
       pop_text_arg_loc ~env ~range
     in
-    begin match Asset_router.uri_of_asset ?range:path_range ~source_path () with
+    begin match Asset_router.uri_of_asset ~range:path_range ~source_path () with
     | Ok uri -> emit_content_nodes ~env ~range @@ [T.Route_of_uri uri]
     | Error e -> of_asset_error e
     end
@@ -489,7 +486,7 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
     in
     let sym = Symbol.named ["obj"] in
     Symbol_table.replace env.heap sym Value.{prototype = None; methods = table};
-    focus ~env ?range:node.range @@ Value.Obj sym
+    focus ~env ~range:node.range @@ Value.Obj sym
   | Patch {obj; self; super; methods} ->
     let* obj_ptr =
       let* value = eval_tape ~env obj in
@@ -504,7 +501,7 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
     let sym = Symbol.named ["obj"] in
     Symbol_table.replace env.heap sym
       Value.{prototype = Some obj_ptr; methods = table};
-    focus ~env ?range:node.range @@ Value.Obj sym
+    focus ~env ~range:node.range @@ Value.Obj sym
   | Group (d, body) ->
     let l, r = delim_to_strings d in
     let* content =
@@ -512,7 +509,7 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
       let* body = extract_content {node with value} in
       ok @@ T.Content ((T.Text l :: T.extract_content body) @ [T.Text r])
     in
-    focus ~env ?range:node.range @@ Value.Content (T.compress_content content)
+    focus ~env ~range:node.range @@ Value.Content (T.compress_content content)
   | Call (obj, method_name) ->
     let* sym =
       let* value = eval_tape ~env obj in
@@ -544,7 +541,7 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
           unbound_method ~range method_name)
     in
     let* result = call_method ~env @@ Symbol_table.find env.heap sym in
-    focus ~env ?range:node.range result
+    focus ~env ~range:node.range result
   | Put (k, v, body) ->
     let* value = eval_tape ~env k in
     let* k = extract_sym {node with value} in
@@ -554,7 +551,7 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
         ~env:{env with dyn_env = Symbol_map.add k symbol env.dyn_env}
         body
     in
-    focus ~env ?range:node.range body
+    focus ~env ~range:node.range body
   | Default (k, v, body) ->
     let* k =
       let* value = (eval_tape ~env) k in
@@ -570,7 +567,7 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
       let* dyn_env = upd env.dyn_env in
       eval_tape ~env:{env with dyn_env} body
     in
-    focus ~env ?range:node.range body
+    focus ~env ~range:node.range body
   | Get k ->
     let* k =
       let* value = eval_tape ~env k in
@@ -578,7 +575,7 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
     in
     begin match Symbol_map.find_opt k env.dyn_env with
     | None -> unbound_fluid_symbol ~range k
-    | Some v -> focus ~env ?range:node.range v
+    | Some v -> focus ~env ~range:node.range v
     end
   | Verbatim str -> emit_content_node ~env ~range @@ CDATA str
   | Title ->
@@ -609,7 +606,7 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
         (* The URI parser is "too resilient", extracting vertices can't fail*)
         assert false
     in
-    let attribution = T.{role; vertex; range = arg.range} in
+    let attribution = T.{role; vertex; range = Some arg.range} in
     env.frontmatter :=
       {
         env.frontmatter.contents with
@@ -646,7 +643,7 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
     let* taxon = pop_content_arg ~env ~range in
     env.frontmatter := {env.frontmatter.contents with taxon = Some taxon};
     process_tape ~env
-  | Sym sym -> focus ~env ?range:node.range @@ Value.Sym sym
+  | Sym sym -> focus ~env ~range:node.range @@ Value.Sym sym
   | Dx_prop (rel, args) ->
     let* value = eval_tape ~env rel in
     let* {value = rel; range = _} = extract_text {node with value} in
@@ -656,7 +653,7 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
       extract_dx_term {node with value}
     in
     List.iter Error.yield_eval_error errors;
-    focus ~env ?range:node.range @@ Dx_prop {rel; args}
+    focus ~env ~range:node.range @@ Dx_prop {rel; args}
   | Dx_sequent (conclusion, premises) ->
     let* conclusion =
       let* value = eval_tape ~env conclusion in
@@ -668,7 +665,7 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
       extract_dx_prop {node with value}
     in
     List.iter Error.yield_eval_error errors;
-    focus ~env ?range:node.range @@ Dx_sequent {conclusion; premises}
+    focus ~env ~range:node.range @@ Dx_sequent {conclusion; premises}
   | Dx_query (var, positives, negatives) ->
     let errors, positives =
       let@ premise = List_util.error_partition @~ positives in
@@ -682,8 +679,8 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
       extract_dx_prop {node with value}
     in
     List.iter Error.yield_eval_error errors;
-    focus ~env ?range:node.range @@ Dx_query {var; positives; negatives}
-  | Dx_var name -> focus ~env ?range:node.range @@ Dx_var name
+    focus ~env ~range:node.range @@ Dx_query {var; positives; negatives}
+  | Dx_var name -> focus ~env ~range:node.range @@ Dx_var name
   | Dx_const (type_, arg) ->
     let* value = eval_tape ~env arg in
     let arg = {node with value} in
@@ -697,7 +694,7 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
         ok @@ T.Uri_vertex uri
       end
     in
-    focus ~env ?range:node.range @@ Dx_const const
+    focus ~env ~range:node.range @@ Dx_const const
   | Dx_execute ->
     let* script =
       eval_pop_arg ~env ~range:node.range |> Result.bind @~ extract_dx_sequent
@@ -709,11 +706,11 @@ and eval_node ~env ({value; range} as node) : (Value.t, Eval_error.t) result =
 
 and eval_var ~env ~range (x : string) =
   match String_map.find_opt x env.lex_env with
-  | Some v -> focus ~env ?range v
+  | Some v -> focus ~env ~range v
   | None -> unbound_variable ~range x
 
-and focus ~env ?range = function
-  | Clo (rho, xs, body) -> focus_clo ~env ?range rho xs body
+and focus ~env ~range = function
+  | Clo (rho, xs, body) -> focus_clo ~env ~range rho xs body
   | Content content -> begin
     let* v = process_tape ~env in
     match v with
@@ -732,12 +729,12 @@ and focus ~env ?range = function
       type_error ~got ~expected ~range
   end
 
-and focus_clo ~env ?range rho (xs : string option binding list) body =
+and focus_clo ~env ~range rho (xs : string option binding list) body =
   match xs with
   | [] ->
     Result.bind
       (eval_tape ~env:{env with lex_env = rho} body)
-      (focus ~env ?range)
+      (focus ~env ~range)
   | (info, y) :: ys -> begin
     match pop_arg_opt ~env with
     | Some arg ->
@@ -749,7 +746,7 @@ and focus_clo ~env ?range rho (xs : string option binding list) body =
       let rhoy =
         match y with Some y -> String_map.add y yval rho | None -> rho
       in
-      focus_clo ~env ?range rhoy ys body
+      focus_clo ~env ~range rhoy ys body
     | None -> begin
       let* c = process_tape ~env in
       match c with
@@ -760,7 +757,7 @@ and focus_clo ~env ?range rho (xs : string option binding list) body =
   end
 
 and emit_content_nodes ~env ~range content =
-  focus ~env ?range @@ Content (T.Content (T.compress_nodes content))
+  focus ~env ~range @@ Content (T.Content (T.compress_nodes content))
 
 and emit_content_node ~env ~range content =
   emit_content_nodes ~env ~range [content]
@@ -805,9 +802,7 @@ let eval_tree :
     let source = Tree.Expanded.source tree in
     let nodes = Tree.Expanded.nodes tree in
     let range =
-      Option.map
-        Range.(fun source -> total ~source)
-        (source :> Grace.Source.t option)
+      Range.(fun source -> total ~source) (source :> Grace.Source.t)
     in
     match eval_tree_inner ~range ~env ~uri nodes with
     | Error error -> Error.yield_eval_error error

@@ -71,28 +71,3 @@ val inline_math : t -> node
 val display_math : t -> node
 val map : (t -> t) -> node -> node
 val children : node Range.located -> t
-
-module DSL : sig
-  val import_private : string -> node Range.located
-  val import_public : string -> node Range.located
-  val inline_math : t -> node Range.located
-  val display_math : t -> node Range.located
-  val parens : t -> node Range.located
-  val squares : t -> node Range.located
-  val braces : t -> node Range.located
-  val hash_ident : string -> node Range.located
-  val p : t -> node Range.located list
-  val ul : t -> node Range.located list
-  val li : t -> node Range.located list
-  val text : string -> node Range.located
-  val verbatim : string -> node Range.located
-  val math : Base.math_mode -> t -> node Range.located
-  val ident : Trie.path -> node Range.located
-  val scope : t -> node Range.located
-  val open_ : Trie.path -> node Range.located
-  val group : Base.delim -> t -> node Range.located
-
-  val def : Trie.path -> string Base.binding list -> t -> node Range.located
-
-  val object_ : t _object -> node Range.located
-end

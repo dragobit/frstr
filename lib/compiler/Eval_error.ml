@@ -49,7 +49,7 @@ type error =
 and type_error = {got: Value.t option; expected: expected_value list}
 [@@deriving show]
 
-type t = {error: error; range: Range.t option} [@@deriving show]
+type t = {error: error; range: Range.t} [@@deriving show]
 
 let of_asset_error : Asset_router.Error.t -> ('a, t) result = function
   | {error; range} -> Result.error {error = Asset_error error; range}

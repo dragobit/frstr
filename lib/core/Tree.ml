@@ -32,28 +32,28 @@ type 'a tag =
   | Expanded : expanded tag
   | Evaluated : evaluated tag
 
-type 'a tree = {phase: 'a tag; tree: 'a; source: source option}
+type 'a tree = {phase: 'a tag; tree: 'a; source: source}
 
 module Loaded = struct
   type t = loaded tree
-  let create : ?source:source -> loaded -> t =
-   fun ?source tree -> {tree; phase = Loaded; source}
+  let create : source:source -> loaded -> t =
+   fun ~source tree -> {tree; phase = Loaded; source}
   let source {source; _} = source
   let uri {tree; _} = Lsp.Text_document.documentUri tree
 end
 
 module Parsed = struct
   type t = parsed tree
-  let create : ?source:source -> parsed -> t =
-   fun ?source tree -> {tree; phase = Parsed; source}
+  let create : source:source -> parsed -> t =
+   fun ~source tree -> {tree; phase = Parsed; source}
   let source {source; _} = source
   let nodes ({tree; _} : t) = tree
 end
 
 module Expanded = struct
   type t = expanded tree
-  let create : ?source:source -> expanded -> t =
-   fun ?source tree -> {tree; phase = Expanded; source}
+  let create : source:source -> expanded -> t =
+   fun ~source tree -> {tree; phase = Expanded; source}
   let source {source; _} = source
   let nodes {tree = {nodes; _}; _} = nodes
 end
@@ -61,7 +61,7 @@ end
 module Evaluated = struct
   type t = evaluated tree
   let create ?(route_locally = true) ?(include_in_manifest = true) ?expanded
-      ?source (resource : _ T.resource) =
+      ~source (resource : _ T.resource) =
     let tree =
       let expanded =
         match expanded with Some expanded -> Some expanded.tree | None -> None
@@ -77,14 +77,9 @@ type t = Tree : 'a tree -> t
 
 type phase = Phase : 'a tag -> phase
 
-let source : t -> _ option = function
-  | Tree {source; _} -> begin
-    match source with Some s -> Some s | _ -> None
-  end
+let source : t -> _ = function Tree {source; _} -> source
 
-let path t =
-  let@ (`File p) = Option.map @~ source t in
-  p
+let path = function Tree {source = `File path; _} -> path
 
 let phase : type a. a tree -> phase = function
   | {phase; _} -> begin
@@ -104,14 +99,12 @@ let equal_phases =
   | Evaluated, Evaluated -> true
   | _ -> false
 
-let lsp_uri : t -> Lsp.Uri.t option = function
+let lsp_uri : t -> Lsp.Uri.t = function
   | Tree {tree; phase; source} -> begin
     match phase with
-    | Loaded -> Some (Lsp.Text_document.documentUri tree)
+    | Loaded -> Lsp.Text_document.documentUri tree
     | Parsed | Expanded | Evaluated -> begin
-      match source with
-      | None -> None
-      | Some (`File string) -> Some (Lsp.Uri.of_string string)
+      match source with `File string -> Lsp.Uri.of_string string
     end
   end
 
@@ -121,14 +114,13 @@ let document : t -> loaded option = function
   end
 
 let of_code : path:string -> Code.t -> t =
- fun ~path nodes ->
-  Tree {phase = Parsed; tree = nodes; source = Some (`File path)}
+ fun ~path nodes -> Tree {phase = Parsed; tree = nodes; source = `File path}
 
 let of_doc : Lsp.Text_document.t -> t =
  fun doc ->
   let uri = Lsp.Text_document.documentUri doc in
   let path = Lsp.Uri.to_path uri in
-  Tree {phase = Loaded; tree = doc; source = Some (`File path)}
+  Tree {phase = Loaded; tree = doc; source = `File path}
 
 let of_syn ~source syn = Tree {phase = Expanded; tree = syn; source}
 

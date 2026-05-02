@@ -27,18 +27,6 @@
   forester.test))
 
 (executable
- (name Test_transclusion)
- (public_name transclude)
- (libraries
-  forester.core
-  forester.prelude
-  forester.compiler
-  forester.frontend
-  pure-html
-  eio_main
-  logs))
-
-(executable
  (name Test_config_parser)
  (public_name parse_forester_config)
  (libraries

@@ -30,7 +30,7 @@ val duplicate_tree : uri:URI.t -> t
 val of_tex_error : latex_error -> t
 
 val failed_to_add_edge : Vertex.t -> Vertex.t -> t
-val failed_to_add_vertex : range:Grace.Range.t option -> URI.t -> t
+val failed_to_add_vertex : range:Grace.Range.t -> URI.t -> t
 
 val collect : (unit -> unit) -> t Seq.t
 val yield : t -> unit

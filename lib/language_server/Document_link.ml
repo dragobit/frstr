@@ -34,10 +34,9 @@ let compute (params : L.DocumentLinkParams.t) =
       | Code.Group (Parens, [{value = Text addr; _}])
       | Code.Group (Braces, [{value = Text addr; _}]) ->
         (* TODO: Need to analyse syn *)
-        let* range = range in
         let range = Lsp_shims.lsp_range_of_range range in
         let target_uri = URI.named_uri ~base:config.url addr in
-        let* target = Option.bind forest.={target_uri} Tree.lsp_uri in
+        let* target = Option.map Tree.lsp_uri forest.={target_uri} in
         let* {frontmatter; _} = State.get_article ~forest uri in
         let* tooltip = Option.map (fun c -> render c) frontmatter.title in
         let link = L.DocumentLink.create ~range ~target ~tooltip () in

@@ -694,7 +694,7 @@ let words =
   |> Seq.map @@ fun word ->
      let path = [word] in
      let node = Syn.TeX_cs (TeX_cs.Word word) in
-     (path, (Syn.Term [Range.locate_opt None node], None))
+     (path, (Syn.Term [Range.builtin node], None))
 
 (* Feel free to extend this *)
 let symbols =
@@ -702,7 +702,7 @@ let symbols =
   |> Seq.map @@ fun c ->
      let path = [String_util.implode [c]] in
      let node = Syn.TeX_cs (TeX_cs.Symbol c) in
-     (path, (Syn.Term [Range.locate_opt None node], None))
+     (path, (Syn.Term [Range.builtin node], None))
 
 let builtin_xml_namespaces =
   List.to_seq

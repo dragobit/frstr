@@ -78,10 +78,7 @@ let analyse_syntax nodes =
   let@ () = S.run in
   List.iter analyse nodes
 
-let contains ~(position : L.Position.t) (loc : Range.t option) =
-  Option.value ~default:false
-  @@
-  let@ loc = Option.map @~ loc in
+let contains ~(position : L.Position.t) (loc : Range.t) =
   let offset = Grace.Byte_index.of_int position.character in
   let index =
     Grace.Byte_index.(add (of_int position.line) (diff offset initial))
@@ -98,10 +95,11 @@ let rec node_at : type a.
     List.find_opt (fun Range.{range; _} -> contains ~position range) code
   with
   | None -> None
-  | Some n -> (
+  | Some n -> begin
     match (node_at ~position ~children) (children n) with
     | Some inner -> Some inner
-    | None -> Some n)
+    | None -> Some n
+  end
 
 let get_enclosing_code_group ~position tree =
   let rec go ~position nodes =
@@ -111,11 +109,11 @@ let get_enclosing_code_group ~position tree =
     | None -> None
     | Some ({value; range} as node) -> (
       match value with
-      | Code.Group (delim, t) ->
-        begin match go ~position t with
+      | Code.Group (delim, t) -> begin
+        match go ~position t with
         | None -> Some Range.{value = (delim, t); range}
         | Some t -> Some t
-        end
+      end
       | _ -> (go ~position) (Code.children node))
   in
   match Tree.code tree with
@@ -130,11 +128,11 @@ let get_enclosing_syn_group ~position tree =
     | None -> None
     | Some ({value; range} as node) -> (
       match value with
-      | Syn.Group (delim, children) ->
-        begin match go ~position children with
+      | Syn.Group (delim, children) -> begin
+        match go ~position children with
         | None -> Some Range.{value = (delim, children); range}
         | Some t -> Some t
-        end
+      end
       | _ -> go ~position (Syn.children node))
   in
   match Tree.syn tree with
@@ -146,8 +144,8 @@ let enclosing_group_start ~position
        position:L.Position.t -> Tree.t -> (delim * 'a) Range.located option)
     (tree : Tree.t) =
   match enclosing_group ~position tree with
-  | None -> Some position
-  | Some {range; value = _} -> Option.map Lsp_shims.lsp_pos_of_range range
+  | None -> position
+  | Some {range; value = _} -> Lsp_shims.lsp_pos_of_range range
 
 let find_with_prev ~position =
   let rec go prev = function
@@ -172,13 +170,13 @@ let parent_or_prev_at : type a.
   let go ~position ~children nodes =
     match find_with_prev ~position nodes with
     | None -> None
-    | Some (None, node) ->
-      begin match (node_at ~position ~children) (children node) with
+    | Some (None, node) -> begin
+      match (node_at ~position ~children) (children node) with
       | Some inner ->
         (* go ~position ~children (children inner) *)
         Some (Context.Top inner)
       | None -> Some (Top node)
-      end
+    end
     | Some (Some prev, node) -> (
       match (node_at ~position ~children) (children node) with
       | None -> Some (Prev (prev, node))

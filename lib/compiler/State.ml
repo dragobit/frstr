@@ -1,4 +1,5 @@
-(* * SPDX-FileCopyrightText: 2024 The Forester Project Contributors
+(*
+ * SPDX-FileCopyrightText: 2024 The Forester Project Contributors
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *)
@@ -26,15 +27,6 @@ type t = {
   hosts: (string, unit) Hashtbl.t;
   suggestions: URI.t URI.Tbl.t;
 }
-
-let summarize : t -> unit = function
-  | {index; diagnostics; import_graph; _} ->
-    Logs.debug @@ fun m ->
-    m "Trees in index: %i" (Forest.length index);
-    Logs.debug @@ fun m ->
-    m "Total diagnostics: %i" (Forest.length diagnostics);
-    Logs.debug @@ fun m ->
-    m "Graph vertices: %d" (Forest_graph.nb_vertex import_graph)
 
 let dev forest = forest.dev
 let config forest = forest.config
@@ -81,7 +73,7 @@ module Syntax = struct
     | None -> URI.Tbl.replace state.index uri tree
     | Some existing ->
       if
-        (Option.compare compare) (Tree.source tree) (Tree.source existing) = 0
+        compare (Tree.source tree) (Tree.source existing) = 0
         && Tree.(equal_phases tree existing)
       then
         let () = state.?{uri} <- [Error.duplicate_tree ~uri] in
@@ -114,7 +106,7 @@ let filter ~forest f =
   |> List.of_seq
 
 let get_all_uris ~forest = forest.index |> URI.Tbl.to_seq_keys |> List.of_seq
-let get_all_paths = get_all Tree.path
+let get_all_paths = get_all (Tree.path >>> Option.some)
 let get_all_unparsed = get_all Tree.document
 let get_all_code = get_all Tree.code
 let get_all_expanded = get_all Tree.syn
@@ -263,12 +255,18 @@ let plant_resource :
       ~some:begin fun tree ->
         let expanded = Tree.syn tree in
         let source = Tree.source tree in
-        Tree.Evaluated.create ?source ~route_locally ~include_in_manifest
+        Tree.Evaluated.create ~source ~route_locally ~include_in_manifest
           ?expanded resource
       end
       ~none:begin
-        let source = (* TODO: *) None in
-        Tree.Evaluated.create ?source ~route_locally ~include_in_manifest
+        let source =
+          match resource with
+          | T.Article _ -> `File ""
+          | T.Asset {source; _} -> `File source
+          | T.Syndication (T.Json_blob _) -> `File "todo"
+          | T.Syndication (T.Atom_feed _) -> `File "todo"
+        in
+        Tree.Evaluated.create ~source ~route_locally ~include_in_manifest
           resource
       end
   in

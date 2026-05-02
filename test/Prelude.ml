@@ -11,23 +11,11 @@ open Forester_compiler
 open struct
   module L = Lsp.Types
 end
-
-let rec strip_syn (syn : Syn.t) : Syn.t =
-  let@ {value; _} = List.map @~ syn in
-  Range.{value = Syn.map strip_syn value; range = None}
-
-let rec strip_code (code : Code.t) : Code.t =
-  let@ Range.{value; _} = List.map @~ code in
-  Range.{value = Code.map strip_code value; range = None}
-
 type raw_tree = {path: string; content: string}
 
 let parse_string str =
   let lexbuf = Lexing.from_string str in
   Parse.parse (`String {content = str; name = None}) lexbuf
-
-let parse_string_no_loc str =
-  Result.map_error (Fun.const ()) @@ Result.map strip_code @@ parse_string str
 
 let with_open_tmp_dir ~env kont =
   let open Eio in

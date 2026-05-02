@@ -23,7 +23,9 @@ let compute (params : L.DidChangeTextDocumentParams.t) =
   | None -> assert false
   | Some doc ->
     let updated =
-      Tree.Loaded.create
+      let path = Lsp.Uri.to_path lsp_uri in
+      let source = `File path in
+      Tree.Loaded.create ~source
       @@ Lsp.Text_document.apply_content_changes doc params.contentChanges
     in
     forest.={uri} <- Tree updated;

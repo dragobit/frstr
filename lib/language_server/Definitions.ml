@@ -24,7 +24,7 @@ let compute (params : L.DefinitionParams.t) =
     Option.bind @@ Analysis.addr_at ~position:params.position nodes
   in
   let uri = URI.named_uri ~base str in
-  let@ lsp_uri = Option.map @~ Option.bind forest.={uri} Tree.lsp_uri in
+  let@ lsp_uri = Option.map @~ Option.map Tree.lsp_uri forest.={uri} in
   let range =
     L.Range.create ~start:{character = 1; line = 0}
       ~end_:{character = 1; line = 0}

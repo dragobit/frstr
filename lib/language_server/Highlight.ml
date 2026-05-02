@@ -18,7 +18,6 @@ let compute (params : L.DocumentHighlightParams.t) =
   let uri = URI.of_lsp_uri ~base:forest.config.url params.textDocument.uri in
   let@ tree = Option.map @~ State.get_code ~forest uri in
   let@ Range.{range; value} = List.filter_map @~ Tree.Parsed.nodes tree in
-  let@ range = Option.map @~ range in
   let range = Lsp_shims.lsp_range_of_range range in
   let kind =
     match value with
@@ -48,4 +47,4 @@ let compute (params : L.DocumentHighlightParams.t) =
     | Code.Comment _ | Code.Error _ ->
       None
   in
-  L.DocumentHighlight.create ~range ?kind ()
+  Some (L.DocumentHighlight.create ~range ?kind ())

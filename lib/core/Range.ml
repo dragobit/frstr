@@ -57,25 +57,29 @@ let t =
   end in
   T.repr
 
-type 'a really_located = {value: 'a; range: t}
-type 'a located = {value: 'a; range: t option} [@@deriving show]
+type 'a located_opt = {value: 'a; range: t option} [@@deriving show]
+let get_value {value; _} = value
 
-let builtin =
+type 'a located = {value: 'a; range: t} [@@deriving repr, show]
+
+let builtin_range =
   initial
     (`Reader {id = 0; length = 0; name = None; unsafe_get = (fun _ -> ' ')})
 
-let unloc a = {value = a; range = None}
-let get_value {value; _} = value
+let builtin value = {range = builtin_range; value}
+
+let unloc a : 'a located_opt = {value = a; range = None}
 
 (*let pp_located pp_arg fmt (x : 'a located) = pp_arg fmt x.value*)
 let map : type a b. (a -> b) -> a located -> b located =
  fun f node -> {node with value = f node.value}
 
-let located_t a = Repr.map a unloc get_value
-let locate_lex ?source (start, end_) a =
-  {range = Some (of_lex ?source (start, end_)); value = a}
+let located_opt_t a = Repr.map a unloc get_value
+let locate_lex ?source (start, end_) a : 'a located =
+  {range = of_lex ?source (start, end_); value = a}
 
-let locate_opt range value = {range; value}
+let locate_opt range value : _ located_opt = {range; value}
+let locate range value : _ located = {range; value}
 
 let merge_opt r s =
   match (r, s) with

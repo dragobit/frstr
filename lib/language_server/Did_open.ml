@@ -19,8 +19,7 @@ let compute (params : L.DidOpenTextDocumentParams.t) =
   let Lsp_state.{forest; _} = Lsp_state.get () in
   let document = Lsp.Text_document.make ~position_encoding:`UTF16 params in
   let uri = URI.of_lsp_uri ~base:forest.config.url lsp_uri in
-  forest.={uri} <-
-    Tree {tree = document; source = Some (`File path); phase = Loaded};
+  forest.={uri} <- Tree {tree = document; source = `File path; phase = Loaded};
   Lsp_state.modify (fun ({forest; _} as lsp_state) ->
       let new_forest = Driver.run_until_done (Action.Parse lsp_uri) forest in
       {lsp_state with forest = new_forest});
