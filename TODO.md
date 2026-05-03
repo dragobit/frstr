@@ -21,4 +21,4 @@ once they are fixed or otherwise invalidated.
 
 - [ ] Spurious "duplicate tree" warnings with a LaTeX-generated SVG file.
 
-- [ ] Broken link warnings for a single URL appear once-per-render, which can in practice means hundreds of times under transclusion.
+- [x] Broken link warnings for a single URL appear once-per-render, which can in practice means hundreds of times under transclusion.

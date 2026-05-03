@@ -753,7 +753,23 @@ let render_page ~forest ?(mode = Static)
       @@ Templates.page ~render_header:true ~dev ~is_home ~title_string:ttl
            ~source_path:frontmatter.source_path ~mode content
   in
-  Seq.iter Error.print errors;
+  Seq.iter
+    (fun error ->
+      let uri =
+        match error with
+        | Error.Broken_link {href; _} | Error.Broken_transclusion {href; _} ->
+          Some href
+        | _ -> None
+      in
+      match uri with
+      | Some uri ->
+        if URI.Set.mem uri forest.broken_links then ()
+        else begin
+          Error.print error;
+          forest.broken_links <- URI.Set.add uri forest.broken_links
+        end
+      | None -> Error.print error)
+    errors;
   (Option.get !result, List.of_seq errors)
 
 let html_redirect ~path =

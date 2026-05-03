@@ -3,13 +3,35 @@ open Forester_parser
 
 module T := Types
 
-type t
+type latex_error
+
+type unlinked_attribution_warning = {
+  role: T.attribution_role;
+  range: Range.t option;
+}
+
+type t =
+  | Eval_error of Eval_error.t
+  | Expand_error of Expand_error.t
+  | Parse_error of Parse.error
+  | Io_error of Eio_util.IO_error.t
+  | Configuration_error of string list Config_error.t
+  | LaTeX_error of latex_error
+  | Duplicate_tree of URI.t
+  | Unlinked_attribution_warning of unlinked_attribution_warning
+  | Broken_link of T.(content link)
+  | Broken_transclusion of T.transclusion
+  | Cant_eval_anonymous_tree
+  | Failed_to_load_foreign_blob of string
+  | Failed_to_parse_foreign_blob of string
+  | Failed_to_add_edge of Vertex.t * Vertex.t
+  | Failed_to_add_vertex of Range.t * URI.t
+  | Unknown_error of string
 
 val is_fatal : t -> bool
 
 val any_fatal : t list -> bool
 
-type latex_error
 val tex_range : latex_error -> Range.t
 val latex_error : range:Grace.Range.t -> string -> latex_error
 

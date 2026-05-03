@@ -20,6 +20,7 @@ type t = {
   config: Config.t;
   index: Tree.t URI.Tbl.t;
   diagnostics: Error.t list URI.Tbl.t;
+  mutable broken_links: URI.Set.t;
   graphs: (module Forest_graphs.S);
   import_graph: Forest_graph.t;
   search_index: Forester_search.Index.t;
@@ -39,7 +40,8 @@ let make ~(env : Eio_unix.Stdenv.base) ~(config : Config.t) ~(dev : bool)
     ?(import_graph = Forest_graph.create ~size:1000 ())
     ?(index = URI.Tbl.create 1000) ?(diagnostics = URI.Tbl.create 1000)
     ?(search_index = Forester_search.Index.create [])
-    ?(hosts = Hashtbl.create 10) ?(suggestions = URI.Tbl.create 1000) () =
+    ?(hosts = Hashtbl.create 10) ?(suggestions = URI.Tbl.create 1000)
+    ?(broken_links = URI.Set.empty) () =
   {
     env;
     dev;
@@ -51,6 +53,7 @@ let make ~(env : Eio_unix.Stdenv.base) ~(config : Config.t) ~(dev : bool)
     search_index;
     hosts;
     suggestions;
+    broken_links;
   }
 
 module Syntax = struct

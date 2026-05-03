@@ -33,8 +33,4 @@
       ┌─ $TESTCASE_ROOT/trees/unlinked-attribution.tree:1:8
     1 │  \author{unknown}
       │         ^^^^^^^^^ Expected valid URI in attribution. Use `\author/literal` instead if you intend an unlinked attribution.
-  warning: Broken transclusion https://www.my-great-forest.net/foo/
-      ┌─ $TESTCASE_ROOT/trees/index.tree:1:12
-    1 │  \transclude{foo}
-      │             ^^^^^ This tree was not found
   Success!
