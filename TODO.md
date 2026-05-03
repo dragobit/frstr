@@ -9,7 +9,7 @@ once they are fixed or otherwise invalidated.
   points to a URI that is not part of the forest. I can proceed further by
   removing this assertion, but that is no doubt hiding a bug.
 
-- [ ] Static renderer: when there are contributor attributions but no author
+- [x] Static renderer: when there are contributor attributions but no author
   attribution, there is a spurious comma before "with contributions from".
 
 - [ ] Static renderer: In References/bibliography section, "Reference" taxon

@@ -388,9 +388,13 @@ and render_authors ~env (frontmatter : T.(content frontmatter)) =
     List_util.intersperse (P.txt ", ")
     @@ List.map (fun author -> render_attribution_vertex ~env author) authors
   in
+  let leading_comma =
+    if List.length authors > 0 && List.length contributors > 0 then P.txt ", "
+    else H.null []
+  in
   let contributors =
     if List.length contributors >= 1 then
-      P.txt ", with contributions from "
+      P.txt "with contributions from "
       :: (List_util.intersperse (P.txt ", ")
          @@ List.map
               (fun contributor -> render_attribution_vertex ~env contributor)
@@ -399,7 +403,7 @@ and render_authors ~env (frontmatter : T.(content frontmatter)) =
   in
   H.li
     [H.class_ "meta-item"]
-    [H.address [H.class_ "author"] (authors @ contributors)]
+    [H.address [H.class_ "author"] (authors @ (leading_comma :: contributors))]
 
 and render_position ~env frontmatter =
   default_meta_item ~env frontmatter "position"

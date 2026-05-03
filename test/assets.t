@@ -49,7 +49,8 @@
                   <div class="metadata">
                     <ul>
                       <li class="meta-item">
-                        <address class="author"></address>
+                        <address class="author">
+                        </address>
                       </li>
                     </ul>
                   </div>
