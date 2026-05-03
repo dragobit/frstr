@@ -23,7 +23,6 @@ type t = {
   graphs: (module Forest_graphs.S);
   import_graph: Forest_graph.t;
   search_index: Forester_search.Index.t;
-  history: Action.t list;
   hosts: (string, unit) Hashtbl.t;
   suggestions: URI.t URI.Tbl.t;
 }
@@ -52,7 +51,6 @@ let make ~(env : Eio_unix.Stdenv.base) ~(config : Config.t) ~(dev : bool)
     search_index;
     hosts;
     suggestions;
-    history = [];
   }
 
 module Syntax = struct
@@ -87,9 +85,6 @@ module Syntax = struct
   (* @ for article/resource *)
   let ( .@{} ) state uri = Option.bind state.={uri} Tree.resource
 end
-
-let update_history ~forest action =
-  {forest with history = action :: forest.history}
 
 let to_seq state = URI.Tbl.to_seq state.index
 

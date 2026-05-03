@@ -13,7 +13,6 @@ open struct
 end
 
 let update (action : Action.t) (forest : State.t) =
-  let forest = State.update_history ~forest action in
   Action.log action;
   match action with
   | Quit Fail -> exit 1
