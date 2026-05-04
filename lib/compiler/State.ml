@@ -72,6 +72,7 @@ module Syntax = struct
   let ( .={}<- ) state uri tree =
     match state.={uri} with
     | None -> URI.Tbl.replace state.index uri tree
+    | Some existing when Tree.is_asset tree && Tree.is_asset existing -> ()
     | Some existing ->
       if
         compare (Tree.source tree) (Tree.source existing) = 0
