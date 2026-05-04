@@ -11,9 +11,9 @@ once they are fixed or otherwise invalidated.
 - [ ] Static renderer: In transclusions of trees that have taxons, there is no
   period between the taxon and the title.
 
-- [ ] Spurious "duplicate tree" warnings with a LaTeX-generated SVG file.
-
 - [ ] \transclude/toc flag within transcluded tree is not respected in parent. For example, my blog page (https://www.jonmsterling.com/007W/) rightly doesn't have a table of contents, but my home page (which transcludes the blog) does. 
+
+- [x] Spurious "duplicate tree" warnings with a LaTeX-generated SVG file.
 
 - [x] Broken link warnings for a single URL appear once-per-render, which can in practice means hundreds of times under transclusion.
 
