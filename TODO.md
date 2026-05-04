@@ -4,11 +4,6 @@ I'm beginning to evaluate the state of this branch for its eventually merger
 into main. I will collect here the bugs that I notice, which you can remove
 once they are fixed or otherwise invalidated.
 
-- [ ] Trees to not appear to be properly planted prior to calling 'expand_all'.
-  In particular, for many trees, an assertion fires that indicates a URI_vertex
-  points to a URI that is not part of the forest. I can proceed further by
-  removing this assertion, but that is no doubt hiding a bug.
-
 - [x] Static renderer: when there are contributor attributions but no author
   attribution, there is a spurious comma before "with contributions from".
 
