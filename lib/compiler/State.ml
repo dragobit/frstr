@@ -120,6 +120,7 @@ open Syntax
 
 let get_resource ~forest uri = Option.bind forest.={uri} Tree.resource
 let get_code ~forest uri = Option.bind forest.={uri} Tree.code
+let get_document ~forest uri = Option.bind forest.={uri} Tree.document
 let get_article ~forest uri = Option.bind forest.={uri} Tree.article
 
 let section_symbol = "§"

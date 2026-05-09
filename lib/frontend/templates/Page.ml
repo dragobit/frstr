@@ -28,8 +28,8 @@ let page_header ~is_home ~dev =
         ];
     ]
 
-let v ?(dev = false) ?(is_home = false) ?(title_string = "") ?(mode = Static)
-    ?(source_path = None) ?(render_header = false) c =
+let v ~dev ?(is_home = false) ?(title_string = "") ?(source_path = None)
+    ?(render_header = false) ~mode c =
   let open H in
   html []
     [
@@ -43,8 +43,10 @@ let v ?(dev = false) ?(is_home = false) ?(title_string = "") ?(mode = Static)
           (match mode with
           | Dynamic -> H.null [script [type_ "module"; src "/htmx.js"] ""]
           | Static -> H.null []);
-          optional source_path (fun path ->
-              script [type_ "module"] "window.sourcePath = '%s'" path);
+          (if dev then
+             optional source_path (fun path ->
+                 script [type_ "module"] "window.sourcePath = '%s'" path)
+           else H.null []);
           script [type_ "module"; src "/min.js"] "";
           title [] "%s" title_string;
         ];

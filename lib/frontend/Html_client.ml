@@ -492,14 +492,14 @@ and render_display_uri ~env ?(slug = false) uri : P.node =
       ]
       [P.txt "["; P.txt "%s" path_string; P.txt "]"]
 
-and render_source_path (frontmatter : T.(content frontmatter)) =
+and render_source_path ~(env : env) (frontmatter : T.(content frontmatter)) =
   (* TODO: Check dev mode *)
   match frontmatter.source_path with
-  | None -> H.null []
-  | Some source_path ->
+  | Some source_path when env.forest.dev ->
     H.a
       [H.class_ "edit-button"; H.href "vscode://file%s" source_path]
       [P.txt "[edit]"]
+  | _ -> H.null []
 
 and render_frontmatter ~env (frontmatter : _ T.frontmatter) : P.node =
   H.header []
@@ -513,7 +513,7 @@ and render_frontmatter ~env (frontmatter : _ T.frontmatter) : P.node =
           P.txt " ";
           render_display_uri ~env ~slug:true frontmatter.uri;
           P.txt " ";
-          render_source_path frontmatter;
+          render_source_path ~env frontmatter;
         ];
       H.div
         [H.class_ "metadata"]

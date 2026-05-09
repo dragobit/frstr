@@ -790,19 +790,22 @@ and eval_tree_inner ~env ~range ?(uri : URI.t option) (syn : Syn.t) :
 let eval_tree :
     config:Config.t ->
     uri:URI.t ->
-    source_path:string option ->
     Tree.(expanded tree) ->
     eval_result option * Error.t list =
- fun ~config ~uri ~source_path tree ->
+ fun ~config ~uri tree ->
   let res = ref None in
+  let source_path =
+    match tree.source with
+    | `String {name = _; _} -> None
+    | `File path -> Some path
+  in
   let errors =
     let@ () = Error.collect in
     let fm = T.default_frontmatter ~uri ?source_path () in
     let env = initial_eval_env config (ref fm) in
-    let source = Tree.Expanded.source tree in
     let nodes = Tree.Expanded.nodes tree in
     let range =
-      Range.(fun source -> total ~source) (source :> Grace.Source.t)
+      Range.(fun source -> total ~source) (tree.source :> Grace.Source.t)
     in
     match eval_tree_inner ~range ~env ~uri nodes with
     | Error error -> Error.yield_eval_error error

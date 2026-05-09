@@ -9,44 +9,40 @@ open struct
   module L = Lsp.Types
 end
 
+open Forester_core
 open Grace
 
+module L = Lsp.Types
+
 let lsp_pos_of_range (range : Range.t) : L.Position.t =
-  let source = Grace_source_reader.open_source @@ Range.source range in
+  let open Grace_source_reader in
+  let source = open_source @@ Range.source range in
   let start, stop = Range.split range in
-  let start_line = Grace_source_reader.Line.of_byte_index source start in
+  let start_line = Line.of_byte_index source start in
   let line = (start_line.idx :> int) in
-  let line_start = Grace_source_reader.Line.start start_line in
-  let character =
-    Grace_source_reader.(slicei source line_start start) |> String.length
-  in
+  let line_start = Line.start start_line in
+  let character = slicei source line_start start |> String.length in
   L.Position.create ~line ~character
 
 let lsp_range_of_range (range : Range.t) : L.Range.t =
-  let source = Grace_source_reader.open_source @@ Range.source range in
+  let open Grace_source_reader in
+  Grace_source_reader.with_reader @@ fun () ->
+  let source = open_source @@ Range.source range in
   let start, stop = Range.split range in
-
-  let start_line = Grace_source_reader.Line.of_byte_index source start in
-  let stop_line = Grace_source_reader.Line.of_byte_index source stop in
-
+  let start_line = Line.of_byte_index source start in
+  let stop_line = Line.of_byte_index source stop in
   let start =
-    let line = (start_line.idx :> int) in
-    let line_start = Grace_source_reader.Line.start start_line in
-    let character =
-      Grace_source_reader.(slicei source line_start start) |> String.length
-    in
+    let line = (start_line.idx :> int) + 1 in
+    let line_start = Line.start start_line in
+    let character = Line.column_offset ~in_:source start_line start in
     L.Position.create ~line ~character
   in
-
   let end_ =
     let line = (stop_line.idx :> int) in
-    let line_start = Grace_source_reader.Line.start stop_line in
-    let character =
-      Grace_source_reader.(slicei source line_start stop) |> String.length
-    in
+    let line_start = Line.start stop_line in
+    let character = slicei source line_start stop |> String.length in
     L.Position.create ~line ~character
   in
-
   L.Range.create ~start ~end_
 
 let location_of_range loc =

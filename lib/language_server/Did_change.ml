@@ -30,6 +30,8 @@ let compute (params : L.DidChangeTextDocumentParams.t) =
     in
     forest.={uri} <- Tree updated;
     Lsp_state.modify (fun ({forest; _} as lsp_state) ->
-        let new_forest = Driver.run_until_done (Action.Parse lsp_uri) forest in
+        let new_forest =
+          Driver.run_until_done ~bail:false (Action.Parse lsp_uri) forest
+        in
         {lsp_state with forest = new_forest});
     Diagnostics.compute updated.tree

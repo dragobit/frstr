@@ -79,7 +79,7 @@
                 </header>
               </summary>
               <section class="block">
-                <details id="id339520660">
+                <details id="id856616167">
                   <summary>
                     <header>
                       <h1><span class="taxon">Reference </span>Some novel result <a class="slug" href="/paper/index.html">[paper]</a> </h1>

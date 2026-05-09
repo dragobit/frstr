@@ -240,14 +240,16 @@ let handler :
         match route with
         | Json_manifest -> respond_json ~status:`OK ~body:(`List []) ()
         | _ ->
-          let body = Templates.(page ~mode:Dynamic [no_config_found]) in
+          let body =
+            Templates.(page ~mode:Dynamic ~dev:true [no_config_found])
+          in
           respond_html ~body ~status:`OK ()
       end
       | Some forest -> begin
         match route with
         | Static _ | Config -> assert false
         | Index ->
-          let body = Templates.index in
+          let body = Templates.index ~mode:Dynamic ~dev:true in
           respond_html ~status:`OK ~body ()
         | Json_manifest -> respond_json ~status:`OK ~body:(`List []) ()
         | Tree uri -> tree_handler ~forest ~request_headers uri

@@ -55,10 +55,14 @@ let parse_document doc : (Tree.(parsed tree), _) result =
   let uri = Lsp.Text_document.documentUri doc in
   let path = Lsp.Uri.to_path uri in
   let text = Lsp.Text_document.text doc in
+  let source : Tree.source =
+    if try Sys.is_regular_file path with _ -> false then `File path
+    else `String {name = Some path; content = text}
+  in
   let lexbuf = Lexing.from_string text in
   lexbuf.lex_curr_p <- {lexbuf.lex_curr_p with pos_fname = path};
   parse (`String {content = text; name = Some path}) lexbuf
-  |> Result.map (Tree.Parsed.create ~source:(`File path))
+  |> Result.map (Tree.Parsed.create ~source)
 
 let parse_file filename =
   let ch = open_in filename in

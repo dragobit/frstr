@@ -25,5 +25,5 @@ let compute ({files} : L.CreateFilesParams.t) =
     let doc = Phases.load_tree path in
     forest.={uri} <- Tree doc
   end;
-  let new_forest = Driver.run_until_done Parse_all forest in
+  let new_forest = Driver.run_until_done ~bail:false Parse_all forest in
   {lsp_state with forest = new_forest}

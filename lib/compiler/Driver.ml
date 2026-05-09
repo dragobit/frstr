@@ -12,11 +12,11 @@ open struct
   module T = Types
 end
 
-let update (action : Action.t) (forest : State.t) =
+let update ?(bail = true) (action : Action.t) (forest : State.t) =
   Action.log action;
   match action with
-  | Quit Fail -> exit 1
-  | Quit Finished -> exit 0
+  | Quit Fail -> if bail then exit 1 else (Done, forest)
+  | Quit Finished -> if bail then exit 0 else (Done, forest)
   | Query q ->
     let r = Forest.run_datalog_query forest.graphs q in
     (Query_results r, forest)
@@ -77,12 +77,12 @@ let update (action : Action.t) (forest : State.t) =
     (Phases.parse forest uri, forest)
   | Done -> (Done, forest)
 
-let run_until_done a s : State.t =
+let run_until_done ?(bail = true) a s : State.t =
   let rec go action state =
-    let new_action, new_state = update action state in
+    let new_action, new_state = update ~bail action state in
     match action with
-    | Quit Fail -> exit 1
-    | Quit Finished -> exit 0
+    | Quit Fail -> new_state
+    | Quit Finished -> new_state
     | Done -> new_state
     | _ -> go new_action new_state
   in
@@ -114,12 +114,12 @@ let batch_run ~env ~(config : Config.t) ~dev =
 let language_server ~env ~config =
   let init = State.make ~env ~config ~dev:true () in
   let rec go action state =
-    let new_action, new_state = update action state in
     match action with
-    | Quit Fail -> exit 1
-    | Quit Finished -> exit 0
-    | Done -> new_state
-    | _ -> go new_action new_state
+    | Quit Fail | Quit Finished -> state
+    | Done -> state
+    | _ ->
+      let new_action, new_state = update ~bail:false action state in
+      go new_action new_state
   in
   let _ = update Plant_assets init in
   go Load_configured_dirs init

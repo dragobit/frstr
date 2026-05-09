@@ -67,11 +67,15 @@ let parse (forest : State.t) uri =
            forest.?{uri} <- errors;
            report ~errors ~and_then:Done
        end
-       ~none:begin match State.get_code ~forest uri with
-       | Some code ->
-         Imports.fixup ~uri code forest;
-         forest.={uri} <- Tree code;
-         Expand uri
+       ~none:begin match State.get_document ~forest uri with
+       | Some doc -> begin
+         match Parse.parse_document doc with
+         | Error e -> report ~errors:[Error.parse_error e] ~and_then:Done
+         | Ok code ->
+           Imports.fixup ~uri code forest;
+           forest.={uri} <- Tree code;
+           Expand uri
+       end
        | None -> assert false
        end
 
@@ -177,10 +181,7 @@ let eval (forest : State.t) =
     organize
     @@
     let@ uri, tree = List.map @~ expanded in
-    let source_path =
-      if State.dev forest then Option.map Tree.path forest.={uri} else None
-    in
-    Eval.(eval_tree ~config ~source_path ~uri tree)
+    Eval.(eval_tree ~config ~uri tree)
   in
   let () =
     let@ article = List.iter @~ articles in
@@ -196,10 +197,7 @@ let eval_only (uri : URI.t) (forest : State.t) =
     match phase with
     | Loaded | Parsed | Evaluated -> assert false
     | Expanded -> begin
-      let source_path =
-        if State.dev forest then Option.map Tree.path forest.={uri} else None
-      in
-      let result, errors = Eval.eval_tree ~config ~source_path ~uri t in
+      let result, errors = Eval.eval_tree ~config ~uri t in
       forest.?{uri} <- errors;
       match result with
       | None -> (errors, [])

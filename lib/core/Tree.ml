@@ -12,7 +12,13 @@ open struct
   include Base
 end
 
-type source = [`File of string]
+type source = [`File of string | `String of Grace.Source.string_source]
+let show_source : source -> string = function
+  | `File string -> "file: " ^ string
+  | `String {name; _} ->
+    Option.fold name
+      ~some:(fun s -> "String " ^ s)
+      ~none:"<anonymous tree (shouldn't happen)>"
 
 type exports = (R.P.data, Grace.Range.t option) Trie.t
 
@@ -79,7 +85,10 @@ type phase = Phase : 'a tag -> phase
 
 let source : t -> _ = function Tree {source; _} -> source
 
-let path = function Tree {source = `File path; _} -> path
+let path = function
+  | Tree {source = `File path; _} -> path
+  | Tree {source = `String {name; _}; _} ->
+    Option.value name ~default:"<anonymous>"
 
 let phase : type a. a tree -> phase = function
   | {phase; _} -> begin
@@ -104,7 +113,10 @@ let lsp_uri : t -> Lsp.Uri.t = function
     match phase with
     | Loaded -> Lsp.Text_document.documentUri tree
     | Parsed | Expanded | Evaluated -> begin
-      match source with `File string -> Lsp.Uri.of_string string
+      match source with
+      | `File string -> Lsp.Uri.of_string string
+      | `String {name; _} ->
+        Option.fold name ~some:Lsp.Uri.of_string ~none:(failwith "Tree.lsp_uri")
     end
   end
 

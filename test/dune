@@ -30,11 +30,12 @@
   yojson))
 
 (cram
- (deps
-  %{bin:forester}
-  %{bin:print-syn}
-  %{bin:print-code}
-  (glob_files_rec forests/*)))
+ (deps %{bin:forester} %{bin:print-syn} %{bin:print-code}))
+
+(cram
+ (applies_to lsp)
+ (deps %{bin:forester} lsp_driver.lua)
+ (enabled_if %{bin-available:nvim}))
 
 (executables
  (names Print_syn Print_code)

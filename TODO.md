@@ -13,7 +13,7 @@ once they are fixed or otherwise invalidated.
 
 - [ ] \transclude/toc flag within transcluded tree is not respected in parent. For example, my blog page (https://www.jonmsterling.com/007W/) rightly doesn't have a table of contents, but my home page (which transcludes the blog) does. 
 
-- [ ] Language server crashes upon opening an editor (Neovim, Helix). This doesn't happen if I run the language server from the command line, so I think the crash might be within the handshake or something.
+- [x] Language server crashes upon opening an editor (Neovim, Helix). This doesn't happen if I run the language server from the command line, so I think the crash might be within the handshake or something.
 
 - [x] Spurious "duplicate tree" warnings with a LaTeX-generated SVG file.
 
