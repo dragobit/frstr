@@ -17,3 +17,6 @@ once they are fixed or otherwise invalidated.
 
     2026-05-16T14:29:38.517 helix_lsp::transport [ERROR] forester-lsp err <- "Fatal error: exception File \"lib/language_server/Did_change.ml\", line 23, characters 12-18: Assertion failed\n"
 
+
+- [ ] queries.t cram test is flaky: depends on Hashtbl.hash, which is
+  apparently not stable across different machines or runs (not sure which)
